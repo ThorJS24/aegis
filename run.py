@@ -9,6 +9,9 @@ sys.path.insert(0, str(ROOT / "backend"))
 import uvicorn  # noqa: E402
 
 if __name__ == "__main__":
+    if sys.version_info < (3, 11):
+        print(f"WARNING: Python {sys.version_info[0]}.{sys.version_info[1]} is no longer supported (3.11 or newer is). "
+              "Its packages have known security fixes that only exist for 3.11+. Install Python 3.12 for the supported setup.", file=sys.stderr)
     kwargs = {}
     if os.environ.get("SECUREAPP_TLS") == "1":
         from app.config import DATA_DIR  # noqa: E402

@@ -4,7 +4,7 @@ node_modules/
 frontend/dist/
 __pycache__/
 *.pyc
-backend/.deps-installed
+backend/.deps-installed*
 e2e-output/
 *.log
 .env
