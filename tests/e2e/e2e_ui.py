@@ -70,6 +70,7 @@ def main() -> int:
     ap.add_argument("--browser", default="chromium")
     ap.add_argument("--quick", action="store_true", help="skip the accessibility sweep")
     ap.add_argument("--base", default="", help="test an already running, freshly installed server (for example the docker compose stack) instead of starting one")
+    ap.add_argument("--suite", choices=["all", "core", "walkthrough", "layout"], default="all", help="all runs everything in order; the others run one part on their own server, so they can run side by side")
     ap.add_argument("--no-shots", action="store_true", help="do not take screenshots (needed for a clean console in WebKit)")
     args = ap.parse_args()
     out = Path(args.out)
@@ -101,8 +102,8 @@ def main() -> int:
     real_errors = [c for c in set(console) if not any(b in c for b in benign)]
     check("no unexpected console errors", not real_errors, "; ".join(real_errors)[:3000])
     failed = [r for r in results if not r[1]]
-    print(f"\n{len(results) - len(failed)} passed, {len(failed)} failed  (browser: {args.browser})")
-    (out / "results.json").write_text(json.dumps(results, indent=2))
+    print(f"\n{len(results) - len(failed)} passed, {len(failed)} failed  (browser: {args.browser}, suite: {args.suite})")
+    (out / f"results-{args.suite}.json").write_text(json.dumps(results, indent=2))
     return 1 if failed else 0
 
 
@@ -213,11 +214,226 @@ LAYOUT_AUDIT_JS = r"""
 }
 """
 
+def quick_sign_in(page, base):
+    """Set up a fresh install with demo data and sign in, for the suites that do not need the long account journey. Also makes one real incident."""
+    page.goto(base)
+    page.wait_for_selector("text=Set up Aegis")
+    page.get_by_role("button", name="Continue").click()
+    page.fill("#o", "Northbridge College"); page.fill("#su", "admin"); page.fill("#sp", PW)
+    page.get_by_role("button", name="Continue").click()
+    page.get_by_role("button", name="Create workspace").click()
+    page.wait_for_selector("code.font-mono")
+    secret = page.inner_text("code.font-mono").replace(" ", "")
+    page.get_by_label("6-digit code").fill(pyotp.TOTP(secret).now())
+    page.wait_for_selector("text=Save your recovery codes")
+    page.get_by_label("I have saved these codes").check()
+    page.get_by_role("button", name="Continue").click()
+    page.wait_for_selector("text=Overview", timeout=15000)
+    time.sleep(3)
+    page.evaluate("""async () => { const me = await (await fetch('/api/auth/me')).json(); await fetch('/api/siem/simulate', { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'aegis', 'x-csrf-token': me.csrf }, body: JSON.stringify({ scenario: 'phishing_chain' }) }); }""")
+    time.sleep(16)  # the chain is correlated into an incident
+
+
+def walkthrough_section(page, ctx, browser, base, out, args, settle, shot):
+    print("Walkthrough, device lab and tech stack")
+    page.goto(base + "/learn"); settle()
+    check("walkthrough page lists tours and eleven attack lessons", page.get_by_role("heading", name="Walkthrough").is_visible() and page.locator('[role="tablist"][aria-label="Attack lessons"] [role="tab"]').count() == 11)
+    page.locator('[role="tablist"][aria-label="Attack lessons"] [role="tab"]').nth(1).click(); time.sleep(0.6)
+    check("a lesson shows its cause", page.get_by_text("Why it happens").first.is_visible())
+    page.get_by_role("radio", name="With defences").click(); time.sleep(0.4)
+    check("lesson can be replayed with defences on", page.get_by_text("What changes").first.is_visible())
+    shot("11-lesson", True)
+    page.goto(base + "/network"); settle()
+    page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.6)
+    check("selecting a device opens its panel", page.get_by_role("tab", name="Device").get_attribute("aria-selected") == "true" and page.get_by_text("Legacy firmware").first.is_visible())
+    page.get_by_role("tab", name="Firmware").click(); time.sleep(0.3)
+    check("firmware tab shows the chain of trust and components", page.get_by_text("Chain of trust at boot").is_visible() and page.get_by_text("Heartbleed range").is_visible())
+    page.get_by_role("button", name="Simulate firmware update").click(); time.sleep(4.2)
+    check("simulated firmware update turns the device current", page.get_by_text("Firmware current").first.is_visible())
+    page.get_by_role("tab", name="Console").click(); time.sleep(0.3)
+    page.get_by_label("Console command").fill("audit"); page.keyboard.press("Enter"); time.sleep(0.3)
+    log = page.get_by_role("log").first.inner_text(); check("device console answers from the device profile and the map", "[fail]" not in log and "[map]" in log, log[-300:])
+    page.locator('.react-flow__node[data-id="net"]').click(); time.sleep(0.4)
+    page.get_by_role("tab", name="Console").click(); time.sleep(0.3)
+    page.get_by_label("Console command").fill("nmap all"); page.keyboard.press("Enter"); time.sleep(0.3)
+    check("attacker console finds the exposed remote-desktop port", "3389" in page.get_by_role("log").first.inner_text())
+    page.locator('.react-flow__node[data-id="web"]').click(); time.sleep(0.4)
+    page.get_by_role("tab", name="Firmware").click(); time.sleep(0.3)
+    page.get_by_role("button", name="Look up in NVD").first.click(); time.sleep(1.5)
+    check("a firmware component can be looked up in the CVE feed", page.get_by_text("CVE-2021-41773").first.is_visible())
+    page.get_by_role("button", name="Play an attack here").click(); time.sleep(1.2)
+    check("an attack can be played on the user's own map", page.get_by_role("region", name="Attack playback on this map").is_visible() and page.locator(".react-flow__edge").count() > 0)
+    shot("12-map-playback")
+    page.get_by_role("button", name="Close playback").click(); time.sleep(0.3)
+    page.goto(base + "/incidents"); settle()
+    check("an incident shows its ATT&CK attack path", page.get_by_text("Attack path").first.is_visible() and page.get_by_text("Furthest stage").first.is_visible())
+    shot("13-attack-path", True)
+    with page.expect_download() as nav_dl:
+        page.get_by_role("link", name="Navigator layer").click()
+    layer_path = nav_dl.value.path()
+    import json as _json
+    layer = _json.loads(Path(layer_path).read_text(encoding="utf-8"))
+    check("an incident's attack path downloads as an ATT&CK Navigator layer", nav_dl.value.suggested_filename.endswith("-attack-layer.json") and layer["domain"] == "enterprise-attack" and len(layer["techniques"]) >= 1 and all(t["techniqueID"].startswith("T") for t in layer["techniques"]), str(layer)[:200])
+    page.goto(base + "/architecture?open=db"); settle()
+    page.get_by_role("radio", name="All", exact=True).click(); time.sleep(1)
+    check("schema diagram draws every table of the running database", page.locator(".react-flow__node-table").count() >= 60, str(page.locator(".react-flow__node-table").count()))
+    page.locator('[data-node="api"]').click(); time.sleep(1)
+    check("api explorer lists endpoints with roles", page.get_by_label("Endpoints").locator("li").count() > 50 and page.get_by_text("endpoints in").is_visible())
+    page.locator('[data-node="shield"]').click(); time.sleep(0.5)
+    page.get_by_role("radio", name="SQL injection").click(); time.sleep(4.5)
+    check("shield walkthrough stops an injection at the signature stage", page.get_by_text("Stopped at attack signatures").is_visible())
+    page.locator('[data-node="crypto"]').click(); time.sleep(0.5)
+    page.get_by_label("Audit row 2").fill("tampered"); time.sleep(0.5)
+    check("tampering with one row breaks the hash chain from that row", page.get_by_text("Verification fails at row 2").is_visible())
+    page.goto(base + "/learn?tour=network"); settle(); time.sleep(1.5)
+    check("a tour starts and spotlights the real map", page.get_by_role("dialog", name="Network and device lab, step 1 of 8").is_visible())
+    page.keyboard.press("ArrowRight"); time.sleep(1.2)
+    check("arrow keys move through the tour", page.get_by_role("dialog", name="Network and device lab, step 2 of 8").is_visible())
+    page.keyboard.press("Escape"); time.sleep(0.4)
+    check("escape ends the tour", page.get_by_role("dialog").count() == 0)
+    page.goto(base + "/learn?tour=stack"); settle(); time.sleep(1.5)
+    page.keyboard.press("ArrowRight"); time.sleep(1.5)
+    check("a step that asks you to act stays locked until you do", page.get_by_role("button", name="Next").is_disabled())
+    page.get_by_role("button", name="Do it for me").click(); time.sleep(1.2)
+    check("a tour step can click an SVG box on the tech-stack map", page.locator('[data-node="db"]').get_attribute("aria-pressed") == "true" and page.get_by_role("dialog", name="How it is built, step 2 of 5").is_visible())
+    page.keyboard.press("Escape"); time.sleep(0.3)
+    page.goto(base + "/learn"); settle()
+    page.get_by_role("button", name="Start presenting").click(); time.sleep(2)
+    check("presenter mode shows its controls", page.get_by_role("region", name="Presenter controls").is_visible())
+    page.keyboard.press(" "); time.sleep(0.4)
+    check("space pauses the presentation", page.get_by_text("paused").first.is_visible())
+    page.keyboard.press("Escape"); time.sleep(0.6)
+    check("escape ends the presentation", page.get_by_role("region", name="Presenter controls").count() == 0)
+
+    print("Firmware, console state, compare, exports")
+    page.goto(base + "/network"); settle()
+    s0 = int(page.locator("text=of 100").first.evaluate("e => e.previousElementSibling.textContent"))
+    page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.5)
+    page.get_by_role("tab", name="Firmware").click(); time.sleep(0.3)
+    if page.get_by_role("button", name="Simulate firmware update").count():
+        page.get_by_role("button", name="Simulate firmware update").click(); time.sleep(4.5)
+    page.reload(); settle()
+    page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.5)
+    check("a firmware update survives a reload", page.get_by_text("Firmware current").first.is_visible())
+    s1 = int(page.locator("text=of 100").first.evaluate("e => e.previousElementSibling.textContent"))
+    check("a firmware update raises the network score", s1 >= s0, f"{s0} -> {s1}")
+    page.get_by_role("tab", name="Console").click(); time.sleep(0.3)
+    page.get_by_label("Console command").fill("cd /etc"); page.keyboard.press("Enter"); time.sleep(0.2)
+    page.get_by_label("Console command").fill("ls | wc -l"); page.keyboard.press("Enter"); time.sleep(0.3)
+    page.locator('.react-flow__node[data-id="web"]').click(); time.sleep(0.4)
+    page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.4)
+    page.get_by_role("tab", name="Console").click(); time.sleep(0.4)  # switching device returns the panel to its first tab
+    check("a device console remembers its session and directory", "/etc" in page.get_by_role("log").first.inner_text())
+    page.get_by_role("button", name="Compare with the recommended design").click(); time.sleep(2)
+    check("the map can be compared side by side with the recommended design", page.get_by_role("region", name="Side-by-side attack comparison").is_visible() and page.get_by_text("Recommended design, with defences").first.is_visible())
+    shot("14-compare")
+    page.get_by_role("button", name="Close comparison").click(); time.sleep(0.3)
+    page.goto(base + "/architecture?open=shield"); settle(); time.sleep(3.5)
+    check("the tech-stack map shows live gauges from the shield", page.locator("svg text", has_text="req/s").count() > 0)
+    page.get_by_role("button", name="Trace a request").click(); time.sleep(5)
+    check("tracing a request makes a real call and reports its time", page.get_by_text("A real request to the API just took").is_visible())
+    page.goto(base + "/architecture?open=db"); settle()
+    with page.expect_download() as dl:
+        page.get_by_role("button", name="Mermaid").click()
+    check("the schema exports as Mermaid text", dl.value.suggested_filename.endswith(".mmd"))
+    page.locator('[data-node="api"]').click(); time.sleep(1)
+    page.get_by_label("Endpoints").locator("li button").nth(0).click(); time.sleep(0.3)
+    check("the API explorer offers copy-as-curl and an OpenAPI download", page.get_by_role("button", name="Copy curl").is_visible() and page.get_by_text("Download OpenAPI").is_visible())
+    page.goto(base + "/learn?lesson=ransomware"); settle()
+    check("a lesson without a simulator scenario says so instead of offering to run it", page.get_by_text("no simulator scenario yet").first.is_visible() and page.get_by_role("button", name="Run this attack for real").count() == 0)
+    page.goto(base + "/learn/print?lesson=insider"); settle()
+    check("a lesson has a printable handout", page.get_by_role("heading", name="Insider data theft").is_visible() and page.get_by_text("With defences").first.is_visible())
+    shot("15-handout", True)
+    page.goto(base + "/presenter-notes"); settle()
+    check("the speaker-notes window opens on its own", page.get_by_role("heading", name="Speaker notes").is_visible())
+    page.goto(base + "/network"); settle()
+    page.get_by_role("button", name="Reset" if False else "Play an attack here").click(); time.sleep(0.5)
+    page.get_by_role("button", name="Close playback").click(); time.sleep(0.3)
+
+
+def layout_section(page, ctx, browser, base, out, args, settle, shot):
+    print("Layout: nothing overlaps")
+    page.goto(base + "/learn"); settle(); time.sleep(0.8)
+    drawings, bad = 0, []
+    tabs = page.locator('[role="tablist"][aria-label="Attack lessons"] [role="tab"]')
+    for li in range(tabs.count()):
+        tabs.nth(li).click(); time.sleep(0.25)
+        for defended in (False, True):
+            page.get_by_role("radio", name="With defences" if defended else "No defences").click(); time.sleep(0.15)
+            steps = page.locator('ol[aria-label="Steps"] button')
+            for si in range(steps.count()):
+                steps.nth(si).click(); time.sleep(0.12)
+                drawings += 1
+                bad += [f"lesson {li + 1} {'defended' if defended else 'plain'} step {si + 1}: {x}" for x in page.evaluate(LESSON_JS)]
+    check(f"no label or device name overlaps anything in any of {drawings} lesson drawings", not bad, "; ".join(bad[:5]))
+    for tpl in ("Sample: flat network", "Recommended: segmented"):
+        page.goto(base + "/network"); settle()
+        page.get_by_role("button", name=tpl).click(); time.sleep(1.5)
+        bad = page.evaluate(MAP_JS)
+        page.get_by_role("button", name="Play an attack here").click(); time.sleep(0.5)
+        sel = page.get_by_label("Attack to play")
+        for li in range(sel.locator("option").count()):
+            sel.select_option(index=li); time.sleep(0.25)
+            for _ in range(4):
+                bad += page.evaluate(MAP_JS)
+                nxt = page.get_by_role("button", name="Next step")
+                if nxt.count() and nxt.is_enabled(): nxt.click(); time.sleep(0.15)
+        check(f"no link label covers a device on the {tpl.split(': ')[1]} map, at rest or during playback", not bad, "; ".join(sorted(set(bad))[:5]))
+        page.get_by_role("button", name="Close playback").click(); time.sleep(0.2)
+    page.goto(base + "/network"); settle()
+    page.get_by_role("button", name="Sample: flat network").click(); time.sleep(1)
+    bad = []
+    for tour, n in (("platform", 8), ("network", 8), ("stack", 5)):
+        page.goto(base + f"/learn?tour={tour}"); settle(); time.sleep(1.8)
+        for i in range(1, n + 1):
+            # measure only once the card has stopped moving: it springs into place, and slower browsers take longer to arrive
+            for _ in range(24):
+                pos = page.evaluate("() => { const c = document.querySelector('[role=\"dialog\"][aria-label*=\", step \"]'); if (!c) return null; const b = c.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top)]; }")
+                time.sleep(0.15)
+                if pos is not None and pos == page.evaluate("() => { const c = document.querySelector('[role=\"dialog\"][aria-label*=\", step \"]'); if (!c) return null; const b = c.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top)]; }"):
+                    break
+            time.sleep(0.2)
+            msg = page.evaluate(TOUR_JS)
+            if msg: bad.append(f"{tour} step {i}: {msg}")
+            if i < n:
+                if page.get_by_role("button", name="Do it for me").count(): page.get_by_role("button", name="Do it for me").click(); time.sleep(0.8)
+                page.keyboard.press("ArrowRight")
+        page.keyboard.press("Escape"); time.sleep(0.3)
+    check("the tour card never covers the element it points at", not bad, "; ".join(bad[:5]))
+
+
+    print("Layout: everything fits, at every size and text scale")
+    AUDIT_PAGES = ["/", "/framework/risks", "/framework/compliance", "/framework/policies", "/siem", "/incidents", "/network", "/assets", "/audit", "/settings", "/learn",
+                   "/learn?lesson=ransomware", "/architecture?open=db", "/architecture?open=api", "/architecture?open=shield", "/architecture?open=crypto"]
+    bad = []
+    for (w, h, scale) in [(1920, 1080, None), (1280, 720, None), (1024, 768, "larger"), (390, 844, None), (360, 640, None)]:
+        actx = browser.new_context(viewport={"width": w, "height": h}, storage_state=ctx.storage_state(), reduced_motion="reduce")
+        if scale: actx.add_init_script("try{localStorage.setItem('aegis-prefs', JSON.stringify({text:'%s'}))}catch(e){}" % scale)
+        ap = actx.new_page()
+        for path in AUDIT_PAGES:
+            ap.goto(base + path); ap.wait_for_load_state("networkidle"); time.sleep(0.9)
+            ap.evaluate("document.querySelectorAll('[data-sonner-toaster]').forEach(e => { e.style.display = 'none'; })")
+            bad += [f"{w}{'/' + scale if scale else ''} {path}: {x}" for x in ap.evaluate(LAYOUT_AUDIT_JS)]
+        if w >= 1024:  # React Flow only fits at first render: the canvas must follow the window when it is resized
+            ap.goto(base + "/network"); ap.wait_for_load_state("networkidle"); time.sleep(1)
+            ap.locator(".react-flow__node").first.click(); time.sleep(0.4)
+            ap.set_viewport_size({"width": w - 260, "height": h}); time.sleep(1.0)
+            bad += [f"{w}->{w - 260} /network after resize: {x}" for x in ap.evaluate(LAYOUT_AUDIT_JS)]
+        actx.close()
+    check("every page fits at 1920, 1280, 1024 (larger text), 390 and 360 wide, and the network canvas re-fits after a resize", not bad, "; ".join(bad[:6]))
+
+
 def journey(page, ctx, browser, base, out: Path, args):
     # caret/animations options avoid Playwright injecting its own <style>, which WebKit would block under the page CSP and report as a console error
     # WebKit applies the page CSP to the <style> Playwright injects for full-page screenshots, which is reported as a console error. Use --no-shots there.
     shot = (lambda n, full=False: None) if args.no_shots else (lambda n, full=False: page.screenshot(path=str(out / f"{n}.png"), full_page=full, caret="initial", animations="allow"))
     settle = lambda: (page.wait_for_load_state("networkidle"), time.sleep(0.8))
+
+    if args.suite in ("walkthrough", "layout"):
+        print("Setup")
+        quick_sign_in(page, base)
+        (walkthrough_section if args.suite == "walkthrough" else layout_section)(page, ctx, browser, base, out, args, settle, shot)
+        return
 
     print("Setup and sign-in")
     page.goto(base)
@@ -745,178 +961,9 @@ def journey(page, ctx, browser, base, out: Path, args):
     page.goto(base + "/framework/tasks"); settle()
     check("after the restore the administrator is still signed in and the newer task is gone", page.get_by_text("Task created after the backup").count() == 0 and page.get_by_role("heading", name="Remediation board").is_visible())
 
-    print("Walkthrough, device lab and tech stack")
-    page.goto(base + "/learn"); settle()
-    check("walkthrough page lists tours and eleven attack lessons", page.get_by_role("heading", name="Walkthrough").is_visible() and page.locator('[role="tablist"][aria-label="Attack lessons"] [role="tab"]').count() == 11)
-    page.locator('[role="tablist"][aria-label="Attack lessons"] [role="tab"]').nth(1).click(); time.sleep(0.6)
-    check("a lesson shows its cause", page.get_by_text("Why it happens").first.is_visible())
-    page.get_by_role("radio", name="With defences").click(); time.sleep(0.4)
-    check("lesson can be replayed with defences on", page.get_by_text("What changes").first.is_visible())
-    shot("11-lesson", True)
-    page.goto(base + "/network"); settle()
-    page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.6)
-    check("selecting a device opens its panel", page.get_by_role("tab", name="Device").get_attribute("aria-selected") == "true" and page.get_by_text("Legacy firmware").first.is_visible())
-    page.get_by_role("tab", name="Firmware").click(); time.sleep(0.3)
-    check("firmware tab shows the chain of trust and components", page.get_by_text("Chain of trust at boot").is_visible() and page.get_by_text("Heartbleed range").is_visible())
-    page.get_by_role("button", name="Simulate firmware update").click(); time.sleep(4.2)
-    check("simulated firmware update turns the device current", page.get_by_text("Firmware current").first.is_visible())
-    page.get_by_role("tab", name="Console").click(); time.sleep(0.3)
-    page.get_by_label("Console command").fill("audit"); page.keyboard.press("Enter"); time.sleep(0.3)
-    log = page.get_by_role("log").first.inner_text(); check("device console answers from the device profile and the map", "[fail]" not in log and "[map]" in log, log[-300:])
-    page.locator('.react-flow__node[data-id="net"]').click(); time.sleep(0.4)
-    page.get_by_role("tab", name="Console").click(); time.sleep(0.3)
-    page.get_by_label("Console command").fill("nmap all"); page.keyboard.press("Enter"); time.sleep(0.3)
-    check("attacker console finds the exposed remote-desktop port", "3389" in page.get_by_role("log").first.inner_text())
-    page.locator('.react-flow__node[data-id="web"]').click(); time.sleep(0.4)
-    page.get_by_role("tab", name="Firmware").click(); time.sleep(0.3)
-    page.get_by_role("button", name="Look up in NVD").first.click(); time.sleep(1.5)
-    check("a firmware component can be looked up in the CVE feed", page.get_by_text("CVE-2021-41773").first.is_visible())
-    page.get_by_role("button", name="Play an attack here").click(); time.sleep(1.2)
-    check("an attack can be played on the user's own map", page.get_by_role("region", name="Attack playback on this map").is_visible() and page.locator(".react-flow__edge").count() > 0)
-    shot("12-map-playback")
-    page.get_by_role("button", name="Close playback").click(); time.sleep(0.3)
-    page.goto(base + "/incidents"); settle()
-    check("an incident shows its ATT&CK attack path", page.get_by_text("Attack path").first.is_visible() and page.get_by_text("Furthest stage").first.is_visible())
-    shot("13-attack-path", True)
-    page.goto(base + "/architecture?open=db"); settle()
-    page.get_by_role("radio", name="All", exact=True).click(); time.sleep(1)
-    check("schema diagram draws every table of the running database", page.locator(".react-flow__node-table").count() >= 60, str(page.locator(".react-flow__node-table").count()))
-    page.locator('[data-node="api"]').click(); time.sleep(1)
-    check("api explorer lists endpoints with roles", page.get_by_label("Endpoints").locator("li").count() > 50 and page.get_by_text("endpoints in").is_visible())
-    page.locator('[data-node="shield"]').click(); time.sleep(0.5)
-    page.get_by_role("radio", name="SQL injection").click(); time.sleep(4.5)
-    check("shield walkthrough stops an injection at the signature stage", page.get_by_text("Stopped at attack signatures").is_visible())
-    page.locator('[data-node="crypto"]').click(); time.sleep(0.5)
-    page.get_by_label("Audit row 2").fill("tampered"); time.sleep(0.5)
-    check("tampering with one row breaks the hash chain from that row", page.get_by_text("Verification fails at row 2").is_visible())
-    page.goto(base + "/learn?tour=network"); settle(); time.sleep(1.5)
-    check("a tour starts and spotlights the real map", page.get_by_role("dialog", name="Network and device lab, step 1 of 8").is_visible())
-    page.keyboard.press("ArrowRight"); time.sleep(1.2)
-    check("arrow keys move through the tour", page.get_by_role("dialog", name="Network and device lab, step 2 of 8").is_visible())
-    page.keyboard.press("Escape"); time.sleep(0.4)
-    check("escape ends the tour", page.get_by_role("dialog").count() == 0)
-    page.goto(base + "/learn?tour=stack"); settle(); time.sleep(1.5)
-    page.keyboard.press("ArrowRight"); time.sleep(1.5)
-    check("a step that asks you to act stays locked until you do", page.get_by_role("button", name="Next").is_disabled())
-    page.get_by_role("button", name="Do it for me").click(); time.sleep(1.2)
-    check("a tour step can click an SVG box on the tech-stack map", page.locator('[data-node="db"]').get_attribute("aria-pressed") == "true" and page.get_by_role("dialog", name="How it is built, step 2 of 5").is_visible())
-    page.keyboard.press("Escape"); time.sleep(0.3)
-    page.goto(base + "/learn"); settle()
-    page.get_by_role("button", name="Start presenting").click(); time.sleep(2)
-    check("presenter mode shows its controls", page.get_by_role("region", name="Presenter controls").is_visible())
-    page.keyboard.press(" "); time.sleep(0.4)
-    check("space pauses the presentation", page.get_by_text("paused").first.is_visible())
-    page.keyboard.press("Escape"); time.sleep(0.6)
-    check("escape ends the presentation", page.get_by_role("region", name="Presenter controls").count() == 0)
-
-    print("Firmware, console state, compare, exports")
-    page.goto(base + "/network"); settle()
-    s0 = int(page.locator("text=of 100").first.evaluate("e => e.previousElementSibling.textContent"))
-    page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.5)
-    page.get_by_role("tab", name="Firmware").click(); time.sleep(0.3)
-    if page.get_by_role("button", name="Simulate firmware update").count():
-        page.get_by_role("button", name="Simulate firmware update").click(); time.sleep(4.5)
-    page.reload(); settle()
-    page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.5)
-    check("a firmware update survives a reload", page.get_by_text("Firmware current").first.is_visible())
-    s1 = int(page.locator("text=of 100").first.evaluate("e => e.previousElementSibling.textContent"))
-    check("a firmware update raises the network score", s1 >= s0, f"{s0} -> {s1}")
-    page.get_by_role("tab", name="Console").click(); time.sleep(0.3)
-    page.get_by_label("Console command").fill("cd /etc"); page.keyboard.press("Enter"); time.sleep(0.2)
-    page.get_by_label("Console command").fill("ls | wc -l"); page.keyboard.press("Enter"); time.sleep(0.3)
-    page.locator('.react-flow__node[data-id="web"]').click(); time.sleep(0.4)
-    page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.4)
-    page.get_by_role("tab", name="Console").click(); time.sleep(0.4)  # switching device returns the panel to its first tab
-    check("a device console remembers its session and directory", "/etc" in page.get_by_role("log").first.inner_text())
-    page.get_by_role("button", name="Compare with the recommended design").click(); time.sleep(2)
-    check("the map can be compared side by side with the recommended design", page.get_by_role("region", name="Side-by-side attack comparison").is_visible() and page.get_by_text("Recommended design, with defences").first.is_visible())
-    shot("14-compare")
-    page.get_by_role("button", name="Close comparison").click(); time.sleep(0.3)
-    page.goto(base + "/architecture?open=shield"); settle(); time.sleep(3.5)
-    check("the tech-stack map shows live gauges from the shield", page.locator("svg text", has_text="req/s").count() > 0)
-    page.get_by_role("button", name="Trace a request").click(); time.sleep(5)
-    check("tracing a request makes a real call and reports its time", page.get_by_text("A real request to the API just took").is_visible())
-    page.goto(base + "/architecture?open=db"); settle()
-    with page.expect_download() as dl:
-        page.get_by_role("button", name="Mermaid").click()
-    check("the schema exports as Mermaid text", dl.value.suggested_filename.endswith(".mmd"))
-    page.locator('[data-node="api"]').click(); time.sleep(1)
-    page.get_by_label("Endpoints").locator("li button").nth(0).click(); time.sleep(0.3)
-    check("the API explorer offers copy-as-curl and an OpenAPI download", page.get_by_role("button", name="Copy curl").is_visible() and page.get_by_text("Download OpenAPI").is_visible())
-    page.goto(base + "/learn?lesson=ransomware"); settle()
-    check("a lesson without a simulator scenario says so instead of offering to run it", page.get_by_text("no simulator scenario yet").first.is_visible() and page.get_by_role("button", name="Run this attack for real").count() == 0)
-    page.goto(base + "/learn/print?lesson=insider"); settle()
-    check("a lesson has a printable handout", page.get_by_role("heading", name="Insider data theft").is_visible() and page.get_by_text("With defences").first.is_visible())
-    shot("15-handout", True)
-    page.goto(base + "/presenter-notes"); settle()
-    check("the speaker-notes window opens on its own", page.get_by_role("heading", name="Speaker notes").is_visible())
-    page.goto(base + "/network"); settle()
-    page.get_by_role("button", name="Reset" if False else "Play an attack here").click(); time.sleep(0.5)
-    page.get_by_role("button", name="Close playback").click(); time.sleep(0.3)
-
-    print("Layout: nothing overlaps")
-    page.goto(base + "/learn"); settle(); time.sleep(0.8)
-    drawings, bad = 0, []
-    tabs = page.locator('[role="tablist"][aria-label="Attack lessons"] [role="tab"]')
-    for li in range(tabs.count()):
-        tabs.nth(li).click(); time.sleep(0.25)
-        for defended in (False, True):
-            page.get_by_role("radio", name="With defences" if defended else "No defences").click(); time.sleep(0.15)
-            steps = page.locator('ol[aria-label="Steps"] button')
-            for si in range(steps.count()):
-                steps.nth(si).click(); time.sleep(0.12)
-                drawings += 1
-                bad += [f"lesson {li + 1} {'defended' if defended else 'plain'} step {si + 1}: {x}" for x in page.evaluate(LESSON_JS)]
-    check(f"no label or device name overlaps anything in any of {drawings} lesson drawings", not bad, "; ".join(bad[:5]))
-    for tpl in ("Sample: flat network", "Recommended: segmented"):
-        page.goto(base + "/network"); settle()
-        page.get_by_role("button", name=tpl).click(); time.sleep(1.5)
-        bad = page.evaluate(MAP_JS)
-        page.get_by_role("button", name="Play an attack here").click(); time.sleep(0.5)
-        sel = page.get_by_label("Attack to play")
-        for li in range(sel.locator("option").count()):
-            sel.select_option(index=li); time.sleep(0.25)
-            for _ in range(4):
-                bad += page.evaluate(MAP_JS)
-                nxt = page.get_by_role("button", name="Next step")
-                if nxt.count() and nxt.is_enabled(): nxt.click(); time.sleep(0.15)
-        check(f"no link label covers a device on the {tpl.split(': ')[1]} map, at rest or during playback", not bad, "; ".join(sorted(set(bad))[:5]))
-        page.get_by_role("button", name="Close playback").click(); time.sleep(0.2)
-    page.goto(base + "/network"); settle()
-    page.get_by_role("button", name="Sample: flat network").click(); time.sleep(1)
-    bad = []
-    for tour, n in (("platform", 8), ("network", 8), ("stack", 5)):
-        page.goto(base + f"/learn?tour={tour}"); settle(); time.sleep(1.8)
-        for i in range(1, n + 1):
-            time.sleep(1.0)
-            msg = page.evaluate(TOUR_JS)
-            if msg: bad.append(f"{tour} step {i}: {msg}")
-            if i < n:
-                if page.get_by_role("button", name="Do it for me").count(): page.get_by_role("button", name="Do it for me").click(); time.sleep(0.8)
-                page.keyboard.press("ArrowRight")
-        page.keyboard.press("Escape"); time.sleep(0.3)
-    check("the tour card never covers the element it points at", not bad, "; ".join(bad[:5]))
-
-
-    print("Layout: everything fits, at every size and text scale")
-    AUDIT_PAGES = ["/", "/framework/risks", "/framework/compliance", "/framework/policies", "/siem", "/incidents", "/network", "/assets", "/audit", "/settings", "/learn",
-                   "/learn?lesson=ransomware", "/architecture?open=db", "/architecture?open=api", "/architecture?open=shield", "/architecture?open=crypto"]
-    bad = []
-    for (w, h, scale) in [(1920, 1080, None), (1280, 720, None), (1024, 768, "larger"), (390, 844, None), (360, 640, None)]:
-        actx = browser.new_context(viewport={"width": w, "height": h}, storage_state=ctx.storage_state(), reduced_motion="reduce")
-        if scale: actx.add_init_script("try{localStorage.setItem('aegis-prefs', JSON.stringify({text:'%s'}))}catch(e){}" % scale)
-        ap = actx.new_page()
-        for path in AUDIT_PAGES:
-            ap.goto(base + path); ap.wait_for_load_state("networkidle"); time.sleep(0.9)
-            ap.evaluate("document.querySelectorAll('[data-sonner-toaster]').forEach(e => { e.style.display = 'none'; })")
-            bad += [f"{w}{'/' + scale if scale else ''} {path}: {x}" for x in ap.evaluate(LAYOUT_AUDIT_JS)]
-        if w >= 1024:  # React Flow only fits at first render: the canvas must follow the window when it is resized
-            ap.goto(base + "/network"); ap.wait_for_load_state("networkidle"); time.sleep(1)
-            ap.locator(".react-flow__node").first.click(); time.sleep(0.4)
-            ap.set_viewport_size({"width": w - 260, "height": h}); time.sleep(1.0)
-            bad += [f"{w}->{w - 260} /network after resize: {x}" for x in ap.evaluate(LAYOUT_AUDIT_JS)]
-        actx.close()
-    check("every page fits at 1920, 1280, 1024 (larger text), 390 and 360 wide, and the network canvas re-fits after a resize", not bad, "; ".join(bad[:6]))
+    if args.suite == "all":  # the full run keeps the old order; the other suites run these on their own server
+        walkthrough_section(page, ctx, browser, base, out, args, settle, shot)
+        layout_section(page, ctx, browser, base, out, args, settle, shot)
 
     if not args.quick and AXE.exists():
         print("Accessibility (axe-core, WCAG 2.1 A/AA)")
