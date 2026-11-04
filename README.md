@@ -122,7 +122,7 @@ Collapsible sidebar groups, `?` for shortcuts and `g` then a letter to jump anyw
 - `GROQ_API_KEY=... python tests/ai/eval_legal.py` evaluates the legal assistant against the real model.
 - `python tests/sso/keycloak_e2e.py` runs SSO against a real Keycloak container.
 - The access-matrix test walks every route in the application: anonymous callers must be refused everywhere except an explicit public list, and a read-only user must not be able to change anything outside their own account. New routes are covered automatically.
-- `pip-audit -r backend/requirements.lock.txt` found real problems while this was built (an old Starlette with 14 advisories in the lock file, PyJWT, pyasn1); they are fixed. Remaining: Pillow 12.3.0 on Python 3.10 (the Docker image uses Python 3.12 and Pillow 13.0.0) and one dnspython advisory with no fixed release yet.
+- `pip-audit -r backend/requirements.lock.txt` found real problems while this was built (an old Starlette with 14 advisories in the lock file, PyJWT, pyasn1); they are fixed. Remaining: Pillow 12.3.0 on Python 3.10 (the Docker image uses Python 3.12 and Pillow 13.0.0) and dnspython 2.8.0 on Python 3.10 (CVE-2026-114605: a crafted DNS message can use excess CPU; fixed in 2.9.0, which needs Python 3.11+, so the lock file now pins 2.9.0 there). Running Aegis on Python 3.11 or newer clears all of these.
 
 ## Records, recovery and performance
 - **Incident attachments.** Files go onto an incident case (screenshots, log extracts, the reported e-mail, the CERT-In acknowledgement) with the same checks as evidence uploads: allow-listed type, content check, optional ClamAV, encryption at rest, a recorded SHA-256 that is re-checked on every download. Closed incidents' files can only be removed by an administrator.
@@ -203,7 +203,7 @@ The content lives in `backend/app/legal_data.json` with a version, review date a
 | Load | `python tests/load/loadtest.py` | 40 concurrent clients, 5 live streams and an attack burst |
 
 Measured on one machine, single process, load generator on the same machine (so absolute latencies are pessimistic): about 240 requests/s with 40 concurrent clients, p50 130 ms, p95 330 ms, zero errors. During a burst of 400 hostile requests p95 rises to about 790 ms (2.4x), with no errors, no dropped events, every live stream receiving every event, and the audit chain intact.
-Dependency audit: `npm audit` clean; `pip-audit` clean except Pillow advisories that need Pillow 13, which requires Python 3.11+ (the app never opens images; the Docker image uses Python 3.12).
+Dependency audit: `npm audit` clean (0 vulnerabilities, production and dev). `pip-audit` is clean on Python 3.11+ (Pillow 13.0.0, dnspython 2.9.0). On Python 3.10 it still reports Pillow and dnspython advisories whose fixes need Python 3.11+ (the app never opens images; the Docker image uses Python 3.12).
 
 ## Stack
 FastAPI, SQLite, scikit-learn, ReportLab, bcrypt, cryptography, pyotp, dnspython on the back end.
