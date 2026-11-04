@@ -87,8 +87,8 @@ export default function NetworkMap({ me }: { me: Me }) {
               <div><Label htmlFor="az2">Zone</Label><Select id="az2" value={add.zone} onChange={(e) => setAdd({ ...add, zone: e.target.value })} className="h-8 text-xs w-40">{Object.entries(data.zones).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></div>
               <Button size="sm" icon={<Plus size={13} />} onClick={addNode}>Add to map</Button>
               <div data-tour="map-templates" className="ml-auto flex flex-wrap justify-end gap-2 [&_button]:whitespace-nowrap">
-                <Button size="sm" variant={playing ? "primary" : "outline"} icon={<Swords size={13} />} onClick={() => { setComparing(false); setPlaying((p) => !p); }}>Play an attack here</Button>
-                <Button size="sm" variant={comparing ? "primary" : "outline"} icon={<Columns2 size={13} />} onClick={() => { setPlaying(false); setFrame(null); setComparing((c) => !c); }}>Compare with the recommended design</Button>
+                <Button data-present="map-play" size="sm" variant={playing ? "primary" : "outline"} icon={<Swords size={13} />} onClick={() => { setComparing(false); setPlaying((p) => !p); }}>Play an attack here</Button>
+                <Button data-present="map-compare" size="sm" variant={comparing ? "primary" : "outline"} icon={<Columns2 size={13} />} onClick={() => { setPlaying(false); setFrame(null); setComparing((c) => !c); }}>Compare with the recommended design</Button>
                 <Button size="sm" variant="ghost" onClick={() => confirm("Replace the map with the sample flat network?") && tpl.mutate("flat")}>Sample: flat network</Button>
                 <Button size="sm" variant="ghost" onClick={() => confirm("Replace the map with the recommended segmented design?") && tpl.mutate("segmented")}>Recommended: segmented</Button>
               </div>

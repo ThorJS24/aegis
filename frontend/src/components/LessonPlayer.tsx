@@ -123,7 +123,7 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
             <div className="flex items-center gap-2 flex-wrap"><h2 className="text-lg font-semibold tracking-tight">{lesson.title}</h2><Badge>{lesson.mitre}</Badge></div>
             <p className="text-sm text-muted mt-1">{lesson.tagline}</p>
           </div>
-          <Segmented size="sm" value={defended ? "on" : "off"} onChange={(v) => setDefended(v === "on")} options={[{ value: "off", label: "No defences" }, { value: "on", label: "With defences" }]} />
+          <Segmented size="sm" value={defended ? "on" : "off"} onChange={(v) => setDefended(v === "on")} options={[{ value: "off", label: "No defences" }, { value: "on", label: "With defences", present: "defences-on" }]} />
         </div>
         <div className="mt-4 rounded-lg bg-surface2 p-4">
           <div className="text-xs font-medium text-muted">{defended ? "What changes" : "Why it happens"}</div>

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { LessonPlayer } from "../components/LessonPlayer";
 import { Badge, Button, Card, cx, PageHeader } from "../components/ui";
-import { PARTS, presenter } from "../lib/presenter";
+import { PARTS, partSeconds, presenter } from "../lib/presenter";
 import { LESSONS } from "../lib/lessons";
 import { TOURS, tourStore } from "../lib/tours";
 import type { Me } from "../lib/types";
@@ -17,7 +17,9 @@ export default function Learn({ me }: { me: Me }) {
   const lesson = LESSONS.find((l) => l.id === lessonId) ?? LESSONS[0];
   const [pick, setPick] = useState<Set<string>>(() => new Set(PARTS.filter((p) => !p.live).map((p) => p.id)));
   const chosen = PARTS.filter((p) => pick.has(p.id) && (!p.live || me.role !== "viewer"));
-  const secs = chosen.reduce((t, p) => t + p.seconds, 0);
+  const phasesOf = (id: string, defended: boolean) => { const l = LESSONS.find((x) => x.id === id); return l ? (defended ? l.defended.phases : l.phases).length : 5; };
+  const seconds = (p: (typeof PARTS)[number]) => partSeconds(p, phasesOf);
+  const secs = chosen.reduce((t, p) => t + seconds(p), 0);
   const start = () => {
     const live = chosen.some((p) => p.live);
     if (live && !confirm("This part runs a real simulated attack. It adds simulated events, alerts and an incident to this installation's data. They are labelled Simulated and can be removed under Settings, Reset demo data. Continue?")) return;
@@ -45,7 +47,7 @@ export default function Learn({ me }: { me: Me }) {
         </div>
         <fieldset className="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-1.5"><legend className="sr-only">Parts to play</legend>
           {PARTS.filter((p) => !p.live || me.role !== "viewer").map((p) => (
-            <label key={p.id} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={pick.has(p.id)} onChange={() => setPick((s) => { const n = new Set(s); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; })} /><span className={p.live ? "text-ink" : "text-muted"}>{p.label}{p.live && " (creates simulated alerts and an incident)"}</span><span className="ml-auto text-muted num">{p.seconds}s</span></label>
+            <label key={p.id} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={pick.has(p.id)} onChange={() => setPick((s) => { const n = new Set(s); n.has(p.id) ? n.delete(p.id) : n.add(p.id); return n; })} /><span className={p.live ? "text-ink" : "text-muted"}>{p.label}{p.live && " (creates simulated alerts and an incident)"}</span><span className="ml-auto text-muted num">{seconds(p)}s</span></label>
           ))}
         </fieldset>
       </Card>

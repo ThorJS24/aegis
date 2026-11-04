@@ -69,7 +69,7 @@ export function MapPlayback({ mapNodes, onFrame, onClose }: { mapNodes: { id: st
         {last ? <Button size="sm" variant="primary" icon={<RotateCcw size={13} />} onClick={() => { setIdx(0); setPlaying(true); }}>Replay</Button>
           : <Button size="sm" variant="primary" icon={playing ? <Pause size={13} /> : <Play size={13} />} onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Play"}</Button>}
         <Button size="sm" variant="ghost" icon={<SkipForward size={14} />} aria-label="Next step" disabled={last} onClick={() => { setPlaying(false); setIdx((i) => Math.min(phases.length - 1, i + 1)); }} />
-        <button onClick={onClose} aria-label="Close playback" className="ml-auto size-8 grid place-items-center rounded-lg text-muted hover:bg-surface"><X size={15} /></button>
+        <button data-present="map-play-close" onClick={onClose} aria-label="Close playback" className="ml-auto size-8 grid place-items-center rounded-lg text-muted hover:bg-surface"><X size={15} /></button>
       </div>
       <div aria-live="polite">
         <div className="flex items-baseline gap-2"><span className="text-xs text-muted num">Step {idx + 1} of {phases.length}</span><span className="text-sm font-medium">{phase.title}</span></div>

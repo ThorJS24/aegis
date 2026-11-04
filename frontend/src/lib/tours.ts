@@ -35,12 +35,12 @@ export const TOURS: Tour[] = [
     steps: [
       { route: "/", title: "One picture of your security", body: "Everything on this page is calculated from your answers, your network and the live event stream. Nothing here is typed in by hand, so it moves when the world does.", place: "auto" },
       { route: "/", target: '[data-tour="live"]', title: "The live feed", body: "This pulse is the real-time channel. Events from the app itself, your devices and the simulator arrive here, and alerts raised from them show up on every open page without a refresh.", place: "bottom" },
-      { route: "/", target: 'aside nav a[href="/framework/risks"]', mobileTarget: '[data-tour=\"menu\"]', title: "Risks and controls", body: "The framework side: a risk register, 100+ controls rated on a 1 to 5 maturity scale, ISO 27001 and NIST mapping, policies and a roadmap. Rate a control and every score downstream recalculates.", place: "right" },
-      { route: "/", target: 'aside nav a[href="/network"]', mobileTarget: '[data-tour=\"menu\"]', title: "The network", body: "Draw how your organisation is connected. Aegis finds flat networks, exposed admin ports and missing sensors, and every device on the map has firmware and a console you can open.", place: "right", cta: { label: "Take the device tour", to: "/learn?tour=network" } },
-      { route: "/", target: 'aside nav a[href="/siem"]', mobileTarget: '[data-tour=\"menu\"]', title: "Detection", body: "The SIEM turns events into alerts with rules, correlation and three trained models, then maps them to MITRE ATT&CK. Critical alerts open an incident automatically.", place: "right" },
-      { route: "/", target: 'aside nav a[href="/incidents"]', mobileTarget: '[data-tour=\"menu\"]', title: "Incidents and the legal clocks", body: "A serious incident starts two real countdowns: six hours to report to CERT-In and 72 hours for the data protection board when personal data is involved.", place: "right" },
-      { route: "/", target: 'aside nav a[href="/audit"]', mobileTarget: '[data-tour=\"menu\"]', title: "Proof you can hand over", body: "Every action is written to a hash-chained, signed audit log. Tamper with one row and the chain breaks at that exact row.", place: "right" },
-      { route: "/", target: 'aside nav a[href="/architecture"]', mobileTarget: '[data-tour=\"menu\"]', title: "And how it is built", body: "The tech stack page shows the system as diagrams: click the database for a live schema, the API for every endpoint, the shield for the request pipeline.", place: "right", cta: { label: "Open the tech stack", to: "/architecture" } },
+      { route: "/", target: 'aside nav a[href="/framework/risks"]', mobileTarget: '[data-tour="menu"]', title: "Risks and controls", body: "The framework side: a risk register, 100+ controls rated on a 1 to 5 maturity scale, ISO 27001 and NIST mapping, policies and a roadmap. Rate a control and every score downstream recalculates.", place: "right" },
+      { route: "/", target: 'aside nav a[href="/network"]', mobileTarget: '[data-tour="menu"]', title: "The network", body: "Draw how your organisation is connected. Aegis finds flat networks, exposed admin ports and missing sensors, and every device on the map has firmware and a console you can open.", place: "right", cta: { label: "Take the device tour", to: "/learn?tour=network" } },
+      { route: "/", target: 'aside nav a[href="/siem"]', mobileTarget: '[data-tour="menu"]', title: "Detection", body: "The SIEM turns events into alerts with rules, correlation and three trained models, then maps them to MITRE ATT&CK. Critical alerts open an incident automatically.", place: "right" },
+      { route: "/", target: 'aside nav a[href="/incidents"]', mobileTarget: '[data-tour="menu"]', title: "Incidents and the legal clocks", body: "A serious incident starts two real countdowns: six hours to report to CERT-In and 72 hours for the data protection board when personal data is involved.", place: "right" },
+      { route: "/", target: 'aside nav a[href="/audit"]', mobileTarget: '[data-tour="menu"]', title: "Proof you can hand over", body: "Every action is written to a hash-chained, signed audit log. Tamper with one row and the chain breaks at that exact row.", place: "right" },
+      { route: "/", target: 'aside nav a[href="/architecture"]', mobileTarget: '[data-tour="menu"]', title: "And how it is built", body: "The tech stack page shows the system as diagrams: click the database for a live schema, the API for every endpoint, the shield for the request pipeline.", place: "right", cta: { label: "Open the tech stack", to: "/architecture" } },
     ],
   },
   {
@@ -76,7 +76,7 @@ let state: State = { id: null, step: 0, auto: 0 };
 const subs = new Set<() => void>();
 const KEY = "aegis-tour-live";
 const set = (s: State) => {
-  state = s; subs.forEach((f) => f());
+  state = s; subs.forEach((f) => { f(); });
   try { if (s.id && !s.auto) sessionStorage.setItem(KEY, JSON.stringify({ id: s.id, step: s.step })); else sessionStorage.removeItem(KEY); } catch { /* storage unavailable */ }
 };
 export const tourStore = {

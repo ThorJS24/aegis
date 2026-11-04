@@ -64,7 +64,7 @@ export function MapCompare({ data, onClose }: { data: NetworkState; onClose: () 
           : <Button size="sm" variant="primary" icon={playing ? <Pause size={13} /> : <Play size={13} />} onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Play"}</Button>}
         <Button size="sm" variant="ghost" icon={<SkipForward size={14} />} aria-label="Next step" disabled={last} onClick={() => { setPlaying(false); setIdx((i) => Math.min(steps - 1, i + 1)); }} />
         <span className="text-xs text-muted num">Step {idx + 1} of {steps}</span>
-        <button onClick={onClose} aria-label="Close comparison" className="ml-auto size-8 grid place-items-center rounded-lg text-muted hover:bg-surface"><X size={15} /></button>
+        <button data-present="map-compare-close" onClick={onClose} aria-label="Close comparison" className="ml-auto size-8 grid place-items-center rounded-lg text-muted hover:bg-surface"><X size={15} /></button>
       </div>
       <div className="grid lg:grid-cols-2 gap-3">
         <div className="space-y-2 min-w-0"><Side flagged title="Your map, no defences" score={you} tone={you >= 70 ? "low" : "crit"} nodes={data.nodes} edges={data.edges} data={data} phase={left} lesson={lesson} /><p className={cx("text-xs leading-relaxed min-h-10")} aria-live="polite"><span className="font-medium">{left.title}. </span><span className="text-muted">{left.text}</span></p></div>

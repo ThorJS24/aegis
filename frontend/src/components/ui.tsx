@@ -92,7 +92,7 @@ export function Label({ children, hint, htmlFor }: { children: ReactNode; hint?:
 }
 
 export function Segmented<T extends string | number>({ value, options, onChange, size = "md", className }: {
-  value: T | null; options: { value: T; label: ReactNode; title?: string }[]; onChange: (v: T) => void; size?: "sm" | "md"; className?: string;
+  value: T | null; options: { value: T; label: ReactNode; title?: string; present?: string }[]; onChange: (v: T) => void; size?: "sm" | "md"; className?: string;
 }) {
   const id = useId();
   return (
@@ -100,7 +100,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <button key={String(o.value)} role="radio" aria-checked={active} title={o.title} onClick={() => onChange(o.value)}
+          <button key={String(o.value)} role="radio" aria-checked={active} title={o.title} data-present={o.present} onClick={() => onChange(o.value)}
             className={cx("relative rounded-md px-3 font-medium transition-colors", size === "sm" ? "h-7 text-xs" : "h-8 text-xs", active ? "text-ink" : "text-muted hover:text-ink")}>
             {active && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-md bg-surface border border-line" transition={{ duration: 0.18 }} />}
             <span className="relative">{o.label}</span>

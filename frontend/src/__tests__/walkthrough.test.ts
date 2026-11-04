@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { cpeOf, fsOf, kindOf, profileOf, run, type Ctx } from "../lib/devices";
 import { LESSONS } from "../lib/lessons";
-import { PARTS } from "../lib/presenter";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { PARTS, partSeconds } from "../lib/presenter";
 import { TOURS } from "../lib/tours";
 import type { NetEdge, NetFinding, NetNode } from "../lib/types";
 
@@ -115,9 +117,39 @@ describe("tours and presenter", () => {
   it("give every sidebar step a phone fallback", () => {
     for (const t of TOURS) for (const s of t.steps) if (s.target?.startsWith("aside")) expect(s.mobileTarget, `${t.id}/${s.title}`).toBeTruthy();
   });
-  it("give every presenter part talking points and a duration", () => {
+  it("give every presenter part talking points, steps and a computed duration", () => {
     expect(new Set(PARTS.map((p) => p.id)).size).toBe(PARTS.length);
-    for (const p of PARTS) { expect(p.note.length).toBeGreaterThan(40); expect(p.seconds).toBeGreaterThan(5); }
+    const phases = (id: string, defended: boolean) => { const l = LESSONS.find((x) => x.id === id)!; return (defended ? l.defended.phases : l.phases).length; };
+    for (const p of PARTS) { expect(p.note.length).toBeGreaterThan(40); expect(p.steps.length).toBeGreaterThan(0); expect(partSeconds(p, phases), p.id).toBeGreaterThan(5); }
     expect(PARTS.filter((p) => p.live)).toHaveLength(1);
   });
+  it("add up to about five minutes without the live attack, as the page promises", () => {
+    const phases = (id: string, defended: boolean) => { const l = LESSONS.find((x) => x.id === id)!; return (defended ? l.defended.phases : l.phases).length; };
+    const total = PARTS.filter((p) => !p.live).reduce((t, p) => t + partSeconds(p, phases), 0);
+    expect(total).toBeGreaterThan(200);
+    expect(total).toBeLessThan(420);
+  });
+  it("only name tours, lessons and scenarios that exist", () => {
+    const scenarios = new Set(LESSONS.map((l) => l.scenario).filter(Boolean));
+    for (const p of PARTS) for (const st of p.steps) {
+      if (st.do === "tour") expect(TOURS.some((t) => t.id === st.id), `${p.id}: tour ${st.id}`).toBe(true);
+      if (st.do === "lesson") expect(LESSONS.some((l) => l.id === st.id), `${p.id}: lesson ${st.id}`).toBe(true);
+      if (st.do === "simulate") expect(scenarios.has(st.scenario), `${p.id}: scenario ${st.scenario}`).toBe(true);
+      if (st.do === "go") expect(st.to.startsWith("/"), `${p.id}: ${st.to}`).toBe(true);
+    }
+  });
+  it("only click elements that carry a data-present marker in the code (a reworded button cannot break the demo)", () => {
+    const files: string[] = [];
+    const walk = (d: string) => { for (const f of readdirSync(d)) { const full = join(d, f); if (statSync(full).isDirectory()) { if (f !== "__tests__") walk(full); } else if (/\.tsx?$/.test(f) && f !== "presenter.ts") files.push(full); } };
+    walk(join(process.cwd(), "src"));
+    const code = files.map((f) => readFileSync(f, "utf8")).join("\n");
+    // the shield's request buttons get a marker built from their label, so the expected markers are derived the same way
+    const shield = readFileSync(join(process.cwd(), "src/components/arch/ShieldPipeline.tsx"), "utf8");
+    const dynamic = new Set([...shield.matchAll(/label: "([^"]+)"/g)].map((m) => `shield-req-${m[1].toLowerCase().replace(/[^a-z0-9]+/g, "-")}`));
+    for (const p of PARTS) for (const st of p.steps) if (st.do === "click") {
+      const present = code.includes(`data-present="${st.target}"`) || code.includes(`present: "${st.target}"`) || dynamic.has(st.target);
+      expect(present, `${p.id}: nothing in the code is marked data-present="${st.target}"`).toBe(true);
+    }
+  });
+
 });
