@@ -1,0 +1,734 @@
+{
+  "trained_at": "2026-11-02 21:09:44",
+  "sources": {
+    "KDDTrain+.txt": "1b86d2f957b33082081bba410fe129b475efebcc13c9014c3f447c8271aadf95",
+    "KDDTest+.txt": "fa46b0935342616aa83b7c2578db355b6a7aaabbc492248172c7a1e8b7ab8f84",
+    "unsw_train.csv": "734fe6642edf758f7c94d7d9149426b49d202fe8e7bf0bef47392489c3c0a559",
+    "unsw_test.csv": "bec7dd5ec88dc2a0ccc7a07879d338395ed7421750f675fd0339e07dfe0648fa",
+    "PhiUSIIL_Phishing_URL_Dataset.csv": "a236549cd369cd80bd478ff8e1779cbf44c58d5c3f79f7a51a1adbed7d06d1c6",
+    "majestic.csv": "caab92de7371ceff3c2878247331839c00358595232617a28242cf018d5fb24d"
+  },
+  "target_precision": {
+    "nsl": 0.95,
+    "unsw": 0.95,
+    "urls": 0.99
+  },
+  "models": {
+    "nsl": {
+      "name": "Network intrusion classifier",
+      "dataset": "NSL-KDD",
+      "model": "HistGradientBoosting, 5 classes",
+      "split": "official KDDTrain+ / KDDTest+",
+      "train_rows": 107077,
+      "test_rows": 22544,
+      "features": 41,
+      "test_accuracy": 0.7862,
+      "binary": {
+        "threshold": 0.2,
+        "threshold_rule": "highest recall at validation precision >= 95%",
+        "at_threshold": {
+          "precision": 0.9673,
+          "recall": 0.7257,
+          "f1": 0.8293,
+          "false_positive_rate": 0.0324
+        },
+        "at_0_5": {
+          "precision": 0.9685,
+          "recall": 0.6868
+        },
+        "roc_auc": 0.9566,
+        "pr_auc": 0.9639,
+        "pr_curve": [
+          {
+            "r": 1.0,
+            "p": 0.5692
+          },
+          {
+            "r": 1.0,
+            "p": 0.5906
+          },
+          {
+            "r": 1.0,
+            "p": 0.6912
+          },
+          {
+            "r": 1.0,
+            "p": 0.7383
+          },
+          {
+            "r": 0.9883,
+            "p": 0.7669
+          },
+          {
+            "r": 0.9804,
+            "p": 0.7944
+          },
+          {
+            "r": 0.9742,
+            "p": 0.8037
+          },
+          {
+            "r": 0.9741,
+            "p": 0.8159
+          },
+          {
+            "r": 0.9536,
+            "p": 0.8237
+          },
+          {
+            "r": 0.9532,
+            "p": 0.8364
+          },
+          {
+            "r": 0.9513,
+            "p": 0.8484
+          },
+          {
+            "r": 0.9439,
+            "p": 0.8587
+          },
+          {
+            "r": 0.9372,
+            "p": 0.869
+          },
+          {
+            "r": 0.9351,
+            "p": 0.8824
+          },
+          {
+            "r": 0.9225,
+            "p": 0.8897
+          },
+          {
+            "r": 0.9101,
+            "p": 0.8984
+          },
+          {
+            "r": 0.9013,
+            "p": 0.9071
+          },
+          {
+            "r": 0.8862,
+            "p": 0.9152
+          },
+          {
+            "r": 0.872,
+            "p": 0.9239
+          },
+          {
+            "r": 0.8386,
+            "p": 0.9574
+          },
+          {
+            "r": 0.8005,
+            "p": 0.9595
+          },
+          {
+            "r": 0.782,
+            "p": 0.9638
+          },
+          {
+            "r": 0.7514,
+            "p": 0.966
+          },
+          {
+            "r": 0.7287,
+            "p": 0.9668
+          },
+          {
+            "r": 0.7087,
+            "p": 0.9682
+          },
+          {
+            "r": 0.6839,
+            "p": 0.9687
+          },
+          {
+            "r": 0.656,
+            "p": 0.9681
+          },
+          {
+            "r": 0.6309,
+            "p": 0.9678
+          },
+          {
+            "r": 0.61,
+            "p": 0.9679
+          },
+          {
+            "r": 0.5934,
+            "p": 0.9683
+          },
+          {
+            "r": 0.5713,
+            "p": 0.9684
+          },
+          {
+            "r": 0.5525,
+            "p": 0.9679
+          },
+          {
+            "r": 0.5337,
+            "p": 0.9676
+          },
+          {
+            "r": 0.4969,
+            "p": 0.9677
+          },
+          {
+            "r": 0.4668,
+            "p": 0.9668
+          },
+          {
+            "r": 0.44,
+            "p": 0.9664
+          },
+          {
+            "r": 0.3911,
+            "p": 0.9723
+          },
+          {
+            "r": 0.3747,
+            "p": 0.9911
+          },
+          {
+            "r": 0.3355,
+            "p": 0.9998
+          },
+          {
+            "r": 0.0,
+            "p": 1.0
+          }
+        ],
+        "validation_rows": 18896
+      },
+      "per_class": {
+        "normal": {
+          "precision": 0.7,
+          "recall": 0.97,
+          "support": 9711
+        },
+        "dos": {
+          "precision": 0.963,
+          "recall": 0.759,
+          "support": 7460
+        },
+        "probe": {
+          "precision": 0.783,
+          "recall": 0.811,
+          "support": 2421
+        },
+        "r2l": {
+          "precision": 0.992,
+          "recall": 0.229,
+          "support": 2885
+        },
+        "u2r": {
+          "precision": 0.5,
+          "recall": 0.224,
+          "support": 67
+        }
+      },
+      "novelty_detector": {
+        "model": "IsolationForest (trained on normal traffic only)",
+        "roc_auc": 0.9398,
+        "threshold": 0.5632
+      },
+      "note": "KDDTest+ contains attack types absent from training, so rare classes (R2L, U2R) score low by design. The dataset dates from 1999 traffic."
+    },
+    "unsw": {
+      "name": "Modern network classifier",
+      "dataset": "UNSW-NB15",
+      "model": "HistGradientBoosting, 10 classes",
+      "split": "official training / testing partitions",
+      "train_rows": 149039,
+      "test_rows": 82332,
+      "features": 42,
+      "test_accuracy": 0.6712,
+      "binary": {
+        "threshold": 0.7523,
+        "threshold_rule": "highest recall at validation precision >= 95%",
+        "at_threshold": {
+          "precision": 0.804,
+          "recall": 0.9839,
+          "f1": 0.8849,
+          "false_positive_rate": 0.2939
+        },
+        "at_0_5": {
+          "precision": 0.7475,
+          "recall": 0.9983
+        },
+        "roc_auc": 0.981,
+        "pr_auc": 0.9858,
+        "pr_curve": [
+          {
+            "r": 1.0,
+            "p": 0.5506
+          },
+          {
+            "r": 1.0,
+            "p": 0.5596
+          },
+          {
+            "r": 1.0,
+            "p": 0.5692
+          },
+          {
+            "r": 1.0,
+            "p": 0.5789
+          },
+          {
+            "r": 1.0,
+            "p": 0.5892
+          },
+          {
+            "r": 1.0,
+            "p": 0.601
+          },
+          {
+            "r": 1.0,
+            "p": 0.6137
+          },
+          {
+            "r": 1.0,
+            "p": 0.6262
+          },
+          {
+            "r": 1.0,
+            "p": 0.6385
+          },
+          {
+            "r": 1.0,
+            "p": 0.6544
+          },
+          {
+            "r": 1.0,
+            "p": 0.6704
+          },
+          {
+            "r": 1.0,
+            "p": 0.6854
+          },
+          {
+            "r": 1.0,
+            "p": 0.7127
+          },
+          {
+            "r": 1.0,
+            "p": 0.731
+          },
+          {
+            "r": 0.9979,
+            "p": 0.7511
+          },
+          {
+            "r": 0.9953,
+            "p": 0.7662
+          },
+          {
+            "r": 0.9912,
+            "p": 0.782
+          },
+          {
+            "r": 0.9854,
+            "p": 0.7969
+          },
+          {
+            "r": 0.9813,
+            "p": 0.8131
+          },
+          {
+            "r": 0.976,
+            "p": 0.8296
+          },
+          {
+            "r": 0.971,
+            "p": 0.8486
+          },
+          {
+            "r": 0.9635,
+            "p": 0.8656
+          },
+          {
+            "r": 0.9553,
+            "p": 0.8834
+          },
+          {
+            "r": 0.9477,
+            "p": 0.9024
+          },
+          {
+            "r": 0.9378,
+            "p": 0.9202
+          },
+          {
+            "r": 0.9237,
+            "p": 0.9349
+          },
+          {
+            "r": 0.9079,
+            "p": 0.9498
+          },
+          {
+            "r": 0.8905,
+            "p": 0.9627
+          },
+          {
+            "r": 0.8721,
+            "p": 0.9752
+          },
+          {
+            "r": 0.8514,
+            "p": 0.9867
+          },
+          {
+            "r": 0.8247,
+            "p": 0.9935
+          },
+          {
+            "r": 0.7957,
+            "p": 0.9964
+          },
+          {
+            "r": 0.7649,
+            "p": 0.9974
+          },
+          {
+            "r": 0.7302,
+            "p": 0.9982
+          },
+          {
+            "r": 0.6861,
+            "p": 0.9986
+          },
+          {
+            "r": 0.6442,
+            "p": 0.9989
+          },
+          {
+            "r": 0.5519,
+            "p": 0.9991
+          },
+          {
+            "r": 0.4227,
+            "p": 0.9994
+          },
+          {
+            "r": 0.3499,
+            "p": 1.0
+          },
+          {
+            "r": 0.0,
+            "p": 1.0
+          }
+        ],
+        "validation_rows": 26302
+      },
+      "per_class": {
+        "Analysis": {
+          "precision": 0.055,
+          "recall": 0.359,
+          "support": 677
+        },
+        "Backdoor": {
+          "precision": 0.045,
+          "recall": 0.434,
+          "support": 583
+        },
+        "DoS": {
+          "precision": 0.38,
+          "recall": 0.195,
+          "support": 4089
+        },
+        "Exploits": {
+          "precision": 0.821,
+          "recall": 0.574,
+          "support": 11132
+        },
+        "Fuzzers": {
+          "precision": 0.247,
+          "recall": 0.671,
+          "support": 6062
+        },
+        "Generic": {
+          "precision": 0.998,
+          "recall": 0.971,
+          "support": 18871
+        },
+        "Normal": {
+          "precision": 0.995,
+          "recall": 0.589,
+          "support": 37000
+        },
+        "Reconnaissance": {
+          "precision": 0.847,
+          "recall": 0.85,
+          "support": 3496
+        },
+        "Shellcode": {
+          "precision": 0.176,
+          "recall": 0.974,
+          "support": 378
+        },
+        "Worms": {
+          "precision": 0.444,
+          "recall": 0.818,
+          "support": 44
+        }
+      },
+      "note": "Synthetic-but-realistic 2015 traffic from the Australian Centre for Cyber Security's IXIA lab. Generic and Exploit classes dominate the attacks."
+    },
+    "urls": {
+      "name": "Phishing link classifier",
+      "dataset": "PhiUSIIL + Majestic Million",
+      "model": "HistGradientBoosting on 27 hostname features",
+      "split": "domain-disjoint 80/20",
+      "train_rows": 193928,
+      "test_rows": 53305,
+      "features": 27,
+      "test_accuracy": 0.8189,
+      "binary": {
+        "threshold": 0.8106,
+        "threshold_rule": "highest recall at validation precision >= 99%",
+        "at_threshold": {
+          "precision": 0.9759,
+          "recall": 0.4132,
+          "f1": 0.5806,
+          "false_positive_rate": 0.0044
+        },
+        "at_0_5": {
+          "precision": 0.901,
+          "recall": 0.5145
+        },
+        "roc_auc": 0.8693,
+        "pr_auc": 0.809,
+        "pr_curve": [
+          {
+            "r": 1.0,
+            "p": 0.3034
+          },
+          {
+            "r": 0.9964,
+            "p": 0.3073
+          },
+          {
+            "r": 0.996,
+            "p": 0.3121
+          },
+          {
+            "r": 0.9951,
+            "p": 0.3176
+          },
+          {
+            "r": 0.9942,
+            "p": 0.3238
+          },
+          {
+            "r": 0.9933,
+            "p": 0.3297
+          },
+          {
+            "r": 0.9926,
+            "p": 0.3361
+          },
+          {
+            "r": 0.9913,
+            "p": 0.3423
+          },
+          {
+            "r": 0.9841,
+            "p": 0.3491
+          },
+          {
+            "r": 0.9801,
+            "p": 0.3572
+          },
+          {
+            "r": 0.9779,
+            "p": 0.3663
+          },
+          {
+            "r": 0.9718,
+            "p": 0.376
+          },
+          {
+            "r": 0.9675,
+            "p": 0.3866
+          },
+          {
+            "r": 0.9597,
+            "p": 0.3959
+          },
+          {
+            "r": 0.9531,
+            "p": 0.4055
+          },
+          {
+            "r": 0.947,
+            "p": 0.4157
+          },
+          {
+            "r": 0.9387,
+            "p": 0.4309
+          },
+          {
+            "r": 0.9284,
+            "p": 0.4458
+          },
+          {
+            "r": 0.9216,
+            "p": 0.4585
+          },
+          {
+            "r": 0.9147,
+            "p": 0.4685
+          },
+          {
+            "r": 0.9059,
+            "p": 0.4796
+          },
+          {
+            "r": 0.8862,
+            "p": 0.495
+          },
+          {
+            "r": 0.8592,
+            "p": 0.5199
+          },
+          {
+            "r": 0.7921,
+            "p": 0.5801
+          },
+          {
+            "r": 0.7184,
+            "p": 0.6592
+          },
+          {
+            "r": 0.6716,
+            "p": 0.711
+          },
+          {
+            "r": 0.6452,
+            "p": 0.7473
+          },
+          {
+            "r": 0.6208,
+            "p": 0.7846
+          },
+          {
+            "r": 0.5744,
+            "p": 0.813
+          },
+          {
+            "r": 0.5491,
+            "p": 0.8502
+          },
+          {
+            "r": 0.5242,
+            "p": 0.8852
+          },
+          {
+            "r": 0.492,
+            "p": 0.9216
+          },
+          {
+            "r": 0.4584,
+            "p": 0.9534
+          },
+          {
+            "r": 0.3975,
+            "p": 0.9768
+          },
+          {
+            "r": 0.3408,
+            "p": 0.9907
+          },
+          {
+            "r": 0.249,
+            "p": 0.996
+          },
+          {
+            "r": 0.1862,
+            "p": 0.9974
+          },
+          {
+            "r": 0.1269,
+            "p": 0.9995
+          },
+          {
+            "r": 0.0673,
+            "p": 1.0
+          },
+          {
+            "r": 0.0,
+            "p": 1.0
+          }
+        ],
+        "validation_rows": 34223,
+        "out_of_distribution": {
+          "urls": 49,
+          "accuracy": 0.898,
+          "legit_flagged": 2,
+          "phishing_missed": 3,
+          "errors": [
+            {
+              "url": "https://mail.google.com/mail/u/0/#inbox",
+              "p": 0.908,
+              "expected": "legitimate"
+            },
+            {
+              "url": "https://cloud.google.com/security",
+              "p": 0.931,
+              "expected": "legitimate"
+            },
+            {
+              "url": "http://xn--pypal-4ve.com/signin",
+              "p": 0.683,
+              "expected": "phishing"
+            },
+            {
+              "url": "https://facebook.com@evil-host.net/login",
+              "p": 0.408,
+              "expected": "phishing"
+            },
+            {
+              "url": "https://webmail.college-edu-helpdesk.com/owa/auth/logon.aspx",
+              "p": 0.125,
+              "expected": "phishing"
+            }
+          ]
+        }
+      },
+      "feature_names": [
+        "host_len",
+        "labels",
+        "hyphens",
+        "digits",
+        "digit_ratio",
+        "letter_ratio",
+        "has_userinfo",
+        "is_ip",
+        "subdomains",
+        "tld_len",
+        "tld_idx",
+        "risky_tld",
+        "host_entropy",
+        "longest_label",
+        "keywords",
+        "brand_in_subdomain",
+        "brand_hits",
+        "punycode",
+        "shortener",
+        "tokens",
+        "label_digit_mix",
+        "vowel_ratio",
+        "consonant_run",
+        "registered_len",
+        "registered_hyphens",
+        "registered_digits",
+        "has_port"
+      ],
+      "note": "Scores the hostname only and never opens the page. Path and query are ignored on purpose: in PhiUSIIL every legitimate URL is exactly https://www.<domain>, so a model that sees them learns the collection artefact (a first version scored 99.6 % on the hold-out but called ordinary links phishing). Legitimate hosts come from PhiUSIIL and Majestic Million with synthetic subdomains. The independent hand-written set is a smoke test, not a benchmark."
+    }
+  }
+}

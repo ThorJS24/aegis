@@ -1,0 +1,7 @@
+data
+datasets
+**/node_modules
+frontend/dist
+**/__pycache__
+.git
+e2e-output

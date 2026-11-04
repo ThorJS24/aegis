@@ -1,0 +1,98 @@
+import logging
+import os
+import secrets
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import config, db, logging_setup, shield, siem
+from .bus import bus
+from .routes_auth import router as auth_router
+from .routes_framework import router as framework_router
+from .routes_data import router as data_router
+from .routes_grc import router as grc_router
+from .routes_live import router as live_router
+from .routes_identity import router as identity_router, sso_router
+from .routes_reg import router as reg_router
+from .routes_platform import router as platform_router
+from .routes_ext import router as ext_router
+from .routes_more import router as more_router
+from .routes_ops import router as ops_router
+from .explain import router as explain_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    import anyio.to_thread
+
+    anyio.to_thread.current_default_thread_limiter().total_tokens = 100  # sync endpoints run here; the default of 40 saturates under load
+    logging_setup.setup()
+    logging.getLogger("aegis").info("starting up")
+    db.init()
+    conn = db.connect()
+    import time
+
+    for r in conn.execute("SELECT ip, until FROM blocked_ips WHERE until > ?", (time.time(),)):
+        if not bus.blocked_until(r["ip"]):  # re-arm blocks that survived a restart (or a Redis flush)
+            bus.block(r["ip"], int(r["until"] - time.time()) + 1)
+    has_users = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0
+    conn.close()
+    if os.environ.get("SECUREAPP_SYNC_INGEST") != "1":
+        siem.start_writer()  # queue event writes so request handlers never block on the database
+        from . import maintenance
+
+        maintenance.start()
+    if has_users:  # the simulator starts at setup on a fresh install
+        siem.start_background()
+    yield
+    bus.step_down()  # hand leadership over at once instead of making the others wait for the lock to expire
+
+
+app = FastAPI(title="Aegis", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+app.include_router(auth_router)
+app.include_router(framework_router)
+app.include_router(more_router)
+app.include_router(grc_router)
+app.include_router(identity_router)
+app.include_router(sso_router)
+app.include_router(reg_router)
+app.include_router(platform_router)
+app.include_router(data_router)
+app.include_router(live_router)
+app.include_router(ext_router)
+app.include_router(ops_router)
+app.include_router(explain_router)
+app.add_middleware(shield.Shield)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(_, exc: HTTPException):
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+
+
+@app.exception_handler(Exception)
+async def server_error(_, exc: Exception):  # never leak stack traces
+    return JSONResponse({"detail": "Internal server error."}, status_code=500)
+
+
+if (config.DIST / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=config.DIST / "assets"), name="assets")
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def spa(full_path: str):
+    if full_path.startswith("api/"):
+        raise HTTPException(404, "Not found.")
+    root = config.DIST.resolve()
+    target = (root / full_path).resolve()
+    if full_path and target.is_file() and root in target.parents:  # no path traversal out of dist
+        return FileResponse(target)
+    index = root / "index.html"
+    if index.exists():
+        nonce = secrets.token_urlsafe(18)  # fresh per response: lets the UI's own injected <style> run without allowing inline styles in general
+        html = index.read_text(encoding="utf-8").replace("__CSP_NONCE__", nonce)
+        return HTMLResponse(html, headers={"content-security-policy": shield.csp(nonce), "cache-control": "no-store"})
+    return JSONResponse({"detail": "Frontend not built. Run: cd frontend && npm run build"}, status_code=404)

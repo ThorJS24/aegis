@@ -1,0 +1,15 @@
+data/
+datasets/
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+backend/.deps-installed
+e2e-output/
+*.log
+.env
+
+# large reference documents and generated build info
+*.pdf
+*.tsbuildinfo
+tests/visual/baseline/*.diff.png

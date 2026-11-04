@@ -1,0 +1,71 @@
+import { useCallback, useState } from "react";
+
+/** Display preferences, remembered in this browser only and applied as attributes on <html> so plain CSS can react to them. */
+export interface Prefs { contrast: "normal" | "high"; text: "normal" | "large" | "larger"; motion: "normal" | "reduce" }
+const DEFAULT: Prefs = { contrast: "normal", text: "normal", motion: "normal" };
+const KEY = "aegis-prefs";
+
+const read = (): Prefs => { try { return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return DEFAULT; } };
+export function applyPrefs(p: Prefs = read()) {
+  const h = document.documentElement;
+  h.dataset.contrast = p.contrast; h.dataset.text = p.text; h.dataset.motion = p.motion;
+}
+export function usePrefs() {
+  const [prefs, setPrefs] = useState<Prefs>(read);
+  const set = useCallback((patch: Partial<Prefs>) => {
+    setPrefs((cur) => {
+      const next = { ...cur, ...patch };
+      try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage unavailable: the choice lasts for this visit */ }
+      applyPrefs(next);
+      return next;
+    });
+  }, []);
+  return [prefs, set] as const;
+}
+
+/** Keyboard shortcuts: press g, then a letter, to jump. Kept in one table so the cheat sheet cannot drift from the behaviour. */
+export const GO: Record<string, [string, string]> = {
+  o: ["/", "Overview"], b: ["/inbox", "Inbox"], f: ["/framework/risks", "Framework"], r: ["/registers", "Registers"], t: ["/framework/tasks", "Remediation board"],
+  s: ["/siem", "SIEM"], i: ["/incidents", "Incidents"], n: ["/network", "Network map"], v: ["/vulns", "Vulnerabilities"], p: ["/privacy", "Privacy"],
+  l: ["/legal", "Legal advisor"], a: ["/assets", "Assets and sources"], d: ["/detections", "Detection rules"], u: ["/audit", "Audit and forensics"], x: ["/settings", "Settings"],
+};
+
+export const GLOSSARY: [string, string][] = [
+  ["ATT&CK", "MITRE's catalogue of how attackers behave, grouped into tactics (goals) and techniques (methods). Aegis tags alerts with them."],
+  ["Annex A", "The list of 93 security controls in ISO/IEC 27001:2022 that you choose from and record in the Statement of Applicability."],
+  ["CERT-In", "India's Computer Emergency Response Team. Its 2022 Directions require reportable incidents to be notified within 6 hours."],
+  ["CIS Controls", "A prioritised list of 18 security safeguards from the Center for Internet Security."],
+  ["Compensating control", "A different safeguard that reduces the same risk when the usual one cannot be applied yet."],
+  ["CSF", "NIST Cybersecurity Framework 2.0: six functions (Govern, Identify, Protect, Detect, Respond, Recover) split into 22 categories."],
+  ["CVE / CVSS", "A CVE is a public ID for a software flaw. CVSS scores its severity from 0 to 10."],
+  ["Data fiduciary", "Under the DPDP Act, whoever decides why and how personal data is processed. Your organisation, usually."],
+  ["Data principal", "Under the DPDP Act, the person the personal data is about."],
+  ["DMARC / SPF / DKIM", "Three DNS-based checks that let receiving mail servers tell real mail from your domain from forged mail."],
+  ["DPDP Act", "India's Digital Personal Data Protection Act, 2023, with its 2025 Rules."],
+  ["DSR", "Data subject (principal) request: a person asking to see, correct or erase their data."],
+  ["FAIR", "A way of expressing cyber risk in money: how often, how likely to succeed, and how much it costs."],
+  ["IDS", "Intrusion detection system: software that watches traffic or logs for attacks."],
+  ["Incident", "A security event serious enough to need a response, with deadlines that may be set by law."],
+  ["Least privilege", "Giving each person or system only the access they need, and no more."],
+  ["MFA", "Multi-factor authentication: proving who you are with more than a password, such as an authenticator code or a passkey."],
+  ["OIDC / SSO", "OpenID Connect lets people sign in with an identity provider you already trust (single sign-on)."],
+  ["Passkey", "A phishing-resistant sign-in credential stored on your device and unlocked with a fingerprint, face or PIN."],
+  ["PERT", "A weighted average of a low, likely and high estimate: (low + 4 x likely + high) / 6."],
+  ["PII", "Personally identifiable information: data that can identify a person."],
+  ["Residual risk", "The risk that remains after your controls are taken into account."],
+  ["RoPA", "Record of processing activities: what personal data you hold, why, where, and for how long."],
+  ["RPO / RTO", "Recovery point objective: how much data you can afford to lose. Recovery time objective: how long you can be down."],
+  ["SIEM", "Security information and event management: collecting logs, spotting attacks, and managing the response."],
+  ["SoA", "Statement of Applicability: your decision, with reasons, on each ISO 27001 Annex A control."],
+  ["STRIDE", "A checklist of threat types: Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege."],
+  ["TOTP", "Time-based one-time password: the six-digit code from an authenticator app."],
+  ["WebAuthn", "The web standard behind passkeys."],
+];
+
+export const TOUR: { title: string; text: string; to: string }[] = [
+  { title: "Start with the Overview", text: "Your security posture, the risks that matter most, and a short list of what to do next. The \"Getting started\" card ticks itself off as you add real information.", to: "/" },
+  { title: "Rate your controls", text: "Framework, Controls and assessment: say how well each safeguard is really in place. Claims of \"managed\" need evidence, and every answer updates risks, legal status and the roadmap.", to: "/framework/controls" },
+  { title: "Record what you hold", text: "Add your assets, vendors, the personal data you process, and the consents you rely on. Registers keeps a tamper-evident history of every change.", to: "/registers" },
+  { title: "Watch and respond", text: "The SIEM shows alerts as they happen. Incidents start the CERT-In and DPDP clocks automatically, and playbooks can take the first steps for you.", to: "/siem" },
+  { title: "Report it", text: "The Executive summary prints as a one-page report, can be e-mailed on a schedule, and the Statement of Applicability exports for an ISO 27001 audit.", to: "/framework/summary" },
+];

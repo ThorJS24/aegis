@@ -1,0 +1,722 @@
+{
+  "version": "2026-11-03",
+  "last_reviewed": "2026-11-02",
+  "reviewed_by": "Not yet reviewed by qualified counsel",
+  "scope": "India: DPDP Act 2023 and Rules 2025, IT Act 2000, CERT-In Directions 2022, PCI DSS v4.0.1 and related sector guidance",
+  "dpdp_r7_commencement": "2027-05-13",
+  "commencement_note": "Reported as about 13 May 2027; sources differ by a day. Confirm in the Gazette of India.",
+  "changelog": [
+    {
+      "date": "2026-11-02",
+      "change": "Initial structured export of laws, penalties and FAQ. Content drafted from public summaries; counsel review pending."
+    },
+    {
+      "date": "2026-11-03",
+      "change": "Added Indian-law entries: Bharatiya Sakshya Adhiniyam Sec. 63, DPDP Rule 6, SPDI Rules 4/5/7, CERT-In NTP and point-of-contact directions, Aadhaar Act, RBI payment-data storage, medical-record and telemedicine rules, Intermediary Rules, NCIIPC; BNS references; eight FAQ entries. Corrected CERT-In direction numbering. All drafted from public summaries; counsel review pending."
+    }
+  ],
+  "laws": [
+    {
+      "id": "DPDP-S8-5",
+      "law": "DPDP Act, 2023",
+      "ref": "Sec. 8(5)",
+      "obligation": "Protect personal data with reasonable security safeguards to prevent a personal data breach.",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "CLD-02",
+        "ACC-02",
+        "ACC-01",
+        "DET-01",
+        "PRV-07"
+      ],
+      "deadline": "",
+      "penalty": "up to Rs 250 crore",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "DPDP-S8-6",
+      "law": "DPDP Act, 2023",
+      "ref": "Sec. 8(6)",
+      "obligation": "Intimate the Data Protection Board and each affected Data Principal of a personal data breach.",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "PRV-06",
+        "DET-04",
+        "DET-06"
+      ],
+      "deadline": "",
+      "penalty": "up to Rs 200 crore",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "DPDP-S5-6",
+      "law": "DPDP Act, 2023",
+      "ref": "Sec. 5-6",
+      "obligation": "Give itemised notice and obtain free, specific, informed consent; allow withdrawal.",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "PRV-02",
+        "PRV-01"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "DPDP-S8-7",
+      "law": "DPDP Act, 2023",
+      "ref": "Sec. 8(7)",
+      "obligation": "Erase personal data once the purpose is served or consent is withdrawn.",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "PRV-04",
+        "PRV-03"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "DPDP-S9",
+      "law": "DPDP Act, 2023",
+      "ref": "Sec. 9",
+      "obligation": "Obtain verifiable parental consent for children; no tracking or targeted advertising to children.",
+      "when": [
+        "children_data"
+      ],
+      "controls": [
+        "PRV-05"
+      ],
+      "deadline": "",
+      "penalty": "up to Rs 200 crore",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "DPDP-S11-13",
+      "law": "DPDP Act, 2023",
+      "ref": "Sec. 11-13",
+      "obligation": "Honour rights to access, correction and erasure; provide a grievance redressal mechanism.",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "PRV-03",
+        "PRV-08"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "DPDP-R7",
+      "law": "DPDP Rules, 2025",
+      "ref": "Rule 7",
+      "obligation": "Inform affected people without delay and the Board without delay, with a detailed report within 72 hours.",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "PRV-06",
+        "DET-04"
+      ],
+      "deadline": "Without delay; detailed report within 72 h",
+      "penalty": "",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": "Notified 13 Nov 2025; breach provisions commence later (reported as about May 2027). Confirm the commencement date."
+    },
+    {
+      "id": "ITA-S43",
+      "law": "IT Act, 2000",
+      "ref": "Sec. 43, 66",
+      "obligation": "Unauthorised access, data theft and damage are offences / compensable; keep evidence.",
+      "when": [],
+      "controls": [
+        "ACC-02",
+        "DET-01",
+        "ACC-05"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "indiacode.nic.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "ITA-S66",
+      "law": "IT Act, 2000",
+      "ref": "Sec. 66C, 66D",
+      "obligation": "Identity theft and cheating by personation (phishing) are punishable; report and preserve logs.",
+      "when": [
+        "email"
+      ],
+      "controls": [
+        "EML-01",
+        "EML-02",
+        "GOV-04"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "indiacode.nic.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "SPDI-R8",
+      "law": "IT (SPDI) Rules, 2011",
+      "ref": "Rule 8",
+      "obligation": "Implement reasonable security practices (ISO/IEC 27001 is a recognised standard) and a documented programme.",
+      "when": [],
+      "controls": [
+        "GOV-01",
+        "GOV-03",
+        "GOV-06",
+        "CLD-05"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "indiacode.nic.in",
+      "verify": true,
+      "note": "Interaction with the DPDP Act changes as DPDP provisions commence. Verify current status."
+    },
+    {
+      "id": "CERTIN-6H",
+      "law": "CERT-In Directions, 28 Apr 2022",
+      "ref": "Direction (ii)",
+      "obligation": "Report specified cyber incidents to CERT-In within 6 hours of noticing them.",
+      "when": [],
+      "controls": [
+        "DET-06",
+        "DET-04",
+        "DET-03"
+      ],
+      "deadline": "6 hours",
+      "penalty": "",
+      "source": "cert-in.org.in",
+      "verify": true,
+      "note": "Numbering corrected on 2026-11-03: the NTP clock-sync item is (i), 6-hour reporting is (ii). Confirm against the published text."
+    },
+    {
+      "id": "CERTIN-LOGS",
+      "law": "CERT-In Directions, 28 Apr 2022",
+      "ref": "Direction (iv)",
+      "obligation": "Keep ICT logs for 180 days within India and synchronise system clocks to NIC/NPL NTP.",
+      "when": [],
+      "controls": [
+        "DET-01"
+      ],
+      "deadline": "180-day retention",
+      "penalty": "",
+      "source": "cert-in.org.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "PCI-DSS",
+      "law": "PCI DSS v4.0.1",
+      "ref": "Req. 3, 4, 8, 10, 11",
+      "obligation": "Protect stored card data, encrypt transmission, enforce MFA, log and monitor, test regularly.",
+      "when": [
+        "payments"
+      ],
+      "controls": [
+        "ECO-01",
+        "ECO-02",
+        "ECO-03",
+        "ACC-01",
+        "DET-01",
+        "DET-05"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "pcisecuritystandards.org",
+      "verify": true,
+      "note": "Contractual/industry standard enforced via acquirers, not a statute."
+    },
+    {
+      "id": "RBI-TOKEN",
+      "law": "RBI card-on-file tokenisation",
+      "ref": "Circulars (2021-22)",
+      "obligation": "Merchants must not store actual card numbers; use network tokens.",
+      "when": [
+        "payments",
+        "ecommerce"
+      ],
+      "controls": [
+        "ECO-01"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "rbi.org.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "ECOM-RULES",
+      "law": "Consumer Protection (E-Commerce) Rules, 2020",
+      "ref": "Rules 4-6",
+      "obligation": "Publish seller details, appoint a grievance officer and keep records of orders.",
+      "when": [
+        "ecommerce"
+      ],
+      "controls": [
+        "PRV-08",
+        "ECO-05",
+        "GOV-05"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "consumeraffairs.nic.in",
+      "verify": true,
+      "note": ""
+    },
+    {
+      "id": "ABDM-HDM",
+      "law": "ABDM Health Data Management Policy",
+      "ref": "Policy",
+      "obligation": "Consent-based processing and security safeguards for health data in ABDM-linked facilities.",
+      "when": [
+        "health_data"
+      ],
+      "controls": [
+        "CLD-02",
+        "ACC-02",
+        "PRV-02"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "abdm.gov.in",
+      "verify": true,
+      "note": "Applies to ABDM-linked services. Verify scope for your organisation."
+    },
+    {
+      "id": "HIPAA-REF",
+      "law": "HIPAA Security Rule (US, reference only)",
+      "ref": "45 CFR 164",
+      "obligation": "Administrative, physical and technical safeguards: useful benchmark for clinics, not binding in India.",
+      "when": [
+        "health_data"
+      ],
+      "controls": [
+        "ACC-02",
+        "DET-01",
+        "CLD-02",
+        "GOV-04"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "hhs.gov",
+      "verify": false,
+      "note": "Reference benchmark only."
+    },
+    {
+      "id": "BSA-S63",
+      "law": "Bharatiya Sakshya Adhiniyam, 2023",
+      "ref": "Sec. 63",
+      "obligation": "Electronic records (logs, e-mails, screenshots, exports) are admissible if accompanied by the certificate the section prescribes, signed by the person in charge of the device or system and by an expert. It replaced Sec. 65B of the Indian Evidence Act from 1 July 2024. Keep exports in a form you can certify and record who handled them.",
+      "when": [],
+      "controls": [
+        "DET-01",
+        "DET-04",
+        "GOV-06"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "indiacode.nic.in",
+      "verify": true,
+      "note": "The certificate has a prescribed format in the Schedule; take it from the Act, not from this summary. Hash values of the exported files are part of that format."
+    },
+    {
+      "id": "CERTIN-NTP",
+      "law": "CERT-In Directions, 28 Apr 2022",
+      "ref": "Direction (i)",
+      "obligation": "Synchronise the clocks of all ICT systems to the NTP servers of NIC or NPL, or to servers traceable to them, so logs from different systems line up.",
+      "when": [],
+      "controls": [
+        "DET-01"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "cert-in.org.in",
+      "verify": true,
+      "note": "Applies to service providers, intermediaries, data centres, body corporates and government organisations."
+    },
+    {
+      "id": "CERTIN-POC",
+      "law": "CERT-In Directions, 28 Apr 2022",
+      "ref": "Direction (iii)",
+      "obligation": "Designate a point of contact to interface with CERT-In and give CERT-In the name and details; keep them current.",
+      "when": [],
+      "controls": [
+        "DET-06",
+        "GOV-05"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "cert-in.org.in",
+      "verify": true,
+      "note": "Record the contact in the CERT-In reporting procedure (control DET-06)."
+    },
+    {
+      "id": "DPDP-R6",
+      "law": "DPDP Rules, 2025",
+      "ref": "Rule 6",
+      "obligation": "Reasonable security safeguards as the Rules describe them: encryption, obfuscation, masking or tokens; access control; logs and monitoring to detect unauthorised access; backups to restore availability; retention of those logs and the related personal data for one year; and written contracts requiring processors to apply the same safeguards.",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "CLD-02",
+        "ACC-02",
+        "DET-01",
+        "CLD-04",
+        "CLD-05",
+        "PRV-07"
+      ],
+      "deadline": "",
+      "penalty": "up to Rs 250 crore (failure to keep reasonable security safeguards)",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": "Commences with the Rules' later phase (see the DPDP-R7 note); confirm the date and the exact wording of Rule 6 in the Gazette."
+    },
+    {
+      "id": "SPDI-R4-5",
+      "law": "IT (SPDI) Rules, 2011",
+      "ref": "Rules 4, 5, 7",
+      "obligation": "Publish a privacy policy (Rule 4); get written consent, by letter, fax or e-mail, before collecting sensitive personal data and collect it only for a lawful purpose you state (Rule 5); transfer it only to parties that give the same level of protection (Rule 7).",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "PRV-02",
+        "PRV-01",
+        "CLD-05"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": "Remain in force until the DPDP Act's repeal of Sec. 43A commences; keep both sets of duties in view until then."
+    },
+    {
+      "id": "AADHAAR",
+      "law": "Aadhaar Act, 2016",
+      "ref": "Sec. 29, 37, 38",
+      "obligation": "If you hold Aadhaar numbers: never publish, display or post them publicly; use or share them only for the purpose they were collected; do not collect or store biometric data unless you are an authorised entity. Show a masked number where one must be displayed.",
+      "when": [
+        "personal_data"
+      ],
+      "controls": [
+        "PRV-07",
+        "PRV-04",
+        "ACC-02"
+      ],
+      "deadline": "",
+      "penalty": "imprisonment and fine for disclosure or misuse (see Sec. 37, 38)",
+      "source": "uidai.gov.in",
+      "verify": true,
+      "note": "Private entities generally may not store Aadhaar numbers on their own authority; check with counsel whether you are permitted to hold them at all."
+    },
+    {
+      "id": "RBI-PSD",
+      "law": "RBI circular on Storage of Payment System Data (6 Apr 2018)",
+      "ref": "Whole circular",
+      "obligation": "Payment system providers must store all payment data about transactions in India only. As a merchant, make sure the gateway or aggregator you use complies and that you do not keep card credentials yourself.",
+      "when": [
+        "payments"
+      ],
+      "controls": [
+        "ECO-01",
+        "CLD-01"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "rbi.org.in",
+      "verify": true,
+      "note": "Binds the payment system provider; for you it is a vendor-due-diligence question."
+    },
+    {
+      "id": "MEDREC",
+      "law": "National Medical Commission professional conduct regulations (earlier: IMC Regulations, 2002)",
+      "ref": "Medical records provisions",
+      "obligation": "Maintain patients' medical records for the period the regulations set (three years under the 2002 Regulations) and give a copy on request within the time they set (72 hours). Keep records in a form that cannot be altered without a trace.",
+      "when": [
+        "health_data"
+      ],
+      "controls": [
+        "PRV-04",
+        "CLD-04",
+        "DET-01"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "nmc.org.in",
+      "verify": true,
+      "note": "The regulations were revised in 2023 and the position on which text applies has changed more than once; confirm the current provision and period with counsel or the State Medical Council."
+    },
+    {
+      "id": "TELEMED",
+      "law": "Telemedicine Practice Guidelines, 2020",
+      "ref": "Guidelines",
+      "obligation": "A registered practitioner offering teleconsultation must follow the guidelines on identity, consent, records and secure platforms, and keep the records of each consultation like any other.",
+      "when": [
+        "health_data"
+      ],
+      "controls": [
+        "PRV-02",
+        "CLD-02",
+        "ACC-01"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "nmc.org.in",
+      "verify": true,
+      "note": "Applies only if the clinic offers teleconsultation."
+    },
+    {
+      "id": "INTERMEDIARY",
+      "law": "IT (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021",
+      "ref": "Rules 3, 4",
+      "obligation": "If you host content that other people post (a marketplace, forum or learning platform), publish rules and a privacy policy, appoint a grievance officer, acknowledge complaints within 24 hours and resolve them within the period the Rules set, and act on valid takedown orders. Compliance preserves the safe harbour in Sec. 79 of the IT Act.",
+      "when": [
+        "web_app"
+      ],
+      "controls": [
+        "PRV-08",
+        "ECO-03"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "meity.gov.in",
+      "verify": true,
+      "note": "Applies only if you are an intermediary; extra duties apply to significant social media intermediaries."
+    },
+    {
+      "id": "NCIIPC",
+      "law": "IT Act, 2000",
+      "ref": "Sec. 70, 70A",
+      "obligation": "If an administrator of your system has been told it is a Protected System or Critical Information Infrastructure, you must follow NCIIPC's directions and report incidents to NCIIPC as well as CERT-In. Unauthorised access to a protected system is a serious offence.",
+      "when": [],
+      "controls": [
+        "DET-04",
+        "DET-06"
+      ],
+      "deadline": "",
+      "penalty": "",
+      "source": "nciipc.gov.in",
+      "verify": true,
+      "note": "Most organisations of the kinds this application targets are not notified; you would have been told in writing."
+    }
+  ],
+  "exposure": {
+    "certin": [
+      [
+        "CERT-In non-compliance",
+        "IT Act Sec. 70B(7)",
+        "up to 1 year imprisonment or fine up to Rs 1 lakh, or both",
+        true
+      ],
+      [
+        "Not synchronising clocks or keeping 180 days of logs (these are Directions under Sec. 70B(6))",
+        "IT Act Sec. 70B(7)",
+        "same penalty as other non-compliance with CERT-In Directions",
+        true
+      ]
+    ],
+    "board": [
+      [
+        "Failure to give breach intimation",
+        "DPDP Act Schedule",
+        "up to Rs 200 crore",
+        true
+      ],
+      [
+        "Failure to keep reasonable security safeguards",
+        "DPDP Act Schedule",
+        "up to Rs 250 crore",
+        true
+      ]
+    ],
+    "children": [
+      [
+        "Breach of children's data obligations",
+        "DPDP Act Schedule",
+        "up to Rs 200 crore",
+        true
+      ]
+    ],
+    "cyber": [
+      [
+        "Identity theft / cheating by personation (for the attacker)",
+        "IT Act Sec. 66C, 66D",
+        "up to 3 years and fine up to Rs 1 lakh",
+        true
+      ],
+      [
+        "Cheating, cheating by personation and criminal breach of trust (for the attacker or a dishonest insider)",
+        "Bharatiya Nyaya Sanhita, 2023 Sec. 316, 318, 319",
+        "imprisonment and fine; the term depends on the section and the value",
+        true
+      ],
+      [
+        "Disclosing or publishing Aadhaar numbers",
+        "Aadhaar Act Sec. 29, 37",
+        "imprisonment and fine",
+        true
+      ]
+    ],
+    "hr": [
+      [
+        "Disclosure of information in breach of lawful contract",
+        "IT Act Sec. 72A",
+        "up to 3 years or fine up to Rs 5 lakh, or both",
+        true
+      ]
+    ],
+    "spdi": [
+      [
+        "Negligence in protecting sensitive personal data",
+        "IT Act Sec. 43A",
+        "compensation to affected persons",
+        true
+      ]
+    ]
+  },
+  "faq": [
+    [
+      "Do we have to report an incident to CERT-In and how fast?",
+      "Yes, if it is one of the listed incident types (data breach, data leak, unauthorised access, phishing, DDoS, ransomware and malicious code, attacks on IoT, cloud or payment systems, among others). Report within 6 hours of noticing it, by e-mail to incident@cert-in.org.in. Late or missing reports can be punished under IT Act Sec. 70B(7).",
+      "CERT-In Directions, 28 Apr 2022; IT Act Sec. 70B"
+    ],
+    [
+      "Is the DPDP Act breach notification already in force?",
+      "The DPDP Rules were notified on 13 Nov 2025 and the breach-intimation duty (Rule 7) is reported to commence about 13 May 2027. Until then the IT Act Sec. 43A and SPDI Rules still apply. Prepare now: notify the Board and individuals without delay and file the detailed report within 72 hours.",
+      "DPDP Rules 2025, Rule 7; verify the commencement date"
+    ],
+    [
+      "What counts as a personal data breach under the DPDP Act?",
+      "Any unauthorised processing, or accidental disclosure, acquisition, sharing, use, alteration, destruction or loss of access to personal data that compromises its confidentiality, integrity or availability.",
+      "DPDP Act Sec. 2(u)"
+    ],
+    [
+      "What are the maximum DPDP penalties?",
+      "Up to Rs 250 crore for failing to keep reasonable security safeguards, Rs 200 crore for failing to notify a breach or for breaching children's obligations, Rs 150 crore for significant data fiduciary duties, and Rs 50 crore for other breaches. Amounts are caps set by the Board after an inquiry.",
+      "DPDP Act Schedule; verify"
+    ],
+    [
+      "Do we need parental consent for students under 18?",
+      "Yes. Section 9 requires verifiable consent of a parent or lawful guardian before processing a child's data, and bars tracking, behavioural monitoring and targeted advertising. The Rules give some exemptions for educational institutions for educational activities and safety. Confirm the scope that applies to you.",
+      "DPDP Act Sec. 9; DPDP Rules"
+    ],
+    [
+      "Who is a data fiduciary and who is a data processor?",
+      "A data fiduciary decides the purpose and means of processing personal data. A processor handles it on the fiduciary's behalf. The fiduciary stays responsible for what its processor does, so contracts should cover security and breach notice.",
+      "DPDP Act Sec. 2(i), 8(1)-(2)"
+    ],
+    [
+      "Can we send personal data to cloud servers abroad?",
+      "Generally yes. Section 16 allows transfer outside India except to countries the Government restricts by notification. CERT-In still requires logs to be kept in India. Check current notifications and sector rules.",
+      "DPDP Act Sec. 16; CERT-In Directions; verify"
+    ],
+    [
+      "How long must we keep logs?",
+      "ICT system logs must be kept for 180 days within India, with clocks synchronised to NIC or NPL time servers, and given to CERT-In on request.",
+      "CERT-In Directions, 28 Apr 2022"
+    ],
+    [
+      "A customer asked us to delete their data. What must we do?",
+      "Verify their identity, then erase the data unless a law requires retention or the purpose continues. Tell processors to erase too. Answer within the period the Rules prescribe (30 days is a safe target) and explain how to complain.",
+      "DPDP Act Sec. 8(7), 12, 13"
+    ],
+    [
+      "Can we store customers' card numbers?",
+      "Avoid it. PCI DSS limits storage and forbids keeping CVV after authorisation, and RBI's tokenisation rules stop merchants storing card numbers. Use the gateway's hosted page and keep only a token and the last four digits.",
+      "PCI DSS v4.0.1 Req. 3; RBI tokenisation circulars"
+    ],
+    [
+      "Our staff were phished and money was transferred. What now?",
+      "Call 1930 and file at cybercrime.gov.in at once so banks can try to freeze the funds, tell your bank, report to CERT-In within 6 hours, reset the compromised accounts and preserve mail headers and logs.",
+      "IT Act Sec. 66C, 66D; CERT-In Directions"
+    ],
+    [
+      "Is ransomware a CERT-In reportable incident?",
+      "Treat it as reportable: it falls under malicious code and attacks on systems and data. Report within 6 hours, notify the police cyber cell, image affected systems before restoring, and do not wipe evidence.",
+      "CERT-In Directions Annexure I; verify"
+    ],
+    [
+      "Do we need a data protection officer?",
+      "The DPDP Act requires a Data Protection Officer only for significant data fiduciaries. Every fiduciary still needs a published contact for grievances. Naming a privacy lead is good practice for everyone.",
+      "DPDP Act Sec. 10, 8(10)"
+    ],
+    [
+      "Can we use CCTV or IoT sensors that capture people?",
+      "Video and location data are personal data. Give notice, collect only what the purpose needs, limit retention, restrict who can view it, and secure the devices. Do not install cameras in places where privacy is expected, such as changing rooms.",
+      "DPDP Act Sec. 5, 6, 8"
+    ],
+    [
+      "Does an employee who leaks data commit an offence?",
+      "Possibly. Unauthorised access and data theft fall under IT Act Sec. 43 and 66, and disclosing information in breach of a lawful contract under Sec. 72A. Preserve evidence, suspend access and take legal advice before action.",
+      "IT Act Sec. 43, 66, 72A"
+    ],
+    [
+      "What do we need so logs and screenshots hold up in an Indian court?",
+      "A Sec. 63 certificate under the Bharatiya Sakshya Adhiniyam, 2023 (it replaced Sec. 65B of the Evidence Act from 1 July 2024). It is signed by the person in charge of the device or system and by an expert, and states how the record was produced. Export logs rather than photographing screens, record a hash of each export, and keep who handled it and when. This application's signed audit export and per-file SHA-256 are built to support that, but they are not the certificate.",
+      "Bharatiya Sakshya Adhiniyam, 2023 Sec. 63"
+    ],
+    [
+      "Do the SPDI Rules or the DPDP Act govern our personal data at the moment?",
+      "Both are on the books. The IT (SPDI) Rules, 2011 and Sec. 43A apply now. The DPDP Act, 2023 and the DPDP Rules, 2025 phase in, with the main duties (security, breach intimation) reported to start around May 2027, when Sec. 43A is to be omitted. Until then follow the SPDI Rules and prepare for the DPDP duties; the controls overlap heavily.",
+      "DPDP Act Sec. 44(2); DPDP Rules, 2025"
+    ],
+    [
+      "Can we keep Aadhaar numbers of students, customers or patients?",
+      "Be cautious. Aadhaar numbers must not be published or displayed publicly, and private entities generally cannot rely on Aadhaar authentication unless authorised. Where you need an identity document, prefer a masked copy or another ID, and do not store more than you need.",
+      "Aadhaar Act, 2016 Sec. 29, 37; UIDAI guidance"
+    ],
+    [
+      "Where must payment data be stored?",
+      "Payment system providers (gateways, aggregators, card networks) must store the full payment data in India under the RBI circular of 6 April 2018. As a merchant you should not store card numbers or CVVs at all; use tokens from your gateway and confirm your provider is compliant.",
+      "RBI, Storage of Payment System Data, 6 Apr 2018"
+    ],
+    [
+      "Which CERT-In Directions apply besides the 6-hour report?",
+      "Sync system clocks to NIC/NPL time, designate a point of contact for CERT-In, keep ICT logs for a rolling 180 days within India, and report listed incidents within 6 hours. Data centres, VPS, cloud and VPN providers have further registration duties.",
+      "CERT-In Directions, 28 Apr 2022; IT Act Sec. 70B"
+    ],
+    [
+      "Does the Bharatiya Nyaya Sanhita matter for cyber fraud?",
+      "Yes. It replaced the Indian Penal Code from 1 July 2024, so police complaints about fraud now cite BNS sections (for example Sec. 318 cheating and Sec. 319 cheating by personation) together with IT Act Sec. 66C and 66D. You do not need to cite sections yourself; describe what happened and give transaction references.",
+      "Bharatiya Nyaya Sanhita, 2023"
+    ],
+    [
+      "How long must a clinic keep patient records?",
+      "The medical council regulations set a minimum retention period (three years in the 2002 Regulations) and require copies on request within 72 hours. The DPDP Act then adds erasure once the purpose ends unless a law requires keeping them, so the medical record rules are what usually decide. Confirm the current text with your State Medical Council.",
+      "NMC / IMC professional conduct regulations; DPDP Act Sec. 8(7)"
+    ],
+    [
+      "Does NCIIPC apply to us?",
+      "Only if your system has been notified as a Protected System or Critical Information Infrastructure, which would have been communicated to you in writing. Banks, telecom, power and similar sectors are typical. Everyone else reports to CERT-In.",
+      "IT Act Sec. 70, 70A"
+    ]
+  ]
+}

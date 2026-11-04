@@ -1,0 +1,136 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface2: var(--surface2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-accent: var(--accent);
+  --color-crit: var(--crit);
+  --color-high: var(--high);
+  --color-med: var(--med);
+  --color-low: var(--low);
+  --color-ok: var(--low);
+}
+
+/* One accent (blue). Red / orange / amber / green are reserved for risk and status. */
+:root {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface2: #f1f3f7;
+  --line: #e3e6ec;
+  --ink: #12151c;
+  --muted: #5f6878;
+  --brand: #2d58e0;
+  --on-brand: #ffffff;
+  --accent: #0a6578;
+  --crit: #c42a32;
+  --high: #b04a08;
+  --med: #7f5800;
+  --low: #0f6a40;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0c0e13;
+  --surface: #12151c;
+  --surface2: #181c25;
+  --line: #242936;
+  --ink: #e9ebf1;
+  --muted: #8c94a8;
+  --brand: #7a9bff;
+  --on-brand: #0c0e13;
+  --accent: #52c2d8;
+  --crit: #f0575e;
+  --high: #f48240;
+  --med: #e3b341;
+  --low: #3fbf86;
+  color-scheme: dark;
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+::selection { background: color-mix(in srgb, var(--brand) 30%, transparent); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+
+.num { font-variant-numeric: tabular-nums; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+
+/* only functional motion: live indicator, new-row entrance, loading skeleton */
+@keyframes blink { 50% { opacity: 0.35; } }
+.live-dot { animation: blink 1.6s ease-in-out infinite; }
+@keyframes row-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.row-in { animation: row-in 0.2s ease-out; }
+@keyframes shimmer { 100% { transform: translateX(100%); } }
+.skeleton { position: relative; overflow: hidden; background: var(--surface2); border-radius: 8px; }
+.skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink) 6%, transparent), transparent); animation: shimmer 1.4s infinite; }
+
+/* device status LEDs, data flowing along a link, the walkthrough spotlight */
+.led { animation: blink 2.2s ease-in-out infinite; }
+@keyframes flow { to { stroke-dashoffset: -12; } }
+.flow { stroke-dasharray: 4 8; animation: flow 0.9s linear infinite; }
+.flow-fast { stroke-dasharray: 3 6; animation: flow 0.45s linear infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+.caret { animation: caret 1s steps(1) infinite; }
+.term { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55; background: #0a0c10; color: #cfd6e4; }
+.term .dim { color: #7d869a; } .term .ok { color: #46c58f; } .term .warn { color: #e3b341; } .term .crit { color: #f0575e; }
+
+/* Radix dialog / drawer transitions */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes slide-left-in { from { transform: translateX(100%); } }
+@keyframes slide-left-out { to { transform: translateX(100%); } }
+@keyframes pop-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } }
+@keyframes pop-out { to { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } }
+.ov[data-state="open"] { animation: fade-in 0.16s ease-out; }
+.ov[data-state="closed"] { animation: fade-out 0.12s ease-in; }
+.drawer[data-state="open"] { animation: slide-left-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.drawer[data-state="closed"] { animation: slide-left-out 0.16s ease-in; }
+.modal[data-state="open"] { animation: pop-in 0.16s ease-out; }
+.modal[data-state="closed"] { animation: pop-out 0.12s ease-in; }
+
+/* cmdk command palette */
+[cmdk-root] { display: flex; flex-direction: column; }
+[cmdk-input] { height: 48px; padding: 0 16px; background: transparent; border: 0; outline: none; font-size: 14px; color: var(--ink); border-bottom: 1px solid var(--line); }
+[cmdk-input]::placeholder { color: var(--muted); }
+[cmdk-list] { max-height: 52vh; overflow-y: auto; padding: 6px; }
+[cmdk-group-heading] { padding: 10px 10px 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+[cmdk-item] { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+[cmdk-item][data-selected="true"] { background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--ink); }
+[cmdk-empty] { padding: 36px 0; text-align: center; font-size: 13px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+@media print {
+  aside, header, .no-print { display: none !important; }
+  body { background: #fff !important; }
+  .lg\:pl-64 { padding-left: 0 !important; }
+  main { padding: 0 !important; max-width: none !important; }
+}
+
+/* display preferences (Settings, Account) */
+:root[data-contrast="high"] { --muted: color-mix(in srgb, var(--ink) 82%, var(--bg)); --line: color-mix(in srgb, var(--ink) 42%, var(--bg)); }
+:root[data-contrast="high"] .card, :root[data-contrast="high"] [class*="border-line"] { border-color: var(--line); }
+:root[data-text="large"] { font-size: 112.5%; }
+:root[data-text="larger"] { font-size: 125%; }
+:root[data-text="large"] body { font-size: 15.75px; }
+:root[data-text="larger"] body { font-size: 17.5px; }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

@@ -1,0 +1,26 @@
+{
+  "note": "Hand-written sanity set that is NOT from any training source. Legitimate entries are well-known real sites in normal forms (paths, queries, subdomains); phishing entries are fabricated look-alike patterns on invented domains. Small and subjective: a smoke test, not a benchmark.",
+  "legitimate": [
+    "https://www.google.com/search?q=cats", "https://mail.google.com/mail/u/0/#inbox", "https://github.com/torvalds/linux/blob/master/README",
+    "https://en.wikipedia.org/wiki/Computer_security", "https://docs.python.org/3/library/urllib.html",
+    "https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster", "https://www.amazon.in/dp/B08N5WRWNW?ref=ppx_yo",
+    "https://login.microsoftonline.com/common/oauth2/authorize", "https://accounts.google.com/signin/v2/identifier", "https://www.irctc.co.in/nget/train-search",
+    "https://www.sbi.co.in/web/personal-banking", "https://netbanking.hdfcbank.com/netbanking/", "https://www.christuniversity.in/", "https://www.nasa.gov/missions/",
+    "https://support.apple.com/en-in/HT201994", "https://www.bbc.com/news/world-asia-india-12345678", "https://aws.amazon.com/s3/pricing/",
+    "https://learn.microsoft.com/en-us/azure/security/fundamentals/overview", "https://www.paypal.com/in/signin", "https://www.cert-in.org.in/",
+    "https://www.npci.org.in/what-we-do/upi/product-overview", "https://cloud.google.com/security", "https://www.linkedin.com/in/someone-123abc/",
+    "http://example.com/", "https://news.ycombinator.com/item?id=12345678"
+  ],
+  "phishing": [
+    "http://paypal.com.account-verify.secure-login-center.xyz/signin?session=88dd12", "http://192.168.45.12/bank/login.php",
+    "https://sbi-onlinebanking-verify.top/netbanking/login", "http://secure.hdfc-bank.account-update.info/login.html",
+    "https://www.g00gle-security-alert.com/account/recover?id=3382", "http://amazon.in.order-refund.claim-now.site/confirm?id=99231",
+    "https://login-microsoftonline.com.verify-user.ru/oauth2/authorize", "https://appleid.apple.com.support-unlock.cn/verify",
+    "http://0x7f000001/paypal/webscr?cmd=_login", "https://irctc-refund-ticket.online/refund/claim", "https://netflix-billing-update.co/payment/update?user=abc",
+    "http://xn--pypal-4ve.com/signin", "https://facebook.com@evil-host.net/login", "https://secure-login.wallet-validate.tk/metamask/connect",
+    "https://upi-cashback-reward.xyz/claim?ref=hdfc", "http://dropbox-secure-share.link/doc/view/1/2/3/login",
+    "https://webmail.college-edu-helpdesk.com/owa/auth/logon.aspx", "https://ing-secure.bank-verification.work/auth",
+    "https://postal-parcel-redelivery.top/track?id=IN883322", "https://docusign.review-contract-now.xyz/sign", "https://whatsapp-gold-update.info/download",
+    "https://office365-password-expire.cc/reset?email=user", "https://coinbase-wallet-recovery.site/seed", "http://irs-tax-refund-check.com.cn/claim"
+  ]
+}

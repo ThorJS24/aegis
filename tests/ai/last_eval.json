@@ -1,0 +1,132 @@
+[
+ {
+  "q": "How fast must we report a cyber incident to CERT-In?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:1",
+   "LAW:CERTIN-6H"
+  ],
+  "answer": "Report the incident to CERT\u2011In within 6\u202fhours of noticing it."
+ },
+ {
+  "q": "How long do we have to keep our system logs?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:8",
+   "LAW:CERTIN-LOGS"
+  ],
+  "answer": "System logs must be retained for 180 days within India."
+ },
+ {
+  "q": "Do we need parental consent before processing students under 18?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:5",
+   "LAW:DPDP-S9"
+  ],
+  "answer": "Yes. Section\u202f9 of the DPDP Act requires verifiable parental or guardian consent before any personal data of a child (under\u202f18) is processed, and it prohibits tracking, behavioural monitoring and targeted advertising. The Rules allow limited exemptions for educational activities and safety, but consent is still generally required. Non\u2011compliance can attract a penalty of up to\u202fRs\u202f200\u202fcrore."
+ },
+ {
+  "q": "What is the maximum penalty for failing to keep reasonable security safeguards under DPDP?",
+  "mode": "grounded",
+  "citations": [
+   "PEN:board:2",
+   "LAW:DPDP-S8-5",
+   "FAQ:4"
+  ],
+  "answer": "The maximum penalty for failing to keep reasonable security safeguards under the DPDP Act is up to Rs\u202f250\u202fcrore."
+ },
+ {
+  "q": "Can we store customers' card numbers on our servers?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:10",
+   "LAW:RBI-TOKEN",
+   "LAW:PCI-DSS"
+  ],
+  "answer": "No. You should not store actual card numbers on your servers. RBI tokenisation circulars prohibit merchants from keeping card numbers, and PCI\u2011DSS forbids storing CVV after authorisation. Use a hosted payment page and retain only a token (or the last four digits)."
+ },
+ {
+  "q": "Is ransomware something we must report to CERT-In?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:12",
+   "FAQ:1",
+   "LAW:CERTIN-6H"
+  ],
+  "answer": "Yes. Ransomware is a reportable incident under CERT\u2011In rules. It falls under malicious code and attacks on systems and data, so you must report it to CERT\u2011In within 6\u202fhours of noticing it."
+ },
+ {
+  "q": "A customer asked us to delete their data. What must we do?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:9"
+  ],
+  "answer": "Verify the customer's identity, then erase their data unless a law requires you to retain it or the purpose for processing continues. Instruct any processors you use to erase the data as well. Respond within the period prescribed by the Rules (30\u202fdays is a safe target) and inform the customer how they can lodge a complaint."
+ },
+ {
+  "q": "Can personal data be sent to cloud servers outside India?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:7"
+  ],
+  "answer": "Yes. Section\u202f16 permits transferring personal data to cloud servers abroad, except to countries the Government has restricted by notification. However, CERT\u2011In requires that ICT system logs be retained in India."
+ },
+ {
+  "q": "Who counts as a data fiduciary?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:6"
+  ],
+  "answer": "A data fiduciary is the entity that decides the purpose and means of processing personal data. It remains responsible for any actions of its processors, so contracts must cover security and breach notice obligations."
+ },
+ {
+  "q": "Do we need a data protection officer?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:13"
+  ],
+  "answer": "A Data Protection Officer is required only for significant data fiduciaries under the DPDP Act. All fiduciaries must publish a grievance contact, and naming a privacy lead is recommended for everyone."
+ },
+ {
+  "q": "Our staff were phished and money was transferred. What are the next steps?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:11"
+  ],
+  "answer": "Call 1930 and file a complaint at cybercrime.gov.in immediately so banks can try to freeze the funds, inform your bank, report the incident to CERT\u2011In within 6\u202fhours, reset the compromised accounts and preserve mail headers and logs."
+ },
+ {
+  "q": "Our vendor leaked student data. Who must we tell and by when?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:11",
+   "LAW:DPDP-S8-6"
+  ],
+  "answer": "Report the breach to CERT\u2011In within\u202f6\u202fhours of discovery and, under the DPDP Act, intimate the Data Protection Board and each affected student (data principal) of the personal data breach. Failure can attract a penalty of up to\u202fRs\u202f200\u202fcrore."
+ },
+ {
+  "q": "Is an employee who leaks customer data committing an offence?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:15"
+  ],
+  "answer": "Yes, an employee who leaks customer data may be committing an offence. Unauthorised access and data theft fall under the IT Act\u202fSec.\u202f43 and Sec.\u202f66, and disclosing information in breach of a lawful contract is covered by Sec.\u202f72A."
+ },
+ {
+  "q": "What does CERT-In require about clock synchronisation?",
+  "mode": "grounded",
+  "citations": [
+   "LAW:CERTIN-LOGS"
+  ],
+  "answer": "CERT\u2011In directs organisations to synchronise all system clocks to the National Informatics Centre (NIC) or National Physical Laboratory (NPL) NTP time servers."
+ },
+ {
+  "q": "When does the DPDP breach notification duty apply?",
+  "mode": "grounded",
+  "citations": [
+   "FAQ:2"
+  ],
+  "answer": "The DPDP breach\u2011notification duty (Rule\u202f7) is slated to commence around\u202f13\u202fMay\u202f2027. Until that date the IT Act\u202fSec.\u202f43A and SPDI Rules remain applicable."
+ }
+]

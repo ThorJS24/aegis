@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import { cpeOf, fsOf, kindOf, profileOf, run, type Ctx } from "../lib/devices";
+import { LESSONS } from "../lib/lessons";
+import { PARTS } from "../lib/presenter";
+import { TOURS } from "../lib/tours";
+import type { NetEdge, NetFinding, NetNode } from "../lib/types";
+
+describe("lessons", () => {
+  it("have unique ids and a defended version of every attack", () => {
+    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(LESSONS.length);
+    for (const l of LESSONS) { expect(l.phases.length).toBeGreaterThanOrEqual(3); expect(l.defended.phases.length).toBeGreaterThanOrEqual(3); expect(l.controls.length).toBeGreaterThan(0); }
+  });
+  it("only mention nodes that exist, in flows and in states", () => {
+    for (const l of LESSONS) {
+      const ids = new Set(l.nodes.map((n) => n.id));
+      expect(ids.size, `${l.id} node ids`).toBe(l.nodes.length);
+      for (const p of [...l.phases, ...l.defended.phases]) {
+        for (const f of p.flows) { expect(ids.has(f.from), `${l.id}/${p.title}: ${f.from}`).toBe(true); expect(ids.has(f.to), `${l.id}/${p.title}: ${f.to}`).toBe(true); }
+        for (const k of Object.keys(p.states ?? {})) expect(ids.has(k), `${l.id}/${p.title}: state ${k}`).toBe(true);
+        expect(p.text.length).toBeGreaterThan(20);
+      }
+    }
+  });
+  it("keep every node inside the drawing and clear of the others", () => {
+    for (const l of LESSONS) {
+      for (const n of l.nodes) { expect(n.x).toBeGreaterThan(40); expect(n.x).toBeLessThan(560); expect(n.y).toBeGreaterThan(40); expect(n.y).toBeLessThan(260 + 10); }
+      for (const a of l.nodes) for (const b of l.nodes) if (a.id < b.id) expect(Math.abs(a.x - b.x) < 90 && Math.abs(a.y - b.y) < 80, `${l.id}: ${a.id} overlaps ${b.id}`).toBe(false);
+    }
+  });
+  it("never claim a built-in rule that Aegis does not have for lessons without a simulator", () => {
+    for (const l of LESSONS.filter((x) => !x.scenario)) for (const p of [...l.phases, ...l.defended.phases]) if (p.aegis) expect(p.aegis.rule + p.aegis.text, l.id).toMatch(/custom|register|Unusually large cloud download|not a live alert/i);
+  });
+});
+
+const nodes: NetNode[] = [{ id: "net", label: "Internet", kind: "internet", zone: "internet", x: 0, y: 0 }, { id: "fw", label: "Firewall", kind: "firewall", zone: "corp", x: 0, y: 0 }, { id: "cam", label: "Cameras", kind: "iot", zone: "corp", x: 0, y: 0 }, { id: "web", label: "Web", kind: "web", zone: "corp", x: 0, y: 0 }];
+const edges: NetEdge[] = [{ id: "e1", src: "net", dst: "fw", proto: "any", port: 0 }, { id: "e2", src: "net", dst: "web", proto: "tcp", port: 3389 }, { id: "e3", src: "fw", dst: "cam", proto: "any", port: 0 }];
+const findings: NetFinding[] = [{ severity: "high", title: "IoT shares a zone", why: "", fix: "", controls: [], nodes: ["cam", "web"], risks: [] }];
+const ctx = (id: string): Ctx => ({ node: nodes.find((n) => n.id === id)!, nodes, edges, findings, kinds: {}, zones: {} });
+
+describe("device profiles", () => {
+  it("are stable for the same device and differ between devices", () => {
+    const a = profileOf(ctx("cam")), b = profileOf(ctx("cam")), c = profileOf(ctx("web"));
+    expect(a.serial).toBe(b.serial);
+    expect(a.serial).not.toBe(c.serial);
+    expect(a.mac).toMatch(/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/);
+  });
+  it("turn current when the device is patched, and the weak image is the one that was flagged", () => {
+    expect(profileOf(ctx("cam")).legacy).toBe(true);
+    expect(profileOf(ctx("cam"), true).legacy).toBe(false);
+    expect(profileOf(ctx("fw")).legacy).toBe(false);
+    expect(profileOf(ctx("cam")).components.some((c) => c.state === "vuln")).toBe(true);
+    expect(profileOf(ctx("cam"), true).components.every((c) => c.state === "ok")).toBe(true);
+  });
+  it("list a service exposed to the internet from the links on the map", () => {
+    const s = profileOf(ctx("web")).services.find((x) => x.port === 3389);
+    expect(s?.exposed).toBe(true);
+    expect(s?.risky).toBe(true);
+  });
+  it("map firmware components to NVD products only where there is one", () => {
+    expect(cpeOf({ name: "OpenSSL", version: "1.0.1f", note: "", state: "vuln" })).toEqual(["openssl", "openssl", "1.0.1f"]);
+    expect(cpeOf({ name: "sudo", version: "1.8.21p2", note: "", state: "vuln" })).toEqual(["sudo_project", "sudo", "1.8.21"]);
+    expect(cpeOf({ name: "Default credentials", version: "admin / admin", note: "", state: "vuln" })).toBeNull();
+    expect(cpeOf({ name: "SMBv1", version: "enabled", note: "", state: "vuln" })).toBeNull();
+  });
+  it("know every kind the map can hold", () => { for (const k of ["internet", "firewall", "router", "server", "database", "web", "mail", "wifi", "iot", "endpoint", "cloud", "ids", "vpn", "payment"]) expect(kindOf(k).vendor).toBeTruthy(); });
+});
+
+describe("device console", () => {
+  const web = (id = "web") => ({ c: ctx(id), p: profileOf(ctx(id)) });
+  const text = (r: { lines: { t: string }[] }) => r.lines.map((l) => l.t).join("\n");
+  it("answers help and rejects unknown commands", () => {
+    const { c, p } = web();
+    expect(text(run("help", c, p))).toContain("audit");
+    expect(text(run("frobnicate", c, p))).toContain("command not found");
+  });
+  it("walks a virtual filesystem and remembers where it is", () => {
+    const { c, p } = web();
+    const sh = { cwd: "/home/ops" };
+    expect(text(run("pwd", c, p, sh))).toBe("/home/ops");
+    run("cd /etc", c, p, sh);
+    expect(sh.cwd).toBe("/etc");
+    expect(text(run("ls", c, p, sh))).toContain("passwd");
+    expect(text(run("cat os-release", c, p, sh))).toContain("VERSION");
+    expect(text(run("cd /nowhere", c, p, sh))).toContain("No such file");
+    expect(sh.cwd).toBe("/etc");
+  });
+  it("shows weak settings on a flagged device and sound ones once patched", () => {
+    const bad = web().p, good = profileOf(ctx("web"), true);
+    expect(fsOf(bad)["/etc/ssh/sshd_config"]).toContain("PermitRootLogin yes");
+    expect(fsOf(good)["/etc/ssh/sshd_config"]).toContain("PermitRootLogin no");
+    expect(fsOf(bad)["/opt/app/config.yml"]).toContain("clear text");
+    expect(fsOf(good)["/opt/app/config.yml"]).toContain("vault://");
+  });
+  it("supports pipes through grep, head, tail, wc and sort", () => {
+    const { c, p } = web();
+    expect(text(run("cat /var/log/auth.log | grep Failed", c, p))).toContain("Failed password");
+    expect(text(run("cat /var/log/auth.log | grep Failed | wc -l", c, p))).toBe("2");
+    expect(text(run("cat /var/log/auth.log | grep -v Failed | head -n 1", c, p)).split("\n")).toHaveLength(1);
+    expect(text(run("ss -tlnp | grep -i HTTPS", c, p))).toContain("https");
+    expect(text(run("cat /etc/passwd | frob", c, p))).toContain("cannot be used after a pipe");
+  });
+  it("lets the attacker scan what the internet can reach", () => {
+    const { c, p } = web("net");
+    const out = text(run("nmap all", c, p));
+    expect(out).toContain("3389");
+    expect(out).toContain("no port filter");
+  });
+});
+
+describe("tours and presenter", () => {
+  it("have steps that name a target or a page, and unique ids", () => {
+    expect(new Set(TOURS.map((t) => t.id)).size).toBe(TOURS.length);
+    for (const t of TOURS) for (const s of t.steps) { expect(s.title.length).toBeGreaterThan(3); expect(s.body.length).toBeGreaterThan(20); if (s.interactive) expect(s.expect, `${t.id}/${s.title} needs an expect()`).toBeTypeOf("function"); }
+  });
+  it("give every sidebar step a phone fallback", () => {
+    for (const t of TOURS) for (const s of t.steps) if (s.target?.startsWith("aside")) expect(s.mobileTarget, `${t.id}/${s.title}`).toBeTruthy();
+  });
+  it("give every presenter part talking points and a duration", () => {
+    expect(new Set(PARTS.map((p) => p.id)).size).toBe(PARTS.length);
+    for (const p of PARTS) { expect(p.note.length).toBeGreaterThan(40); expect(p.seconds).toBeGreaterThan(5); }
+    expect(PARTS.filter((p) => p.live)).toHaveLength(1);
+  });
+});

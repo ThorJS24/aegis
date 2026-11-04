@@ -1,0 +1,234 @@
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Bell, BookMarked, Bug, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X,
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { NotificationBell, NotificationPanel } from "./NotificationCentre";
+import { ErrorBoundary, OfflineBar, SessionBanner } from "./Safety";
+import { useLiveFeed } from "../lib/live";
+import { addNote, useNotes } from "../lib/notifications";
+import { documentTitle, pageTitle } from "../lib/titles";
+import { setNavigator } from "../lib/nav";
+import { get, post, setCsrf } from "../lib/api";
+import { useDemo, useInbox, useStats } from "../lib/queries";
+import { useLive, useTheme } from "../lib/state";
+import type { Me, Org } from "../lib/types";
+import { Wordmark } from "./Brand";
+import { CommandPalette } from "./CommandPalette";
+import { HelpCenter } from "./HelpCenter";
+import { TourHost } from "./Tour";
+import { PresenterBar } from "./PresenterBar";
+import { GO } from "../lib/prefs";
+import { Button, cx, Kbd, useToast } from "./ui";
+
+export const NAV = [
+  { group: "Framework", items: [
+    { to: "/", label: "Overview", icon: LayoutDashboard, keywords: "dashboard home posture maturity" },
+    { to: "/inbox", label: "Inbox", icon: InboxIcon, keywords: "deadlines overdue attention reminders todo" },
+    { to: "/framework/risks", label: "Framework", icon: ShieldAlert, keywords: "risks controls frameworks iso nist cis compliance policies roadmap tasks procedures metrics assessment heatmap treatment appetite exceptions awareness phishing training continuity backup recovery rto rpo checklists cloud pci audit executive summary evidence" },
+    { to: "/registers", label: "Registers", icon: BookMarked, keywords: "consent breach audit findings plan threat model stride fair quantification rupees asset risk links" },
+    { to: "/privacy", label: "Privacy", icon: Fingerprint, keywords: "ropa processing records data principal requests dsr consent dpdp rights" },
+    { to: "/legal", label: "Legal advisor", icon: Gavel, keywords: "law advice dpdp cert-in notify breach penalty draft" },
+  ] },
+  { group: "Operations", items: [
+    { to: "/siem", label: "SIEM", icon: Radar, keywords: "alerts events detection mitre models link checker simulator" },
+    { to: "/incidents", label: "Incidents", icon: Siren, keywords: "breach cert-in timer" },
+    { to: "/detections", label: "Detection rules", icon: Crosshair, keywords: "mitre attack sigma custom rules coverage tactics techniques" },
+    { to: "/email", label: "Email security", icon: Mail, keywords: "spf dkim dmarc spoofing phishing domain dns mta-sts" },
+    { to: "/network", label: "Network map", icon: Network, keywords: "topology segmentation firewall dmz zones flat network ids" },
+    { to: "/vulns", label: "Vulnerabilities", icon: Bug, keywords: "cve nvd software patch cvss" },
+    { to: "/assets", label: "Assets and sources", icon: Cpu, keywords: "inventory vendors third party devices iot telemetry collectors" },
+  ] },
+  { group: "Learn", items: [
+    { to: "/learn", label: "Walkthrough", icon: Compass, keywords: "tour guide demo lesson attack cause learn teach tutorial walkthrough" },
+    { to: "/architecture", label: "Tech stack", icon: Layers, keywords: "architecture database schema er diagram api endpoints stack shield crypto how it works" },
+  ] },
+  { group: "Governance", items: [
+    { to: "/audit", label: "Audit and forensics", icon: ScrollText, keywords: "hash chain evidence log" },
+    { to: "/settings", label: "Settings", icon: Settings, keywords: "account password mfa backup codes users notifications demo backup" },
+  ] },
+];
+
+export function Layout({ me }: { me: Me }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { theme, toggle } = useTheme();
+  const { connected, alerts } = useLive();
+  const loc = useLocation();
+  const [palette, setPalette] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [bell, setBell] = useState(false);
+  const { unread: notesUnread } = useNotes();
+  const announce = pageTitle(loc.pathname);
+  const nav = useNavigate();
+  const firstRender = useRef(true);
+  useEffect(() => { setNavigator(nav); }, [nav]);
+  useLiveFeed(me.id);
+  const [folded, setFolded] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem("aegis-nav-folded") ?? "{}"); } catch { return {}; } });
+  const fold = (g: string) => setFolded((f) => { const n = { ...f, [g]: !f[g] }; try { localStorage.setItem("aegis-nav-folded", JSON.stringify(n)); } catch { /* ignore */ } return n; });
+  const [seen, setSeen] = useState(0);
+  const [bannerOff, setBannerOff] = useState(() => { try { return sessionStorage.getItem("aegis-banner") === "off"; } catch { return false; } });
+
+  const { data: org } = useQuery({ queryKey: ["org"], queryFn: () => get<Org>("/api/org"), staleTime: 60_000 });
+  const { data: stats } = useStats();
+  const { data: demo } = useDemo();
+  const canAct = me.role !== "viewer";
+
+  const logout = useCallback(async () => {
+    try { await post("/api/auth/logout"); } catch { /* ignore */ }
+    setCsrf("");
+    qc.clear();
+    window.location.href = "/";
+  }, [qc]);
+
+  const pause = useMutation({ mutationFn: (paused: boolean) => post("/api/siem/sim", { paused }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["demo"] }); qc.invalidateQueries({ queryKey: ["siem-stats"] }); } });
+  const reset = useMutation({
+    mutationFn: () => post<{ events: number; alerts: number; incidents: number }>("/api/demo/reset"),
+    onSuccess: (r) => { qc.invalidateQueries(); toast(`Removed ${r.events} simulated events, ${r.alerts} alerts and ${r.incidents} incidents`, "ok"); },
+    onError: (e) => toast((e as Error).message, "error"),
+  });
+
+  useEffect(() => {
+    let armed = 0;
+    const h = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); return; }
+      const t = e.target as HTMLElement;
+      if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || document.querySelector("[role=dialog]")) return;
+      if (e.key === "?") { e.preventDefault(); setHelp(true); return; }
+      if (e.key.toLowerCase() === "g") { armed = Date.now(); return; }
+      if (armed && Date.now() - armed < 1200 && GO[e.key.toLowerCase()]) { e.preventDefault(); armed = 0; nav(GO[e.key.toLowerCase()][0]); }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, [nav]);
+  useEffect(() => setMenu(false), [loc.pathname]);
+  useEffect(() => { document.title = documentTitle(loc.pathname, notesUnread); }, [loc.pathname, notesUnread]);
+  useEffect(() => {  // after moving to another page, put keyboard and screen-reader focus on its content rather than leaving it on the link that was pressed
+    if (firstRender.current) { firstRender.current = false; return; }
+    document.getElementById("main")?.focus({ preventScroll: true });
+  }, [loc.pathname]);
+  useEffect(() => { const h = () => setHelp(true); window.addEventListener("aegis:help", h); return () => window.removeEventListener("aegis:help", h); }, []);
+  useEffect(() => { if (alerts[0]) addNote({ text: `${alerts[0].title}`, tone: alerts[0].severity >= 3 ? "alert" : "info", link: "/siem" }); }, [alerts[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (loc.pathname === "/siem") setSeen(alerts.length); }, [loc.pathname, alerts.length]);
+
+  const unread = Math.max(0, alerts.length - seen);
+  const eps = stats ? (stats.series.slice(-6).reduce((a, b) => a + b, 0) / 60).toFixed(1) : "–";
+  const { data: inbox } = useInbox();
+  const badge: Record<string, number> = { "/siem": stats?.open_alerts ?? 0, "/incidents": stats?.open_incidents ?? 0, "/inbox": (inbox?.counts.crit ?? 0) + (inbox?.counts.high ?? 0) };
+  const showBanner = !!demo && demo.sim.running && !demo.sim.paused && !bannerOff;
+
+  const sidebar = (
+    <div className="flex flex-col h-full">
+      <div className="px-5 h-16 flex items-center shrink-0"><Wordmark /></div>
+      {org && (
+        <div className="mx-3 mb-3 px-3 py-2.5 rounded-xl bg-surface2 border border-line">
+          <div className="text-xs text-muted">Organisation</div>
+          <div className="text-[13px] font-medium truncate mt-0.5">{org.name}</div>
+        </div>
+      )}
+      <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-5" aria-label="Main">
+        {NAV.map((g) => (
+          <div key={g.group}>
+            {(() => { const here = g.items.some((i) => (i.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(i.to.startsWith("/framework") ? "/framework" : i.to))); return (<>
+            <button type="button" onClick={() => fold(g.group)} aria-expanded={!folded[g.group] || here} className="w-full px-3 mb-1 text-xs font-medium text-muted hover:text-ink flex items-center justify-between rounded">
+              {g.group}<ChevronDown size={13} className={cx("transition-transform", folded[g.group] && !here && "-rotate-90")} />
+            </button>
+            {(!folded[g.group] || here) && g.items.map((i) => {
+              const base = i.to.startsWith("/framework") ? "/framework" : i.to;
+              return (
+                <NavLink key={i.to} to={i.to} end={i.to === "/"}
+                  className={({ isActive }) => cx("relative flex items-center gap-3 h-9 px-3 rounded-lg text-[13px] font-medium transition-colors",
+                    (isActive || (base !== "/" && loc.pathname.startsWith(base))) ? "text-ink bg-brand/12" : "text-muted hover:text-ink hover:bg-surface2")}>
+                  {(base !== "/" ? loc.pathname.startsWith(base) : loc.pathname === "/") && <motion.span layoutId="nav-pill" className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-brand" />}
+                  <i.icon size={16} className={(base !== "/" ? loc.pathname.startsWith(base) : loc.pathname === "/") ? "text-brand" : ""} />
+                  <span className="flex-1 truncate">{i.label}</span>
+                  {badge[i.to] > 0 && <span className="text-[10px] num px-1.5 h-[18px] grid place-items-center rounded-md bg-crit/15 text-crit font-semibold">{badge[i.to]}</span>}
+                </NavLink>
+              );
+            })}</>); })()}
+          </div>
+        ))}
+      </nav>
+      <div className="p-3 border-t border-line">
+        <div className="flex items-center gap-3 px-2 py-2">
+          <div className="size-8 rounded-full bg-brand grid place-items-center text-[var(--on-brand)] text-xs font-semibold uppercase">{me.username.slice(0, 2)}</div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium truncate">{me.username}</div>
+            <div className="text-[11px] text-muted capitalize">{me.role}{me.mfa_enabled ? " · MFA" : ""}</div>
+          </div>
+          <button onClick={logout} aria-label="Sign out" title="Sign out" className="size-8 grid place-items-center rounded-lg text-muted hover:bg-surface2 hover:text-crit"><LogOut size={15} /></button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-full flex">
+      <a href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById("main"); m?.focus(); window.setTimeout(() => m?.focus(), 0); }} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-brand focus:text-[var(--on-brand)]">Skip to main content</a>
+      <aside className="hidden lg:block w-64 shrink-0 fixed inset-y-0 border-r border-line bg-surface z-30">{sidebar}</aside>
+      <AnimatePresence>
+        {menu && (
+          <>
+            <motion.div className="lg:hidden fixed inset-0 z-40 bg-black/50" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMenu(false)} />
+            <motion.aside className="lg:hidden fixed inset-y-0 left-0 w-72 z-50 bg-surface border-r border-line" initial={{ x: "-100%" }} animate={{ x: 0 }} exit={{ x: "-100%" }} transition={{ duration: 0.2 }}>{sidebar}</motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+
+      <div className="flex-1 min-w-0 lg:pl-64">
+        <header className="sticky top-0 z-20 h-16 flex items-center gap-3 px-4 sm:px-6 border-b border-line bg-bg">
+          <button data-tour="menu" className="lg:hidden size-9 grid place-items-center rounded-lg hover:bg-surface2" onClick={() => setMenu(true)} aria-label="Open menu"><MenuIcon size={18} /></button>
+          <button onClick={() => setPalette(true)} className="flex-1 max-w-md h-9 px-3 rounded-lg border border-line bg-surface hover:bg-surface2 text-left text-[13px] text-muted flex items-center gap-2.5 transition-colors">
+            <Command size={14} /> <span className="flex-1 truncate">Search or jump to…</span> <span className="hidden sm:flex gap-1"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>
+          </button>
+          <div className="flex-1" />
+          <div data-tour="live" className="hidden md:flex items-center gap-2 text-xs text-muted" title={connected ? "Receiving live security events" : "Reconnecting…"}>
+            <span className={cx("size-2 rounded-full", connected ? "bg-low live-dot" : "bg-high")} />
+            <span className="num">{connected ? `Live · ${eps} ev/s` : "Reconnecting"}</span>
+          </div>
+          <button onClick={() => setHelp(true)} className="size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label="Help, shortcuts and glossary" title="Help (?)"><CircleHelp size={17} /></button>
+          <NotificationBell onOpen={() => setBell(true)} />
+          <button onClick={toggle} className="size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label="Toggle theme">{theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button>
+          <div className="hidden sm:block"><Menu.Root>
+            <Menu.Trigger asChild><Button variant="primary" size="sm" icon={<FileDown size={14} />}>Report <ChevronDown size={13} /></Button></Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content align="end" sideOffset={6} className="z-50 min-w-60 rounded-xl border border-line bg-surface p-1.5 shadow-lg">
+                <Menu.Item asChild><a href="/api/report/pdf" className="flex items-center gap-3 px-3 h-9 rounded-lg text-sm outline-none data-[highlighted]:bg-surface2"><FileDown size={15} />PDF report</a></Menu.Item>
+                <Menu.Item asChild><a href="/api/report/package" className="flex items-start gap-3 px-3 py-2 rounded-lg text-sm outline-none data-[highlighted]:bg-surface2"><FileArchive size={15} className="mt-0.5" /><span>Signed package (ZIP)<span className="block text-xs text-muted">PDF + data + signature, verifiable offline</span></span></a></Menu.Item>
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root></div>
+        </header>
+        <OfflineBar />
+        <SessionBanner endsAt={me.session_ends} onSignInAgain={logout} />
+        {showBanner && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 sm:px-6 py-2 border-b border-line bg-surface2 text-[13px]" role="status">
+            <span className="font-medium">Demo mode</span>
+            <span className="text-muted">Simulated traffic is running, so alerts and events you see may be simulated. Real events from this app and your devices are labelled separately.</span>
+            <span className="flex items-center gap-2 ml-auto">
+              {canAct && <button onClick={() => pause.mutate(true)} className="text-brand hover:underline">Pause simulator</button>}
+              {me.role === "admin" && <button onClick={() => confirm("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.") && reset.mutate()} className="text-brand hover:underline">Reset demo data</button>}
+              <button aria-label="Dismiss" onClick={() => { setBannerOff(true); try { sessionStorage.setItem("aegis-banner", "off"); } catch { /* ignore */ } }} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><X size={14} /></button>
+            </span>
+          </div>
+        )}
+        <main id="main" tabIndex={-1} aria-label={announce} className="px-4 sm:px-6 py-7 max-w-[1500px] mx-auto outline-none">
+          <AnimatePresence mode="wait">
+            <motion.div key={loc.pathname.split("/")[1] || "home"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
+              <ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary>
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+      <TourHost />
+      <PresenterBar />
+      <HelpCenter open={help} onClose={() => setHelp(false)} />
+      <NotificationPanel open={bell} onClose={() => setBell(false)} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} me={me} onLogout={logout} />
+    </div>
+  );
+}

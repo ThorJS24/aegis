@@ -1,0 +1,50 @@
+/** Thin wrappers around the browser WebAuthn API. The server sends and expects base64url strings; the browser needs ArrayBuffers. */
+const toBuf = (s: string): ArrayBuffer => {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=");
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+};
+const toB64 = (b: ArrayBuffer | null): string | undefined => {
+  if (!b) return undefined;
+  let s = "";
+  for (const x of new Uint8Array(b)) s += String.fromCharCode(x);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+export const passkeysSupported = () => typeof window !== "undefined" && !!window.PublicKeyCredential && !!navigator.credentials;
+
+type Desc = { id: string; type: "public-key"; transports?: AuthenticatorTransport[] };
+const descriptors = (list?: Desc[]) => list?.map((d) => ({ ...d, id: toBuf(d.id) }));
+
+export async function createPasskey(o: any): Promise<unknown> {
+  const cred = (await navigator.credentials.create({
+    publicKey: { ...o, challenge: toBuf(o.challenge), user: { ...o.user, id: toBuf(o.user.id) }, excludeCredentials: descriptors(o.excludeCredentials) },
+  })) as PublicKeyCredential | null;
+  if (!cred) throw new Error("No passkey was created.");
+  const r = cred.response as AuthenticatorAttestationResponse;
+  return {
+    id: cred.id, rawId: toB64(cred.rawId), type: cred.type, clientExtensionResults: cred.getClientExtensionResults(),
+    response: { clientDataJSON: toB64(r.clientDataJSON), attestationObject: toB64(r.attestationObject), transports: r.getTransports?.() ?? [] },
+  };
+}
+
+export async function getPasskey(o: any): Promise<unknown> {
+  const cred = (await navigator.credentials.get({ publicKey: { ...o, challenge: toBuf(o.challenge), allowCredentials: descriptors(o.allowCredentials) } })) as PublicKeyCredential | null;
+  if (!cred) throw new Error("No passkey was chosen.");
+  const r = cred.response as AuthenticatorAssertionResponse;
+  return {
+    id: cred.id, rawId: toB64(cred.rawId), type: cred.type, clientExtensionResults: cred.getClientExtensionResults(),
+    response: { clientDataJSON: toB64(r.clientDataJSON), authenticatorData: toB64(r.authenticatorData), signature: toB64(r.signature), userHandle: toB64(r.userHandle) },
+  };
+}
+
+/** Turn the browser's terse errors into something a person can act on. */
+export function passkeyMessage(e: unknown): string {
+  const n = (e as DOMException)?.name;
+  if (n === "NotAllowedError") return "The passkey request was cancelled or timed out.";
+  if (n === "InvalidStateError") return "This device already has a passkey for your account.";
+  if (n === "SecurityError") return "Passkeys need the address http://localhost:8000 or an approved https address.";
+  return (e as Error)?.message || "Passkey failed.";
+}

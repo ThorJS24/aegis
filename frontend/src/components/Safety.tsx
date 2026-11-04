@@ -1,0 +1,61 @@
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { AlertTriangle, WifiOff } from "lucide-react";
+import { Button } from "./ui";
+
+/** Keeps a crash on one page from taking the whole application, with the sidebar and the way out, down with it. */
+export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error, info: ErrorInfo) { console.error("page crashed", error, info.componentStack); }
+  componentDidUpdate(prev: { resetKey?: string }) { if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null }); }  // moving to another page clears it
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div role="alert" className="card p-8 max-w-xl mx-auto text-center mt-10">
+        <AlertTriangle size={28} className="mx-auto text-high" />
+        <h1 className="text-lg font-semibold mt-3">This page hit a problem</h1>
+        <p className="text-sm text-muted mt-1.5">Nothing you saved is lost. Reloading usually fixes it; if it keeps happening, the page name and what you were doing help whoever looks at it.</p>
+        <div className="flex justify-center gap-2 mt-5"><Button variant="primary" onClick={() => window.location.reload()}>Reload the page</Button><a href="/"><Button variant="ghost">Go to the Overview</Button></a></div>
+      </div>
+    );
+  }
+}
+
+/** A bar that appears when the network goes away, because every save would otherwise fail one at a time. */
+export function OfflineBar() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener("online", on); window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, []);
+  if (online) return null;
+  return <div role="alert" className="flex items-center gap-2 px-4 sm:px-6 py-2 border-b border-high/40 bg-high/10 text-[13px]"><WifiOff size={15} />You are offline. What you see may be out of date, and changes will not be saved until the connection is back.</div>;
+}
+
+/** Warns before the sign-in ends: the absolute limit cannot be extended, so the honest message is "finish up, then sign in again". */
+export function SessionBanner({ endsAt, onSignInAgain, warnSeconds = 300 }: { endsAt?: number; onSignInAgain: () => void; warnSeconds?: number }) {
+  const [now, setNow] = useState(() => Date.now() / 1000);
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now() / 1000), 1000); return () => window.clearInterval(t); }, []);
+  if (!endsAt) return null;
+  const left = Math.max(0, Math.floor(endsAt - now));
+  if (left > warnSeconds) return null;
+  const mm = Math.floor(left / 60), ss = String(left % 60).padStart(2, "0");
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 sm:px-6 py-2 border-b border-med/50 bg-med/10 text-[13px]">
+      <span className="font-medium">{left > 0 ? <>Your sign-in ends in <span className="num">{mm}:{ss}</span>.</> : "Your sign-in has ended."}</span>
+      <span className="text-muted">Finish what you are doing; you will be asked to sign in again. Sign-ins end after a fixed time as a safety limit, however active you are.</span>
+      <button onClick={onSignInAgain} className="ml-auto text-brand hover:underline">Sign in again now</button>
+    </div>
+  );
+}
+
+/** Ask the browser to confirm before the tab closes or reloads while there are unsaved edits. */
+export function useUnsavedGuard(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [dirty]);
+}
