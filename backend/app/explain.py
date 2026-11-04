@@ -4,12 +4,13 @@ Nothing here changes state. Schema comes from the running database (SQLite PRAGM
 FastAPI's own route table, so the diagrams cannot drift from the code.
 """
 import re
+import threading
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from . import db, shield, vulns
-from .security import require
+from . import audit, db, shield, vulns
+from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api/explain", tags=["explain"])
 
@@ -30,6 +31,44 @@ LOGICAL = [
     ("treatments", "risk_id", "risk_overrides", "risk_id"), ("answers", "control_id", "soa", "ref"),
 ]
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+# --- caching -------------------------------------------------------------------------------------------------------------------------------
+# The table structure only changes when the code does, so it is kept for minutes. Row counts are live data, so they are kept for seconds and
+# fetched in one query. Without this, every page view ran one COUNT query per table (64 round trips, which matters on PostgreSQL).
+STRUCTURE_TTL, COUNTS_TTL = 300, 30
+_lock = threading.Lock()
+_cache: dict = {}
+_seen: dict = {}
+
+
+def clear_cache() -> None:
+    """Forget everything cached here (tests, and after a restore or migration)."""
+    with _lock:
+        _cache.clear()
+        _seen.clear()
+
+
+def _cached(key, ttl: float, build):
+    now = time.time()
+    with _lock:
+        hit = _cache.get(key)
+        if hit and now - hit[0] < ttl:
+            return hit[1], hit[0]
+    value = build()
+    with _lock:
+        _cache[key] = (now, value)
+    return value, now
+
+
+def _note(kind: str, request: Request, user, conn, detail: str = "") -> None:
+    """Record that someone looked at the architecture data, at most once an hour per person and kind, so the audit trail shows who without filling up."""
+    now = time.time()
+    key = (user.get("id"), kind)
+    with _lock:
+        if now - _seen.get(key, 0) < 3600:
+            return
+        _seen[key] = now
+    audit.log("access.architecture_viewed", "info", f"{kind}{': ' + detail if detail else ''} ({user.get('role', '?')})", actor(user), ip_of(request), conn=conn)
 
 
 def _domain(table: str) -> str:
@@ -85,19 +124,36 @@ def _from_sqlite(conn) -> dict:
     return tables
 
 
-@router.get("/schema")
-def schema(user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+def _structure(conn) -> dict:
     raw = _from_ddl() if db.IS_PG else _from_sqlite(conn)
-    out = []
-    for name, t in sorted(raw.items()):
-        try:
-            n = conn.execute(f"SELECT COUNT(*) FROM {name}").fetchone()[0]  # name came from the catalogue and is checked against a strict pattern
-        except Exception:
-            n = None
-        out.append({"name": name, "domain": _domain(name), "rows": n, "columns": t["columns"], "fks": t["fks"]})
+    out = [{"name": n, "domain": _domain(n), "columns": t["columns"], "fks": t["fks"]} for n, t in sorted(raw.items())]
     present = {t["name"] for t in out}
     logical = [{"from": a, "col": ac, "to": b, "to_col": bc} for a, ac, b, bc in LOGICAL if a in present and b in present]
     return {"backend": db.BACKEND, "tables": out, "logical": logical, "domains": list(DOMAINS) + ["Registers", "Other"]}
+
+
+def _counts(conn, names: list[str]) -> dict:
+    """Row counts for every table in one round trip (names come from the catalogue and are checked against a strict pattern)."""
+    safe = [n for n in names if _IDENT.match(n)]
+    try:
+        rows = conn.execute(" UNION ALL ".join(f"SELECT '{n}', COUNT(*) FROM {n}" for n in safe)).fetchall()
+        return {r[0]: r[1] for r in rows}
+    except Exception:  # one unreadable table must not hide the others
+        out = {}
+        for n in safe:
+            try:
+                out[n] = conn.execute(f"SELECT COUNT(*) FROM {n}").fetchone()[0]
+            except Exception:
+                out[n] = None
+        return out
+
+
+@router.get("/schema")
+def schema(request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+    _note("database schema", request, user, conn)
+    struct, _ = _cached(("structure", db.BACKEND), STRUCTURE_TTL, lambda: _structure(conn))
+    counts, as_of = _cached(("counts", db.BACKEND), COUNTS_TTL, lambda: _counts(conn, [t["name"] for t in struct["tables"]]))
+    return {**struct, "tables": [{**t, "rows": counts.get(t["name"])} for t in struct["tables"]], "rows_as_of": as_of}
 
 
 def _role_of(route) -> str:
@@ -140,11 +196,16 @@ def _walk(routes):
 
 
 @router.get("/api")
-def api_map(request: Request, user=Depends(require("analyst"))):
-    spec = request.app.openapi()
+def api_map(request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+    _note("API map", request, user, conn)
+    return _build_api_map(request.app)  # measured: building it costs next to nothing (FastAPI already caches the OpenAPI document), so it is not cached
+
+
+def _build_api_map(app) -> dict:
+    spec = app.openapi()
     comps = spec.get("components", {}).get("schemas", {})
     roles = {}
-    for r in _walk(request.app.routes):
+    for r in _walk(app.routes):
         for m in r.methods or ():
             roles[(m, r.path)] = _role_of(r)
     eps = []
@@ -175,27 +236,37 @@ def api_map(request: Request, user=Depends(require("analyst"))):
 
 
 @router.get("/cve")
-def cve(vendor: str, product: str, version: str, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+def cve(vendor: str, product: str, version: str, request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
     """Known vulnerabilities for one component of a device, through the same cached NVD client as the Vulnerabilities page.
     Read-only apart from the cache; analysts only because it can make an outbound call."""
     v, p, ver = vendor.strip().lower(), product.strip().lower(), version.strip().lower()
     if not vulns.valid(v, p, ver):
         raise HTTPException(422, "Vendor, product and version may contain only letters, digits and . _ + ~ -")
+    _note("vulnerability lookup", request, user, conn, f"{v}:{p}:{ver}")
     res = vulns.lookup(conn, v, p, ver)
     top = res["cves"][:8]
     return {"total": res["total"], "cached": res["cached"], "error": res["error"], "cves": [{k: c[k] for k in ("id", "score", "severity", "published", "summary")} for c in top]}
 
 
 @router.get("/openapi")
-def openapi_export(request: Request, user=Depends(require("analyst"))):
+def openapi_export(request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
     """The OpenAPI document for the /api surface, for importing into other tools. Same audience as the API map."""
+    _note("OpenAPI export", request, user, conn)
     spec = request.app.openapi()
     return {**spec, "paths": {p: v for p, v in spec.get("paths", {}).items() if p.startswith("/api/")}}
 
 
 @router.get("/live")
 def live(user=Depends(require("analyst"))):
-    """Gauges for the Tech stack map: shield counters (this worker), the event write queue, and how many pages are listening."""
+    """Gauges for the Tech stack map. With Redis the numbers cover every worker; without it, this process only (and `scope` says which)."""
     from . import siem
+    from .bus import bus
 
-    return {"ts": time.time(), "shield": dict(shield.COUNTS), "queue": siem._q.qsize(), "queue_max": siem._q.maxsize, "stream": getattr(shield, "STREAMS", 0)}
+    totals = bus.counters()
+    counts = {k: (totals or {}).get(k, 0) for k in shield.COUNTS} if totals is not None else dict(shield.COUNTS)
+    queue = bus.gauge_total("queue")
+    stream = bus.gauge_total("stream")
+    shared = totals is not None and queue is not None
+    return {"ts": time.time(), "shield": counts, "queue": queue[0] if shared and queue else siem._q.qsize(), "queue_max": siem._q.maxsize,
+            "stream": stream[0] if shared and stream else getattr(shield, "STREAMS", 0), "scope": "all workers" if shared else "this process",
+            "workers": queue[1] if shared and queue else 1}

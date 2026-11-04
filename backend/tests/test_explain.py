@@ -3,6 +3,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -14,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pyotp  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import config, crypto, db, shield  # noqa: E402
+from app import audit, config, crypto, db, explain, shield  # noqa: E402
 from app.main import app  # noqa: E402
 
 crypto.ROUNDS = 4
@@ -32,6 +33,7 @@ class Explain(unittest.TestCase):
         conn.commit()
         conn.close()
         shield.reset()
+        explain.clear_cache()
         cls.ctx = TestClient(app)
         cls.c = cls.ctx.__enter__()
         r = cls.c.post("/api/auth/setup", json={"username": "boss", "password": PW, "org_name": "Test College", "kind": "college", "demo": False})
@@ -107,6 +109,53 @@ class Explain(unittest.TestCase):
         self.assertEqual(v.get("/api/network/templates").status_code, 200)
         self.assertEqual(v.post("/api/network/firmware/cam", headers=vh).status_code, 403)
         self.assertEqual(v.delete("/api/network/firmware", headers=vh).status_code, 403)
+
+    def test_an_incident_exports_as_an_attack_navigator_layer(self):
+        import time as _t
+        conn = db.connect()
+        cur = conn.execute("INSERT INTO incidents (ts_open, title, severity, status, alert_ids) VALUES (?,?,?,?,?)", (_t.time(), "Phish > login > download", 5, "open", "[]"))
+        iid = cur.lastrowid
+        for off, title, sev, tac, tech in ((0, "Phish click", 4, "Initial Access", "T1566"), (60, "Bulk download", 5, "Exfiltration", "T1530")):
+            conn.execute("INSERT INTO alerts (ts, rule, title, severity, tactic, technique, summary, incident_id, sim) VALUES (?,?,?,?,?,?,?,?,?)", (_t.time() + off, "r", title, sev, tac, tech, "s", iid, 1))
+        conn.commit()
+        conn.close()
+        r = self.c.get(f"/api/incidents/{iid}/navigator")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("attachment", r.headers["content-disposition"])
+        self.assertIn(f"aegis-incident-{iid}-attack-layer.json", r.headers["content-disposition"])
+        d = r.json()
+        self.assertEqual([t["techniqueID"] for t in d["techniques"]], ["T1566", "T1530"])
+        self.assertEqual(d["domain"], "enterprise-attack")
+        self.assertEqual(self.c.get("/api/incidents/99999/navigator").status_code, 404)
+
+    def test_row_counts_are_cached_for_seconds_and_structure_for_minutes(self):
+        explain.clear_cache()
+        first = self.c.get("/api/explain/schema").json()
+        n = {t["name"]: t["rows"] for t in first["tables"]}["tasks"]
+        conn = db.connect()
+        conn.execute("INSERT INTO tasks (title, created) VALUES ('cache probe', ?)", (time.time(),))
+        conn.commit()
+        conn.close()
+        again = self.c.get("/api/explain/schema").json()
+        self.assertEqual({t["name"]: t["rows"] for t in again["tables"]}["tasks"], n, "served from the cache within its lifetime")
+        self.assertEqual(first["rows_as_of"], again["rows_as_of"])
+        explain.clear_cache()
+        fresh = self.c.get("/api/explain/schema").json()
+        self.assertEqual({t["name"]: t["rows"] for t in fresh["tables"]}["tasks"], n + 1, "and live again once the cache is cleared")
+        self.assertTrue(all(isinstance(t["rows"], int) for t in fresh["tables"]), "every table is counted in the single query")
+
+    def test_looking_at_the_architecture_is_audited_once_an_hour_per_person(self):
+        explain.clear_cache()
+        def rows():
+            r = self.c.get("/api/audit?limit=200").json()["rows"]
+            return [x for x in r if x["event"] == "access.architecture_viewed" and "database schema" in x["detail"]]
+        before = len(rows())
+        self.c.get("/api/explain/schema")
+        self.c.get("/api/explain/schema")
+        self.c.get("/api/explain/live")  # gauges poll every two seconds and are not logged at all
+        after = rows()
+        self.assertEqual(len(after), before + 1, "two views, one entry")
+        self.assertEqual(after[0]["category"], "Access Control")
 
     def test_openapi_export_and_response_shapes(self):
         spec = self.c.get("/api/explain/openapi").json()

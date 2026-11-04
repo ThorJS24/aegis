@@ -154,6 +154,52 @@ class Bus:
             return json.loads(v) if v is not None else default
         return self._try(redis_path, lambda: default)
 
+    # --------------------------------------------------------------- gauges
+    def counters_add(self, deltas: dict) -> bool:
+        """Add this worker's new counts to the totals all workers share. False when Redis is not in use or cannot be reached."""
+        deltas = {k: int(v) for k, v in deltas.items() if v}
+        if not deltas:
+            return self.enabled
+
+        def redis_path(r):
+            pipe = r.pipeline()
+            for k, v in deltas.items():
+                pipe.hincrby(P + "ctr", k, v)
+            pipe.execute()
+            return True
+        return self._try(redis_path, lambda: False)
+
+    def counters(self) -> dict | None:
+        """Totals across all workers, or None when Redis is not in use (the caller then reports this process only)."""
+        if not self.enabled:
+            return None
+
+        def redis_path(r):
+            return {k: int(v) for k, v in r.hgetall(P + "ctr").items()}
+        return self._try(redis_path, lambda: None)
+
+    def gauge_set(self, name: str, value: int) -> None:
+        """Publish this worker's current value of something that goes up and down (queue depth, open streams)."""
+        def redis_path(r):
+            r.hset(P + "gauge:" + name, self.worker, f"{int(value)}|{time.time():.0f}")
+            r.expire(P + "gauge:" + name, 60)
+        self._try(redis_path, lambda: None)
+
+    def gauge_total(self, name: str, max_age: int = 10) -> tuple[int, int] | None:
+        """(sum over workers that reported recently, how many reported), or None when Redis is not in use."""
+        if not self.enabled:
+            return None
+
+        def redis_path(r):
+            total, n, now = 0, 0, time.time()
+            for v in r.hgetall(P + "gauge:" + name).values():
+                val, ts = v.split("|")
+                if now - float(ts) <= max_age:  # a worker that stopped reporting no longer counts
+                    total += int(val)
+                    n += 1
+            return total, n
+        return self._try(redis_path, lambda: None)
+
     # -------------------------------------------------------------- leader
     def is_leader(self) -> bool:
         """True for the one worker that runs detection, the simulator and maintenance. Always True without Redis."""

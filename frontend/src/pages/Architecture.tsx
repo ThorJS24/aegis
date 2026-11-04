@@ -11,7 +11,7 @@ import { get } from "../lib/api";
 import { useAuth } from "../lib/state";
 import { fitLine } from "../lib/textfit";
 
-interface LiveResp { ts: number; shield: { requests: number; blocked_ip: number; rate_limited: number; ids_blocked: number; too_large: number }; queue: number; queue_max: number; stream: number }
+interface LiveResp { ts: number; shield: { requests: number; blocked_ip: number; rate_limited: number; ids_blocked: number; too_large: number }; queue: number; queue_max: number; stream: number; scope?: string; workers?: number }
 type Key = "ui" | "shield" | "api" | "auth" | "engines" | "ml" | "crypto" | "db" | "bus" | "store";
 interface N { id: Key; title: string; sub: string; icon: LucideIcon; x: number; y: number; head: string; blurb: string }
 const NW = 142, NH = 58;
@@ -52,13 +52,13 @@ export default function Architecture() {
   const analyst = !!me && me.role !== "viewer";
   const gauge = useQuery({ queryKey: ["explain-live"], queryFn: () => get<LiveResp>("/api/explain/live"), refetchInterval: 2000, enabled: analyst });
   const prev = useRef<LiveResp | null>(null);
-  const [rate, setRate] = useState<{ rps: number; blocked: number; queue: number; streams: number } | null>(null);
+  const [rate, setRate] = useState<{ rps: number; blocked: number; queue: number; streams: number; scope: string; workers: number } | null>(null);
   const [rtt, setRtt] = useState<number | null>(null);
   useEffect(() => {
     const d = gauge.data; if (!d) return;
     const p = prev.current;
     const blocked = (x: LiveResp) => x.shield.blocked_ip + x.shield.rate_limited + x.shield.ids_blocked + x.shield.too_large;
-    if (p && d.ts > p.ts) setRate({ rps: Math.round(((d.shield.requests - p.shield.requests) / (d.ts - p.ts)) * 10) / 10, blocked: blocked(d), queue: d.queue, streams: d.stream });
+    if (p && d.ts > p.ts) setRate({ rps: Math.round(((d.shield.requests - p.shield.requests) / (d.ts - p.ts)) * 10) / 10, blocked: blocked(d), queue: d.queue, streams: d.stream, scope: d.scope ?? "this process", workers: d.workers ?? 1 });
     prev.current = d;
   }, [gauge.data]);
   const live: Partial<Record<Key, string>> = {
@@ -114,7 +114,7 @@ export default function Architecture() {
             );
           })}
         </svg>
-        <p className="text-xs text-muted px-2 pt-1" aria-live="polite">{rtt !== null ? `A real request to the API just took ${rtt} ms end to end. ` : ""}{analyst ? (rate ? "Gauges are for this server process and refresh every 2 seconds. Arrows move while traffic is flowing." : "Reading gauges…") : "Live gauges are shown to analysts and administrators."}</p>
+        <p className="text-xs text-muted px-2 pt-1" aria-live="polite">{rtt !== null ? `A real request to the API just took ${rtt} ms end to end. ` : ""}{analyst ? (rate ? `Gauges cover ${rate.scope === "all workers" ? `all ${rate.workers} workers` : "this server process"} and refresh every 2 seconds. Arrows move while traffic is flowing.` : "Reading gauges…") : "Live gauges are shown to analysts and administrators."}</p>
       </Card>
 
       <section aria-labelledby="arch-h" data-tour="arch-detail" className="space-y-4">

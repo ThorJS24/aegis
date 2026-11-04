@@ -10,7 +10,7 @@ import { Badge, Button, cx, Empty, Input, Segmented, Skeleton, useToast } from "
 
 export interface Col { name: string; type: string; pk: boolean; notnull: boolean }
 export interface Table { name: string; domain: string; rows: number | null; columns: Col[]; fks: { col: string; table: string; to: string }[] }
-export interface SchemaResp { backend: string; tables: Table[]; logical: { from: string; col: string; to: string; to_col: string }[]; domains: string[] }
+export interface SchemaResp { rows_as_of?: number; backend: string; tables: Table[]; logical: { from: string; col: string; to: string; to_col: string }[]; domains: string[] }
 
 type TData = { t: Table; fkCols: Set<string>; compact: boolean; w: number; dim: boolean; hit: boolean; refCols: Set<string> };
 type TNode = Node<TData, "table">;
@@ -143,7 +143,7 @@ export function SchemaDiagram() {
             } catch (e) { toast(`Could not draw the image: ${(e as Error).message}`, "error"); }
           }}>PNG</Button>
         </div>
-        <span className="text-xs text-muted num w-full sm:w-auto">{model.tableCount} tables · {model.rel.length} relationships · {data.backend}</span>
+        <span className="text-xs text-muted num w-full sm:w-auto">{model.tableCount} tables · {model.rel.length} relationships · {data.backend}{data.rows_as_of ? ` · counts ${Math.max(0, Math.round(Date.now() / 1000 - data.rows_as_of))} s old` : ""}</span>
       </div>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-3 items-start">
         <div className="h-[460px] sm:h-[680px] rounded-xl border border-line overflow-hidden bg-bg" role="application" aria-label="Database schema diagram. Click a table to inspect it.">

@@ -26,6 +26,14 @@ class TwoWorkers(unittest.TestCase):
         got = [w.allow("k1", 5, 30) for w in (self.a, self.b) for _ in range(4)]
         self.assertEqual(got.count(True), 5)  # five allowed across both workers, not five each
 
+    def test_gauge_counters_and_values_are_shared(self):
+        self.a.counters_add({"requests": 5})
+        self.b.counters_add({"requests": 7, "ids_blocked": 2})
+        self.assertEqual(self.a.counters(), {"requests": 12, "ids_blocked": 2})
+        self.a.gauge_set("queue", 3)
+        self.b.gauge_set("queue", 4)
+        self.assertEqual(self.b.gauge_total("queue"), (7, 2))
+
     def test_rejected_requests_do_not_extend_the_window(self):
         for _ in range(3):
             self.a.allow("k2", 3, 30)

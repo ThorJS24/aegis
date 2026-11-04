@@ -45,6 +45,7 @@ async def lifespan(app: FastAPI):
         from . import maintenance
 
         maintenance.start()
+    shield.start_gauge_flusher()  # with Redis, publishes this worker's counters once a second for the Tech stack page
     if has_users:  # the simulator starts at setup on a fresh install
         siem.start_background()
     yield

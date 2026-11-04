@@ -50,6 +50,8 @@ HEADERS = {
 _lock = threading.Lock()
 # Per-worker traffic counters for the Tech stack page. Plain integer increments: cheap, and approximate under threads, which is fine for a gauge.
 COUNTS = {"requests": 0, "blocked_ip": 0, "rate_limited": 0, "ids_blocked": 0, "too_large": 0}
+_flushed = dict.fromkeys(COUNTS, 0)
+STREAMS = 0
 # detections write to the audit trail and the SIEM: give that work its own small pool so an attack burst cannot starve ordinary requests
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="shield")
 
@@ -59,6 +61,33 @@ async def _offload(fn, *args):
 
 
 _last_log: dict = {}
+
+
+def flush_gauges() -> None:
+    """Share this worker's numbers with the others when Redis is in use: counts as the change since the last flush, current values as they are.
+    Called once a second by a small background thread, so the hot path never waits on Redis."""
+    from . import siem  # imported here: siem imports this module
+
+    delta = {k: COUNTS[k] - _flushed[k] for k in COUNTS}
+    if bus.counters_add(delta):
+        for k, v in delta.items():
+            _flushed[k] += v
+    bus.gauge_set("queue", siem._q.qsize())
+    bus.gauge_set("stream", STREAMS)
+
+
+def start_gauge_flusher() -> None:
+    if not bus.enabled:
+        return
+
+    def loop():
+        while True:
+            time.sleep(1)
+            try:
+                flush_gauges()
+            except Exception:
+                pass
+    threading.Thread(target=loop, daemon=True, name="gauge-flush").start()
 
 
 def reset():
