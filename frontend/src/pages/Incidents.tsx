@@ -135,7 +135,7 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
           <Toggle checked={!!inc.personal_data} onChange={(v) => canAct && upd.mutate({ personal_data: v })} label="Personal data affected" />
         </label>
       </Card>
-      <KillChain alerts={inc.alerts} />
+      <KillChain alerts={inc.alerts} incidentId={inc.id} />
 
       <Card className="p-6">
         <div className="flex items-center justify-between mb-5"><h3 className="font-semibold">Response checklist</h3><span className="text-sm text-muted num">{done} of {inc.checklist.length} done</span></div>

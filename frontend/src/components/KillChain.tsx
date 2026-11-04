@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
 import type { Alert } from "../lib/types";
 import { cx, Card, CardHeader } from "./ui";
 
@@ -11,7 +11,7 @@ const NEXT: Record<string, string> = {
 };
 
 /** The incident as a path through the ATT&CK tactics, built from the tactic and technique on each alert. */
-export function KillChain({ alerts }: { alerts: Alert[] }) {
+export function KillChain({ alerts, incidentId }: { alerts: Alert[]; incidentId: number }) {
   const hit = new Map<string, { first: number; techniques: Set<string>; titles: string[] }>();
   for (const a of [...alerts].sort((x, y) => x.ts - y.ts)) {
     if (!a.tactic) continue;
@@ -29,7 +29,8 @@ export function KillChain({ alerts }: { alerts: Alert[] }) {
   const t0 = path[0][1].first;
   return (
     <Card>
-      <CardHeader title="Attack path" sub="Where this incident sits in the MITRE ATT&CK chain, from the alerts it contains" />
+      <CardHeader title="Attack path" sub="Where this incident sits in the MITRE ATT&CK chain, from the alerts it contains"
+        action={<a href={`/api/incidents/${incidentId}/navigator`} download className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-line text-xs font-medium hover:bg-surface2 whitespace-nowrap" title="A layer file for MITRE's ATT&CK Navigator (layer format 4.5)"><Download size={13} />Navigator layer</a>} />
       <div className="px-5 pb-5 space-y-4">
         <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-2 text-sm" aria-label="Order the tactics were seen">
           {path.map(([t, h], i) => (

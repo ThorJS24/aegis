@@ -11,11 +11,11 @@ from typing import Literal, Optional
 
 import cryptography
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .bus import bus
-from . import audit, config, crypto, db, engine, kb, legal, legal_review, lifecycle, ml, report, security, shield, siem
+from . import audit, config, crypto, db, engine, kb, legal, legal_review, lifecycle, ml, navigator, report, security, shield, siem
 from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api", tags=["operations"])
@@ -195,6 +195,18 @@ def incident(incident_id: int, user=Depends(require("viewer")), conn=Depends(db.
         marks = ",".join("?" * len(ids))
         r["timeline"] = db.rows(conn, f"SELECT id, ts, source, kind, severity, actor, ip, msg FROM events WHERE id IN ({marks}) ORDER BY ts", ids)
     return r
+
+
+@router.get("/incidents/{incident_id}/navigator")
+def incident_navigator(incident_id: int, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    """The incident's attack path as an ATT&CK Navigator layer file (download). Built from the alerts already attached to it."""
+    r = db.one(conn, "SELECT id, title, ts_open FROM incidents WHERE id=? AND deleted IS NULL", (incident_id,))
+    if not r:
+        raise HTTPException(404, "Incident not found.")
+    alerts = db.rows(conn, "SELECT ts, title, severity, tactic, technique, sim FROM alerts WHERE incident_id=? ORDER BY ts", (incident_id,))
+    org = engine.get_org(conn)
+    body = navigator.layer(r, alerts, (org or {}).get("name", ""))
+    return JSONResponse(body, headers={"content-disposition": f'attachment; filename="aegis-incident-{incident_id}-attack-layer.json"'})
 
 
 class IncidentPatch(BaseModel):
@@ -539,7 +551,7 @@ def posture(request: Request, user=Depends(require("viewer")), conn=Depends(db.g
         ("Intrusion detection", f"SQLi / XSS / traversal / cmd-injection signatures; {blocked_n} IP(s) blocked now", True),
         ("Audit trail", f"hash chain intact over {chain['count']} entries" if chain["ok"] else f"BROKEN at entry {chain['broken_id']}", chain["ok"]),
         ("Signing", f"Ed25519 key fingerprint {crypto.key_fingerprint()}", True),
-        ("Runtime", f"Python {platform.python_version()}, cryptography {cryptography.__version__}", sys.version_info >= (3, 9)),
+        ("Runtime", f"Python {platform.python_version()}, cryptography {cryptography.__version__}" + ("" if sys.version_info >= (3, 11) else " (older than 3.11: no longer supported, and some packages cannot get their security fixes)"), sys.version_info >= (3, 11)),
     ]
     return [{"name": n, "detail": d, "ok": ok} for n, d, ok in checks]
 
