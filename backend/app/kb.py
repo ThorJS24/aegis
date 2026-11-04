@@ -187,7 +187,8 @@ def _legal_content() -> dict:
     return json.loads((Path(__file__).parent / "legal_data.json").read_text(encoding="utf-8"))
 
 
-LEGAL_META = {k: v for k, v in _legal_content().items() if k not in ("laws", "exposure", "faq")}
+LEGAL_META = {k: v for k, v in _legal_content().items() if k not in ("laws", "exposure", "faq", "clocks")}
+LEGAL_CLOCKS = _legal_content()["clocks"]  # the deadlines the app counts down, with their legal basis and when each came into force
 LAWS = _legal_content()["laws"]  # maintained in legal_data.json with version, review date and changelog
 
 

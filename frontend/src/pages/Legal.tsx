@@ -1,3 +1,4 @@
+import { ClockRulesCard } from "../components/ClockBasis";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Check, Copy, Gavel, Scale, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -54,6 +55,7 @@ export default function Legal() {
         <p className="text-muted"><span className="text-ink font-medium">Decision support, not legal advice.</span> It summarises the law and your obligations so you can act fast. Items marked Verify depend on commencement dates or scope. Confirm with a qualified lawyer before filing or sending anything.</p>
       </div>
       {setup && <p className="text-xs text-muted -mt-2">Legal content version {setup.content.version}, last reviewed {setup.content.last_reviewed}: <span className="text-ink">{setup.content.reviewed_by}</span>. {setup.content.commencement_note}</p>}
+      <ClockRulesCard />
       <AskBox />
       <div className="grid xl:grid-cols-[380px_minmax(0,1fr)] gap-4 items-start">
         <Card className="xl:sticky xl:top-24">

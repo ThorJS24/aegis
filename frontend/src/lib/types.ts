@@ -150,10 +150,10 @@ export interface PrivacySummary { ropa: number; children: number; cross_border: 
 export interface PolicyRow { key: string; title: string; version: number; status: "draft" | "approved"; owner: string; approved_at: number | null; review_by: number | null; updated: number; acks: number; users: number; acked_by_me: boolean; controls: string[]; basis: string; review_due: boolean }
 export interface NetNode { id: string; label: string; kind: string; zone: string; x: number; y: number }
 export interface NetEdge { id: string; src: string; dst: string; proto: string; port: number }
-export interface NetFinding { severity: "critical" | "high" | "medium" | "low"; title: string; why: string; fix: string; controls: string[]; nodes: string[]; risks: string[] }
+export interface NetFinding { points?: number; severity: "critical" | "high" | "medium" | "low"; title: string; why: string; fix: string; controls: string[]; nodes: string[]; risks: string[] }
 export interface NetworkState {
   nodes: NetNode[]; edges: NetEdge[]; sample: boolean; patched?: string[]; zones: Record<string, string>; kinds: Record<string, string>;
-  analysis: { score: number; findings: NetFinding[]; counts: Record<string, number>; recommended: { zones: Record<string, string>; rules: { from: string; to: string; allow: string; why: string }[]; sensors: string[] } };
+  analysis: { score: number; unfloored?: number; method?: string; penalty?: Record<string, number>; findings: NetFinding[]; counts: Record<string, number>; recommended: { zones: Record<string, string>; rules: { from: string; to: string; allow: string; why: string }[]; sensors: string[] } };
 }
 export interface Snapshot { ts: number; posture: number; residual: number; live: number; assessed: number; risks_critical: number; risks_high: number; open_alerts: number; open_incidents: number; legal_met: number; legal_total: number }
 export interface MetricsResponse { snapshots: Snapshot[]; kpis: { mean_hours_to_close: number | null; closed_incidents: number; open_incident_ages_h: number[]; alerts_per_day: { date: string; alerts: number; high: number }[]; certin_reports: { due: number; on_time: number; late_or_missing: number } } }

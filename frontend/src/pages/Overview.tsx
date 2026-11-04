@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { Area, AreaChart, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { Heatmap } from "../components/Heatmap";
 import { CustomiseOverview } from "../components/DashboardLayout";
+import { NumbersMethod } from "../components/NumbersMethod";
 import { GettingStarted } from "../components/GettingStarted";
 import { GuidedDemo } from "../components/GuidedDemo";
 import { OverviewExtras } from "../components/OverviewExtras";
@@ -196,6 +197,7 @@ export default function Overview({ me }: { me?: Me }) {
       <PageHeader title="Overview" sub={<>{o.org.name}{kind ? ` · ${kind}` : ""} · {o.assessed} of {o.controls_total} controls assessed</>}
         actions={<div className="flex flex-wrap items-center justify-end gap-2">{me && me.role !== "viewer" && <Button variant="outline" icon={<Play size={14} />} onClick={() => setDemo(true)}>Guided demo</Button>}<Link to="/learn"><Button variant="ghost" icon={<Compass size={14} />}>Walkthrough</Button></Link><Button variant="ghost" icon={<LayoutDashboard size={15} />} onClick={() => setCustomise(true)}>Customise</Button><Link to="/framework/controls"><Button variant="outline">Update assessment</Button></Link></div>} />
       {me && <GettingStarted me={me} overview={o} />}
+      <NumbersMethod />
       {nudge && (
         <div role="status" className={cx("flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border px-4 py-2.5 text-sm row-in", nudge.delta >= 0 ? "border-low/40 bg-low/5" : "border-crit/40 bg-crit/5")}>
           {nudge.delta >= 0 ? <TrendingUp size={16} className="text-low" /> : <TrendingDown size={16} className="text-crit" />}

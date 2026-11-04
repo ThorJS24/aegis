@@ -5,6 +5,36 @@
   "scope": "India: DPDP Act 2023 and Rules 2025, IT Act 2000, CERT-In Directions 2022, PCI DSS v4.0.1 and related sector guidance",
   "dpdp_r7_commencement": "2027-05-13",
   "commencement_note": "Reported as about 13 May 2027; sources differ by a day. Confirm in the Gazette of India.",
+  "clocks": [
+    {
+      "id": "certin",
+      "title": "Report to CERT-In",
+      "hours": 6,
+      "law": "Information Technology Act, 2000, Sec. 70B(6); CERT-In Directions of 28 April 2022 (No. 20(3)/2022-CERT-In)",
+      "in_force_from": "2022-06-27",
+      "starts_when": "When you notice the incident or are told about it. The clock does not wait for you to finish investigating.",
+      "applies_to": "Service providers, intermediaries, data centres, body corporates and government organisations in India, for the incident types in Annexure I of the Directions.",
+      "related": "The same Directions require ICT system logs to be kept for 180 days, within India, and to be given to CERT-In on request.",
+      "publisher": "cert-in.org.in",
+      "last_checked": "2026-11-04",
+      "checked_against": "Published commentary from several law firms; the Directions themselves are still to be read in full by counsel.",
+      "date_note": "Reported as effective 27 June 2022, 60 days after issue."
+    },
+    {
+      "id": "dpdp",
+      "title": "Intimate the Data Protection Board",
+      "hours": 72,
+      "law": "Digital Personal Data Protection Rules, 2025, Rule 7 (under the DPDP Act, 2023)",
+      "in_force_from": "2027-05-13",
+      "starts_when": "On becoming aware of a personal data breach. First notice to the Board and to each affected person is due without delay; the detailed report to the Board is due within 72 hours (longer only if the Board allows it on a written request).",
+      "applies_to": "Data Fiduciaries processing digital personal data. Every personal data breach is reportable, with no risk threshold.",
+      "related": "Affected people must be told without delay, in plain language, with what happened, the likely consequences and what they can do.",
+      "publisher": "meity.gov.in",
+      "last_checked": "2026-11-04",
+      "checked_against": "Published commentary. Sources differ on the notification date (13 or 14 November 2025) and on the Gazette number, so the commencement date below is approximate.",
+      "date_note": "The Rules took effect in phases. Rule 7 commences 18 months after notification, about 13 May 2027 (sources differ by a day). Confirm the exact date in the Gazette of India."
+    }
+  ],
   "changelog": [
     {
       "date": "2026-11-02",

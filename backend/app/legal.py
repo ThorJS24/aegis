@@ -14,6 +14,17 @@ DISCLAIMER = ("Decision support based on a summary of Indian law and the CERT-In
 
 DPDP_R7_COMMENCEMENT = date.fromisoformat(kb.LEGAL_META["dpdp_r7_commencement"])
 
+def clock_rules(today: date | None = None) -> list[dict]:
+    """The deadlines the app counts down, each with its legal basis and whether it is in force today. A clock that is not in force yet is
+    a readiness drill, not a legal deadline, and the screens say so."""
+    today = today or date.today()
+    out = []
+    for c in kb.LEGAL_CLOCKS:
+        start = date.fromisoformat(c["in_force_from"])
+        out.append({**c, "status": "in_force" if today >= start else "not_yet", "days_until": max(0, (start - today).days)})
+    return out
+
+
 SCENARIOS = {
     "data_breach": {"title": "Personal data breach", "summary": "Personal data was exposed, stolen, lost or accessed without authority.", "facts": ["personal_data", "children", "health", "cards", "financial_loss", "ongoing"]},
     "ransomware": {"title": "Ransomware or destructive malware", "summary": "Systems or data are encrypted or destroyed, possibly with a ransom demand.", "facts": ["personal_data", "ongoing", "financial_loss"]},

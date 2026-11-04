@@ -7,6 +7,7 @@ import type { Flow, Lesson, LNode, NodeState, Phase } from "../lib/lessons";
 import { fontOf, measure, wrap } from "../lib/textfit";
 import { H, LABEL_FONT_PX, LABEL_LINE, layoutNodes, NH, NW, placeLabels, route, W } from "../lib/stagelayout";
 import { DeviceGlyph, type Led } from "./DeviceGlyph";
+import { Provenance } from "./Provenance";
 import { Badge, bandTone, Button, Card, cx, Segmented, useToast } from "./ui";
 
 const STATE: Record<NodeState, { ring: string; text: string; tone: string; led: Led }> = {
@@ -120,7 +121,7 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap"><h2 className="text-lg font-semibold tracking-tight">{lesson.title}</h2><Badge>{lesson.mitre}</Badge></div>
+            <div className="flex items-center gap-2 flex-wrap"><h2 className="text-lg font-semibold tracking-tight">{lesson.title}</h2><Badge>{lesson.mitre}</Badge><Provenance kind="teaching" /></div>
             <p className="text-sm text-muted mt-1">{lesson.tagline}</p>
           </div>
           <Segmented size="sm" value={defended ? "on" : "off"} onChange={(v) => setDefended(v === "on")} options={[{ value: "off", label: "No defences" }, { value: "on", label: "With defences", present: "defences-on" }]} />

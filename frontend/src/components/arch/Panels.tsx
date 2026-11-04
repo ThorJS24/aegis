@@ -1,6 +1,7 @@
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useModels } from "../../lib/queries";
+import { BaseRate } from "../BaseRate";
 import { Badge, Button, cx, Skeleton } from "../ui";
 
 const Box = ({ title, children, mono }: { title: string; children: React.ReactNode; mono?: boolean }) => (
@@ -81,21 +82,22 @@ export function MlPanel() {
   const rows = ms ? [ms.nsl, ms.unsw, ms.urls] : [];
   return (
     <div className="space-y-5">
-      <p className="text-sm text-muted leading-relaxed max-w-3xl">Three scikit-learn models run beside the rules. They are trained on public datasets and scored on rows they never saw. The numbers below are read from the trained files, not typed in.</p>
+      <p className="text-sm text-muted leading-relaxed max-w-3xl">Three scikit-learn models run beside the rules. They are trained on public datasets and scored on rows they never saw. The numbers below are read from the trained files, not typed in, and the calculator under them shows what the same models do at a realistic share of attacks.</p>
       {!ms ? <p className="text-sm text-muted">{data.error ?? "Models are not trained on this install."}</p> : (
         <div className="grid md:grid-cols-3 gap-3">
           {rows.map((m) => (
             <div key={m.name} className="rounded-xl border border-line p-4">
               <div className="text-[13px] font-semibold">{m.name}</div>
               <div className="text-xs text-muted mt-0.5">{m.dataset}</div>
-              <div className="mt-3 text-3xl font-semibold num">{(m.test_accuracy * 100).toFixed(1)}%</div>
-              <div className="text-xs text-muted">held-out accuracy</div>
+              <div className="mt-3 text-3xl font-semibold num">{(m.binary.at_threshold.false_positive_rate * 100).toFixed(1)}%</div>
+              <div className="text-xs text-muted">false-alarm rate, catching {(m.binary.at_threshold.recall * 100).toFixed(0)}% of attacks</div>
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs"><dt className="text-muted">Algorithm</dt><dd className="font-mono text-right truncate" title={m.model}>{m.model}</dd><dt className="text-muted">Features</dt><dd className="num text-right">{m.features}</dd><dt className="text-muted">Train rows</dt><dd className="num text-right">{m.train_rows.toLocaleString()}</dd><dt className="text-muted">Test rows</dt><dd className="num text-right">{m.test_rows.toLocaleString()}</dd></dl>
             </div>
           ))}
         </div>
       )}
       <Flow steps={[{ t: "Event arrives", d: "A connection record or a link someone clicked" }, { t: "Features", d: "Numbers the model understands (rates, lengths, flags)" }, { t: "Score", d: "Probability it is malicious" }, { t: "Rule + model", d: "A threshold turns the score into an alert, mapped to ATT&CK" }, { t: "Drift check", d: "Scores are compared over time to notice the model going stale" }]} />
+      <BaseRate />
     </div>
   );
 }

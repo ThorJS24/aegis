@@ -3,6 +3,7 @@ import { Check, Download, EyeOff, Pause, Play, Search, Siren, Zap } from "lucide
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { BaseRate } from "../components/BaseRate";
 import { DriftCard, LinkChecker, ModelsCard } from "../components/ModelsCard";
 import { Badge, bandTone, Button, Card, CardHeader, cx, Drawer, Empty, Input, PageHeader, Segmented, Select, Skeleton, Tabs, useToast } from "../components/ui";
 import { get, patch, post } from "../lib/api";
@@ -51,7 +52,7 @@ export default function Siem({ me }: { me: Me }) {
       {tab === "monitor" && <Monitor canAct={canAct} />}
       {tab === "coverage" && <Coverage />}
       {tab === "simulator" && <Simulator canAct={canAct} />}
-      {tab === "models" && <div className="space-y-4"><ModelsCard /><DriftCard /><LinkChecker /></div>}
+      {tab === "models" && <div className="space-y-4"><ModelsCard /><BaseRate /><DriftCard /><LinkChecker /></div>}
     </div>
   );
 }

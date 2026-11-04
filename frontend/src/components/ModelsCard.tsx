@@ -5,6 +5,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { post } from "../lib/api";
 import { useDrift, useModels } from "../lib/queries";
 import type { LinkCheck, ModelMetrics } from "../lib/types";
+import { Provenance } from "./Provenance";
 import { Badge, Bar, Button, Card, CardHeader, cx, Input, Skeleton, Spark, useToast, type Tone } from "./ui";
 
 const pct = (n: number, d = 1) => `${(n * 100).toFixed(d)}%`;
@@ -72,7 +73,7 @@ export function ModelsCard() {
   const m = data?.metrics?.models;
   return (
     <Card>
-      <CardHeader title="Detection models" icon={<Database size={16} />}
+      <CardHeader title="Detection models" icon={<Database size={16} />} action={<Provenance kind="model" />}
         sub="Trained on public datasets and evaluated on data they never saw. The SIEM replays real held-out records through them." />
       {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-56" /></div> : !m ? (
         <p className="px-5 pb-5 text-sm text-muted">{data?.error ?? "Models are not trained yet. Run ml/train.py to build them."}</p>

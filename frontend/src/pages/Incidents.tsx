@@ -13,6 +13,7 @@ import { clock, countdown, dateTime, sevBand, utc } from "../lib/format";
 import { useIncidents } from "../lib/queries";
 import { goTo } from "../lib/nav";
 import { useNow } from "../lib/state";
+import { ClockBasis, type ClockRule, useClockRules } from "../components/ClockBasis";
 import { KillChain } from "../components/KillChain";
 import type { Incident, IncidentDetail, Me } from "../lib/types";
 
@@ -45,8 +46,8 @@ export default function Incidents({ me }: { me: Me }) {
   );
 }
 
-function Clock({ label, sub, deadline, reported, onReport, canAct, onEnable }: {
-  label: string; sub: string; deadline: number | null; reported: number | null; onReport: (v: boolean) => void; canAct: boolean; onEnable?: () => void;
+function Clock({ label, sub, deadline, reported, onReport, canAct, onEnable, rule, reviewedBy }: {
+  rule?: ClockRule; reviewedBy?: string; label: string; sub: string; deadline: number | null; reported: number | null; onReport: (v: boolean) => void; canAct: boolean; onEnable?: () => void;
 }) {
   const now = useNow();
   if (!deadline) {
@@ -64,6 +65,7 @@ function Clock({ label, sub, deadline, reported, onReport, canAct, onEnable }: {
       <div className={cx("font-mono text-3xl font-semibold num mt-2", !reported && c.overdue && "text-crit")}>{reported ? "Done" : c.text}</div>
       <div className="text-xs text-muted mt-1">Due {dateTime(deadline)}</div>
       {canAct && <label className="flex items-center justify-between mt-4 text-sm"><span>Report submitted</span><Toggle checked={!!reported} onChange={onReport} label={`${label} reported`} /></label>}
+      <ClockBasis rule={rule} reviewedBy={reviewedBy} />
     </div>
   );
 }
@@ -73,6 +75,7 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
   const qc = useQueryClient();
   const toast = useToast();
   const [removed, setRemoved] = useState(false); // once deleted, stop asking the server for it (it would answer 404)
+  const { data: rules } = useClockRules();
   const { data: inc } = useQuery({ queryKey: ["incident", id], queryFn: () => get<IncidentDetail>(`/api/incidents/${id}`), refetchInterval: removed ? false : 20_000, enabled: !removed });
   const [notes, setNotes] = useState("");
   const [comment, setComment] = useState("");
@@ -125,9 +128,9 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
           <Segmented value={inc.status} onChange={(s) => canAct && upd.mutate({ status: s })} options={[{ value: "open", label: "Open" }, { value: "contained", label: "Contained" }, { value: "closed", label: "Closed" }]} className={canAct ? "" : "pointer-events-none opacity-70"} /></div>
         </div>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4 mt-6">
-          <Clock label="CERT-In report (6 hours)" sub="Time remaining" deadline={inc.certin_deadline} reported={inc.certin_reported} canAct={canAct}
+          <Clock rule={rules?.clocks.find((c) => c.id === "certin")} reviewedBy={rules?.reviewed_by} label="CERT-In report (6 hours)" sub="Time remaining" deadline={inc.certin_deadline} reported={inc.certin_reported} canAct={canAct}
             onReport={(v) => upd.mutate({ certin_reported: v })} onEnable={() => upd.mutate({ certin_reportable: true })} />
-          <Clock label="DPDP Board report (72 hours)" sub="Time remaining" deadline={inc.dpdp_deadline} reported={inc.dpdp_reported} canAct={canAct}
+          <Clock rule={rules?.clocks.find((c) => c.id === "dpdp")} reviewedBy={rules?.reviewed_by} label={rules?.clocks.find((c) => c.id === "dpdp")?.status === "not_yet" ? "DPDP Board report (72 hours), readiness drill" : "DPDP Board report (72 hours)"} sub={rules?.clocks.find((c) => c.id === "dpdp")?.status === "not_yet" ? "Drill" : "Time remaining"} deadline={inc.dpdp_deadline} reported={inc.dpdp_reported} canAct={canAct}
             onReport={(v) => upd.mutate({ dpdp_reported: v })} />
         </div>
         <label className="flex items-center justify-between gap-4 mt-5 pt-5 border-t border-line text-sm">

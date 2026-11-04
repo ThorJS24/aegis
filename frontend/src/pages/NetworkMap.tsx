@@ -7,6 +7,7 @@ import { Columns2, Plus, Save, Swords, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Led } from "../components/DeviceGlyph";
 import { edgeOf, ledOf, nodeTypes, playEdge, RISKY, ZONE_COLOR, type EData, type NData, type NNode } from "../components/NetFlow";
+import { ScoreMethod } from "../components/ScoreMethod";
 import { MapCompare } from "../components/MapCompare";
 import { MapPlayback, type Frame } from "../components/MapPlayback";
 import { DeviceLab } from "../components/DeviceLab";
@@ -117,13 +118,14 @@ export default function NetworkMap({ me }: { me: Me }) {
             <Ring value={a.score} size={92} stroke={9} color={a.score >= 80 ? "var(--low)" : a.score >= 50 ? "var(--med)" : "var(--crit)"}><div><div className="text-2xl font-semibold num">{a.score}</div><div className="text-[11px] text-muted">of 100</div></div></Ring>
             <div><div className="font-semibold">Network security score</div><div className="text-xs text-muted mt-1 num">{a.counts.critical} critical · {a.counts.high} high · {a.counts.medium} medium · {a.counts.low} low</div><div className="text-xs text-muted mt-1">{a.findings.length === 0 ? "No issues found on this map." : "Click a finding to highlight it on the map."}</div></div>
           </Card>
+          <ScoreMethod a={a} />
           <Card>
             <div className="px-3 pt-1"><Tabs value={tab} onChange={setTab} tabs={[{ id: "findings", label: "Findings", count: a.findings.length }, { id: "device", label: "Device" }, { id: "selected", label: "Edit" }, { id: "rules", label: "Rules" }]} /></div>
             <div className="max-h-[520px] overflow-y-auto" tabIndex={0} role="region" aria-label="Network analysis details">
               {tab === "findings" && (a.findings.length === 0 ? <p className="p-5 text-sm text-muted">Nothing to fix. Re-check after any change to the network.</p> : (
                 <ul className="divide-y divide-line">{a.findings.map((f: NetFinding, i) => (
                   <li key={i}><button onClick={() => setFocus(focus.join() === f.nodes.join() ? [] : f.nodes)} className={cx("w-full text-left p-4 hover:bg-surface2", focus.length > 0 && focus.join() === f.nodes.join() && "bg-crit/5")}>
-                    <div className="flex items-center gap-2"><Badge tone={bandTone(f.severity === "critical" ? "critical" : f.severity)} className="capitalize">{f.severity}</Badge><span className="text-sm font-medium">{f.title}</span></div>
+                    <div className="flex items-center gap-2"><Badge tone={bandTone(f.severity === "critical" ? "critical" : f.severity)} className="capitalize">{f.severity}</Badge>{f.points ? <span className="order-last ml-auto text-[11px] text-muted num shrink-0" title="Points this finding takes off the network score">−{f.points} points</span> : null}<span className="text-sm font-medium">{f.title}</span></div>
                     <p className="text-xs text-muted mt-1.5 leading-relaxed">{f.why}</p>
                     <p className="text-xs mt-1.5 leading-relaxed"><span className="font-medium">Fix: </span>{f.fix}</p>
                     <div className="flex flex-wrap gap-1 mt-2">{f.controls.map((c) => <span key={c} className="px-1.5 h-5 inline-grid place-items-center rounded border border-line bg-surface2 text-[11px] font-mono">{c}</span>)}</div>

@@ -577,6 +577,12 @@ def ml_models(user=Depends(require("viewer"))):
     return ml.status()
 
 
+@router.get("/legal/clocks")
+def legal_clocks(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    """The incident deadlines with their legal basis, when each came into force, and who has reviewed them."""
+    return {"clocks": legal.clock_rules(), "reviewed_by": legal_review.headline(conn), "version": kb.LEGAL_META["version"], "last_reviewed": kb.LEGAL_META["last_reviewed"]}
+
+
 @router.get("/legal/scenarios")
 def legal_scenarios(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     org = engine.get_org(conn) or {"kind": "college", "tags": []}

@@ -16,6 +16,10 @@ RISKY_PORTS = {22: "SSH", 23: "Telnet", 135: "RPC", 139: "NetBIOS", 445: "SMB", 
 INTERNAL = {"corp", "servers", "iot", "mgmt"}
 
 # nodes: id, label, kind, zone, x, y ; edges: src, dst, proto, port
+# What each finding costs, by severity. The score is 100 minus the costs of everything found, never below 0.
+PENALTY = {"critical": 30, "high": 15, "medium": 7, "low": 3}
+SCORE_METHOD = "Start at 100. Subtract 30 for each critical finding, 15 for each high, 7 for each medium and 3 for each low. The score never goes below 0. It is a simple tally to show direction, not a measured probability of being breached."
+
 TEMPLATES = {
     "flat": {  # a typical small-organisation starting point, deliberately weak so the analysis has something to say
         "nodes": [("net", "Internet", "internet", "internet", 0, 160), ("fw", "Edge firewall", "firewall", "corp", 220, 160), ("web", "Public website", "web", "corp", 460, 20),
@@ -68,7 +72,7 @@ def analyse(nodes: list, edges: list, tags: list, patched=frozenset()) -> dict:
     findings = []
 
     def add(sev, title, why, fix, controls, nodes_=(), risks=()):
-        findings.append({"severity": sev, "title": title, "why": why, "fix": fix, "controls": list(controls), "nodes": list(nodes_), "risks": list(risks)})
+        findings.append({"severity": sev, "title": title, "why": why, "fix": fix, "controls": list(controls), "nodes": list(nodes_), "risks": list(risks), "points": PENALTY[sev]})
 
     fws = [n for n in nodes if n["kind"] == "firewall"]
     inet = [n for n in nodes if n["kind"] == "internet"]
@@ -125,9 +129,9 @@ def analyse(nodes: list, edges: list, tags: list, patched=frozenset()) -> dict:
             "Open each device in the map, review its firmware, and update it. Turn on signed images and automatic security updates.", ["ACC-06", "IOT-02"], [n["id"] for n in old], ["RSK-IOT-02"])
     order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
     findings.sort(key=lambda f: order[f["severity"]])
-    penalty = {"critical": 30, "high": 15, "medium": 7, "low": 3}
-    score = max(0, 100 - sum(penalty[f["severity"]] for f in findings))
-    return {"score": score, "findings": findings, "recommended": recommended(nodes), "counts": {s: sum(1 for f in findings if f["severity"] == s) for s in order}}
+    raw = 100 - sum(PENALTY[f["severity"]] for f in findings)
+    score = max(0, raw)
+    return {"score": score, "unfloored": raw, "method": SCORE_METHOD, "penalty": PENALTY, "findings": findings, "recommended": recommended(nodes), "counts": {s: sum(1 for f in findings if f["severity"] == s) for s in order}}
 
 
 def recommended(nodes: list) -> dict:

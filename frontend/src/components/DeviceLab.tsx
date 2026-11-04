@@ -6,6 +6,7 @@ import { get, post } from "../lib/api";
 import { cpeOf, links, profileOf, type Comp, type Ctx } from "../lib/devices";
 import { DeviceGlyph, type Led } from "./DeviceGlyph";
 import { Terminal } from "./Terminal";
+import { Provenance } from "./Provenance";
 import { Badge, bandTone, Button, cx, Tabs, useToast } from "./ui";
 
 type Sub = "overview" | "firmware" | "console";
@@ -33,6 +34,7 @@ export function DeviceLab({ ctx, canEdit, patched, onPatch, onReset }: { ctx: Ct
           <div className="font-semibold leading-tight truncate">{ctx.node.label}</div>
           <div className="text-xs text-muted mt-0.5">{ctx.kinds[ctx.node.kind] ?? ctx.node.kind} · {ctx.zones[ctx.node.zone] ?? ctx.node.zone}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
+            <Provenance kind="teaching" />
             {ctx.node.kind === "internet" ? <Badge tone="high">Untrusted network</Badge> : p.legacy ? <Badge tone="crit" dot>Legacy firmware</Badge> : <Badge tone="low" dot>Firmware current</Badge>}
             {p.services.some((s) => s.exposed) && <Badge tone="crit">Reachable from internet</Badge>}
           </div>
