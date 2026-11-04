@@ -120,6 +120,10 @@ body {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 @media print {
+  /* Paper is always light, whatever theme the screen is in: dark-theme greys on white paper are unreadable. */
+  :root, :root.dark, .dark { --bg: #ffffff; --surface: #ffffff; --surface2: #f1f3f7; --line: #c9ced9; --ink: #12151c; --muted: #4a5262; --brand: #2d58e0; --on-brand: #ffffff; --crit: #c42a32; --high: #b04a08; --med: #7f5800; --low: #0f6a40; color-scheme: light; }
+  /* The handout puts the drawing above its text, at full page width, so device names stay readable. */
+  .handout-step { grid-template-columns: minmax(0, 1fr) !important; gap: 6px !important; }
   aside, header, .no-print { display: none !important; }
   body { background: #fff !important; }
   .lg\:pl-64 { padding-left: 0 !important; }

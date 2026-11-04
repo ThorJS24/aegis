@@ -20,10 +20,11 @@ export default function LessonPrint() {
       </div>
       {lessons.map((l) => (
         <article key={l.id} className="space-y-5" style={{ breakAfter: "page" }}>
-          <header>
+          {/* a div, not a <header>: the app's print rules hide every <header> (its top bar) */}
+          <div>
             <h1 className="text-2xl font-semibold tracking-tight">{l.title}</h1>
             <p className="text-sm mt-1">{l.tagline} <span className="text-muted">({l.mitre})</span></p>
-          </header>
+          </div>
           <section style={{ breakInside: "avoid" }}>
             <h2 className="text-sm font-semibold">Why it happens</h2>
             <p className="text-sm mt-1 font-medium">{l.cause.headline}</p>
@@ -33,7 +34,7 @@ export default function LessonPrint() {
             <section key={set.name} className="space-y-4">
               <h2 className="text-sm font-semibold border-b border-line pb-1">{set.name}{set.name === "With defences" && <span className="font-normal text-muted"> · {l.defended.headline}</span>}</h2>
               {set.phases.map((p, i) => (
-                <div key={p.title} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] print:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-5 items-start" style={{ breakInside: "avoid" }}>
+                <div key={p.title} className="handout-step grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-5 items-start" style={{ breakInside: "avoid" }}>
                   <div className="rounded-lg border border-line p-2"><Stage nodes={l.nodes} phase={p} defended={set.name === "With defences"} still /></div>
                   <div>
                     <div className="text-xs text-muted num">Step {i + 1} of {set.phases.length}</div>

@@ -870,7 +870,6 @@ def journey(page, ctx, browser, base, out: Path, args):
     check(f"no label or device name overlaps anything in any of {drawings} lesson drawings", not bad, "; ".join(bad[:5]))
     for tpl in ("Sample: flat network", "Recommended: segmented"):
         page.goto(base + "/network"); settle()
-        page.once("dialog", lambda d: d.accept())
         page.get_by_role("button", name=tpl).click(); time.sleep(1.5)
         bad = page.evaluate(MAP_JS)
         page.get_by_role("button", name="Play an attack here").click(); time.sleep(0.5)
@@ -883,9 +882,7 @@ def journey(page, ctx, browser, base, out: Path, args):
                 if nxt.count() and nxt.is_enabled(): nxt.click(); time.sleep(0.15)
         check(f"no link label covers a device on the {tpl.split(': ')[1]} map, at rest or during playback", not bad, "; ".join(sorted(set(bad))[:5]))
         page.get_by_role("button", name="Close playback").click(); time.sleep(0.2)
-    page.once("dialog", lambda d: d.accept())
     page.goto(base + "/network"); settle()
-    page.once("dialog", lambda d: d.accept())
     page.get_by_role("button", name="Sample: flat network").click(); time.sleep(1)
     bad = []
     for tour, n in (("platform", 8), ("network", 8), ("stack", 5)):

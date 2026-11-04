@@ -159,16 +159,16 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
         </div>
       </Card>
 
-      <div className="grid md:grid-cols-2 gap-4">
-        <Card className="p-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="p-6 min-w-0">
           <h3 className="font-semibold mb-4">Timeline</h3>
           {inc.timeline.length === 0 ? <p className="text-sm text-muted">No events attached.</p> : (
             <ol tabIndex={0} aria-label="Incident timeline" className="border-l border-line ml-1.5 space-y-3 max-h-80 overflow-y-auto pr-2">
-              {inc.timeline.map((e) => <li key={e.id} className="relative pl-5"><span className="absolute -left-[4.5px] top-1.5 size-2 rounded-full bg-brand" /><div className="text-xs text-muted num">{clock(e.ts)} · {e.source}</div><div className="text-sm">{e.msg}</div></li>)}
+              {inc.timeline.map((e) => <li key={e.id} className="relative pl-5"><span className="absolute -left-[4.5px] top-1.5 size-2 rounded-full bg-brand" /><div className="text-xs text-muted num">{clock(e.ts)} · {e.source}</div><div className="text-sm break-words [overflow-wrap:anywhere]">{e.msg}</div></li>)}
             </ol>
           )}
         </Card>
-        <Card className="p-6">
+        <Card className="p-6 min-w-0">
           <h3 className="font-semibold mb-4">Notes</h3>
           <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => canAct && notes !== base.notes && upd.mutate({ notes, rev: base.rev })} disabled={!canAct} placeholder="What happened, decisions taken, who was told…" className="min-h-40" maxLength={2000} />
           {changedUnderMe && <p role="alert" className="text-xs mt-2 rounded-lg border border-med/50 bg-med/5 px-2.5 py-1.5">Someone saved these notes while you were typing. Saving now will be refused so their words are not lost; copy yours, reload the page, and add them.</p>}
