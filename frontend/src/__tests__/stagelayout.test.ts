@@ -38,8 +38,8 @@ describe("attack lesson drawings", () => {
             expect(sp, where).not.toBeNull();
             const b = sp!.box;
             expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H, `${where} leaves the drawing`).toBe(true);
-            nodes.forEach((n) => expect(boxesOverlap(b, nodeBox(n)), `${where} covers ${n.label}`).toBe(false));
-            markers.forEach((m) => expect(boxesOverlap(b, m), `${where} covers a blocked marker`).toBe(false));
+            for (const n of nodes) expect(boxesOverlap(b, nodeBox(n)), `${where} covers ${n.label}`).toBe(false);
+            for (const m of markers) expect(boxesOverlap(b, m), `${where} covers a blocked marker`).toBe(false);
             spots.forEach((o, j) => { if (j !== k && o) expect(boxesOverlap(b, o.box), `${where} overlaps another label`).toBe(false); });
           });
         });

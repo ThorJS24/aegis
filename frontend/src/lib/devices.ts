@@ -166,18 +166,18 @@ type Cmd = (args: string[], c: Ctx, p: Profile, sh: Shell) => Line[];
 /** A small virtual filesystem for the Linux-style devices. What is in the files follows the device's posture. */
 export function fsOf(p: Profile): Record<string, string> {
   const bad = p.legacy;
-  const J = (...l: string[]) => l.join("\n");
+  const lines = (...l: string[]) => l.join("\n");
   return {
-    "/etc/os-release": J(`NAME="${p.vendor}"`, `VERSION="${p.version}"`, `BUILD_DATE=${p.build}`),
-    "/etc/passwd": J("root:x:0:0:root:/root:/bin/bash", ...(bad ? ["admin:x:1000:0:admin:/home/admin:/bin/bash   # uid 0 group, shared account"] : []), "ops:x:1001:1001:operations:/home/ops:/bin/bash", "aegis-agent:x:998:998::/opt/aegis:/usr/sbin/nologin"),
-    "/etc/ssh/sshd_config": J("Port 22", `PermitRootLogin ${bad ? "yes" : "no"}`, `PasswordAuthentication ${bad ? "yes" : "no"}`, "PubkeyAuthentication yes", `MaxAuthTries ${bad ? "20" : "3"}`),
+    "/etc/os-release": lines(`NAME="${p.vendor}"`, `VERSION="${p.version}"`, `BUILD_DATE=${p.build}`),
+    "/etc/passwd": lines("root:x:0:0:root:/root:/bin/bash", ...(bad ? ["admin:x:1000:0:admin:/home/admin:/bin/bash   # uid 0 group, shared account"] : []), "ops:x:1001:1001:operations:/home/ops:/bin/bash", "aegis-agent:x:998:998::/opt/aegis:/usr/sbin/nologin"),
+    "/etc/ssh/sshd_config": lines("Port 22", `PermitRootLogin ${bad ? "yes" : "no"}`, `PasswordAuthentication ${bad ? "yes" : "no"}`, "PubkeyAuthentication yes", `MaxAuthTries ${bad ? "20" : "3"}`),
     "/var/log/auth.log": bad
-      ? J("Failed password for root from 198.51.100.77 port 50122 ssh2", "Failed password for root from 198.51.100.77 port 50124 ssh2", "Accepted password for root from 198.51.100.77 port 50130 ssh2", "session opened for user root")
-      : J("Accepted publickey for ops from 10.10.99.4 port 41022 ssh2", "session opened for user ops", "sudo: ops : TTY=pts/0 ; COMMAND=/usr/bin/systemctl status"),
+      ? lines("Failed password for root from 198.51.100.77 port 50122 ssh2", "Failed password for root from 198.51.100.77 port 50124 ssh2", "Accepted password for root from 198.51.100.77 port 50130 ssh2", "session opened for user root")
+      : lines("Accepted publickey for ops from 10.10.99.4 port 41022 ssh2", "session opened for user ops", "sudo: ops : TTY=pts/0 ; COMMAND=/usr/bin/systemctl status"),
     "/opt/app/config.yml": bad
-      ? J("database:", "  host: db.internal", "  user: app", "  password: Summer2019!      # stored in clear text", "log_card_numbers: true")
-      : J("database:", "  host: db.internal", "  user: app", "  password: vault://aegis/app-db   # fetched at start, never on disk", "log_card_numbers: false"),
-    "/home/ops/notes.txt": bad ? J("TODO: change the default password", "TODO: update the firmware (last done 2019)") : J("Patched on the first Tuesday of each month.", "Next review: see the roadmap."),
+      ? lines("database:", "  host: db.internal", "  user: app", "  password: Summer2019!      # stored in clear text", "log_card_numbers: true")
+      : lines("database:", "  host: db.internal", "  user: app", "  password: vault://aegis/app-db   # fetched at start, never on disk", "log_card_numbers: false"),
+    "/home/ops/notes.txt": bad ? lines("TODO: change the default password", "TODO: update the firmware (last done 2019)") : lines("Patched on the first Tuesday of each month.", "Next review: see the roadmap."),
   };
 }
 const dirs = (files: string[]) => { const d = new Set<string>(["/"]); for (const f of files) { let cur = ""; for (const part of f.split("/").slice(1, -1)) { cur += "/" + part; d.add(cur); } } return d; };

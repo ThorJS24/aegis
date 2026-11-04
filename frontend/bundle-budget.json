@@ -1,0 +1,6 @@
+{
+  "_comment": "Gzipped kilobytes. Set about 8 percent above the size when this was introduced, so normal work fits and a large accidental import does not.",
+  "firstLoadGzipKB": 250,
+  "maxChunkGzipKB": 100,
+  "totalGzipKB": 690
+}

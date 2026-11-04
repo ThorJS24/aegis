@@ -13,7 +13,7 @@ const commit = (next: Note[]) => {
   items = next;
   snapshot = { items, unread: items.filter((n) => !n.read).length };
   try { sessionStorage.setItem(KEY, JSON.stringify(items)); } catch { /* storage may be blocked; the list then lives in memory only */ }
-  listeners.forEach((l) => l());
+  listeners.forEach((l) => { l(); });
 };
 
 export const addNote = (n: Omit<Note, "id" | "ts" | "read">) => {

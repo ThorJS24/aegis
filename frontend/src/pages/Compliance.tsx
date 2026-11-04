@@ -15,7 +15,7 @@ export default function Compliance() {
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | Law["status"]>("all");
   const counts = { met: 0, partial: 0, gap: 0 };
-  laws?.forEach((l) => counts[l.status]++);
+  laws?.forEach((l) => { counts[l.status]++; });
   const shown = (laws ?? []).filter((l) => filter === "all" || l.status === filter);
 
   return (

@@ -38,7 +38,7 @@ export function useLiveFeed(myId: number) {
       const e = JSON.parse((m as MessageEvent).data) as Events[keyof Events];
       bus.dispatchEvent(new CustomEvent(e.kind, { detail: e }));
       if (e.kind === "change") {
-        e.topics.forEach((t) => pending.add(t));
+        e.topics.forEach((t) => { pending.add(t); });
         window.clearTimeout(timer);
         timer = window.setTimeout(flush, 400);  // a burst of changes refreshes each screen once
         if (e.actor !== `user:${myId}` && !(e.text === lastToast.text && Date.now() - lastToast.at < 2500)) {

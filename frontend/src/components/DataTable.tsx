@@ -30,7 +30,7 @@ export function DataTable<T extends object>({ columns, data, onRowClick, searchP
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const cols = useMemo<ColumnDef<T, any>[]>(() => (bulk ? [{
     id: "_select", enableSorting: false, enableHiding: false,
-    header: ({ table }) => <input type="checkbox" aria-label="Select all rows on this page" checked={table.getRowModel().rows.length > 0 && table.getRowModel().rows.every((r) => r.getIsSelected())} onChange={(e) => table.getRowModel().rows.forEach((r) => r.toggleSelected(e.target.checked))} onClick={(e) => e.stopPropagation()} className="size-4 accent-[var(--brand)]" />,
+    header: ({ table }) => <input type="checkbox" aria-label="Select all rows on this page" checked={table.getRowModel().rows.length > 0 && table.getRowModel().rows.every((r) => r.getIsSelected())} onChange={(e) => table.getRowModel().rows.forEach((r) => { r.toggleSelected(e.target.checked); })} onClick={(e) => e.stopPropagation()} className="size-4 accent-[var(--brand)]" />,
     cell: ({ row }) => <input type="checkbox" aria-label="Select row" checked={row.getIsSelected()} onChange={(e) => row.toggleSelected(e.target.checked)} onClick={(e) => e.stopPropagation()} className="size-4 accent-[var(--brand)]" />,
   }, ...columns] : columns), [bulk, columns]);
   const table = useReactTable({

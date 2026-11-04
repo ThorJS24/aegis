@@ -30,6 +30,7 @@ describe("notification store", () => {
   it("keeps newest first, collapses an identical burst, counts unread and marks read", () => {
     act(() => { addNote({ text: "Asha added a task", tone: "info" }); addNote({ text: "Asha added a task", tone: "info" }); addNote({ text: "Alert: brute force", tone: "alert", link: "/siem" }); });
     let snap: ReturnType<typeof useNotes> | undefined;
+    // biome-ignore lint/correctness/noComponentHookFactories: a throwaway probe component for this one test
     const Probe = () => { snap = useNotes(); return null; };
     render(<Probe />);
     expect(snap!.items.map((n) => n.text)).toEqual(["Alert: brute force", "Asha added a task"]);
@@ -79,6 +80,7 @@ describe("SessionBanner", () => {
 });
 
 describe("ErrorBoundary", () => {
+  // biome-ignore lint/correctness/noComponentHookFactories: a component that throws on purpose, to test the error boundary
   const Bomb = ({ boom }: { boom: boolean }) => { if (boom) throw new Error("kaput"); return <p>fine</p>; };
   it("replaces a crashed page with a way out, and recovers when the page changes", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
