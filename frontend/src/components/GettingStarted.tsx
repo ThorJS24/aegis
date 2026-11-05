@@ -19,7 +19,11 @@ export function GettingStarted({ me, overview }: { me: Me; overview: Overview })
   const { data: sec } = useMySecurity();
   const { data: notify } = useQuery({ queryKey: ["notify"], queryFn: () => get<{ webhook_url: string; smtp_host: string; smtp_to: string }>("/api/settings/notify"), enabled: me.role === "admin" });
   const { data: checks } = useQuery({ queryKey: ["selfchecks"], queryFn: () => get<{ checks: { id: string; status: string }[] }>("/api/selfchecks") });
-  if (hidden || me.role === "viewer" || !assets || !vendors || !sec) return null;
+  const LAST = "aegis-gs-last";
+  const wasShown = (() => { try { return localStorage.getItem(LAST) !== "0"; } catch { return false; } })();
+  if (hidden || me.role === "viewer") return null;
+  // while its data loads, keep the card's space if it was showing last time, so the cards below do not jump down when it arrives
+  if (!assets || !vendors || !sec) return wasShown ? <div aria-hidden className="h-[188px]" /> : null;
 
   const steps: Step[] = [
     { id: "tour", title: "Take the two-minute tour", why: "A spotlight walk through the screens that matter, with attack lessons and a tech-stack map to follow.", to: "/learn?tour=platform", done: tourStore.finished().includes("platform") },
@@ -31,6 +35,7 @@ export function GettingStarted({ me, overview }: { me: Me; overview: Overview })
     { id: "backup", title: "Make a first backup", why: "Test the way back before you need it.", to: "/settings", done: checks?.checks.find((c) => c.id === "backup")?.status === "pass" },
   ];
   const done = steps.filter((s) => s.done).length;
+  try { localStorage.setItem(LAST, done === steps.length ? "0" : "1"); } catch { /* ignore */ }
   if (done === steps.length) return null;
   const next = steps.find((s) => !s.done)!;
   return (

@@ -1,7 +1,8 @@
 import { Background, BackgroundVariant, Controls, getNodesBounds, getViewportForBounds, Handle, MarkerType, MiniMap, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useQuery } from "@tanstack/react-query";
-import { Download, KeyRound, Link2, Search } from "lucide-react";
+import { Download, KeyRound, Link2, Search, Table2, Workflow } from "lucide-react";
+import { useSetting } from "../../lib/useFlag";
 import { useMemo, useState } from "react";
 import { get } from "../../lib/api";
 import { AutoFit } from "../AutoFit";
@@ -69,6 +70,8 @@ export function SchemaDiagram() {
   const [domain, setDomain] = useState("Detection");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string | null>(null);
+  const [view, setView] = useSetting<string>("aegis-schema-view", "diagram");
+  const [mini, setMini] = useSetting<boolean>("aegis-schema-mini", true);
   const toast = useToast();
 
   const model = useMemo(() => {
@@ -129,6 +132,11 @@ export function SchemaDiagram() {
       <div data-tour="arch-tools" className="flex flex-wrap items-center gap-3">
         <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input aria-label="Find a table or column" placeholder="Find a table or column" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9 w-60 h-8 text-xs" /></div>
         <Segmented size="sm" value={domain} onChange={(v) => { setDomain(v); setSel(null); }} options={[{ value: "all", label: "All" }, ...data.domains.filter((d) => data.tables.some((x) => x.domain === d)).map((d) => ({ value: d, label: d }))]} className="max-w-full overflow-x-auto" />
+        <div role="group" aria-label="Schema view" className="inline-flex rounded-lg border border-line overflow-hidden text-xs">
+          <button type="button" onClick={() => setView("diagram")} aria-pressed={view === "diagram"} className={cx("h-8 px-2.5 inline-flex items-center gap-1.5", view === "diagram" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Workflow size={13} />Diagram</button>
+          <button type="button" onClick={() => setView("table")} aria-pressed={view === "table"} className={cx("h-8 px-2.5 inline-flex items-center gap-1.5 border-l border-line", view === "table" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Table2 size={13} />Table</button>
+        </div>
+        {view === "diagram" && <label className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={mini} onChange={(e) => setMini(e.target.checked)} />Mini-map</label>}
         <div className="flex items-center gap-1.5 ml-auto">
           <Button size="sm" variant="ghost" icon={<Download size={13} />} onClick={() => download("aegis-schema.mmd", "text/plain", toMermaid(data.tables.filter((t) => domain === "all" || t.domain === domain), model.rel))}>Mermaid</Button>
           <Button size="sm" variant="ghost" icon={<Download size={13} />} onClick={() => download("aegis-schema.json", "application/json", JSON.stringify({ tables: data.tables.filter((t) => domain === "all" || t.domain === domain), logical: data.logical }, null, 2))}>JSON</Button>
@@ -146,13 +154,29 @@ export function SchemaDiagram() {
         <span className="text-xs text-muted num w-full sm:w-auto">{model.tableCount} tables · {model.rel.length} relationships · {data.backend}{data.rows_as_of ? ` · counts ${Math.max(0, Math.round(Date.now() / 1000 - data.rows_as_of))} s old` : ""}</span>
       </div>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-3 items-start">
-        <div className="h-[460px] sm:h-[680px] rounded-xl border border-line overflow-hidden bg-bg" role="application" aria-label="Database schema diagram. Click a table to inspect it.">
+        {view === "table" && (
+          <div className="rounded-xl border border-line overflow-auto max-h-[680px]" role="region" aria-label="Database tables" tabIndex={0}>
+            <table className="w-full text-sm border-collapse">
+              <thead className="text-xs text-muted sticky top-0 bg-surface"><tr className="border-b border-line"><th className="px-3 py-2 text-left">Table</th><th className="px-3 py-2 text-left">Area</th><th className="px-3 py-2 text-right">Rows</th><th className="px-3 py-2 text-right">Columns</th><th className="px-3 py-2 text-right">Links</th></tr></thead>
+              <tbody className="divide-y divide-line">
+                {data.tables.filter((x) => (domain === "all" || x.domain === domain) && (!q || x.name.includes(q.toLowerCase()) || x.columns.some((c) => c.name.includes(q.toLowerCase())))).map((x) => (
+                  <tr key={x.name} className={cx(sel === x.name && "bg-brand/10")}>
+                    <td className="px-3 py-1.5"><button type="button" onClick={() => setSel((s) => (s === x.name ? null : x.name))} aria-pressed={sel === x.name} className="font-mono text-[13px] hover:text-brand text-left">{x.name}</button></td>
+                    <td className="px-3 py-1.5 text-muted">{x.domain}</td><td className="px-3 py-1.5 text-right num">{x.rows?.toLocaleString() ?? "?"}</td>
+                    <td className="px-3 py-1.5 text-right num">{x.columns.length}</td><td className="px-3 py-1.5 text-right num">{model.rel.filter((r) => r.a === x.name || r.b === x.name).length}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className={cx("h-[460px] sm:h-[680px] rounded-xl border border-line overflow-hidden bg-bg", view === "table" && "hidden")} role="application" aria-label="Database schema diagram. Click a table to inspect it.">
           <ReactFlow key={domain} nodes={model.nodes} edges={model.edges} nodeTypes={nodeTypes} nodesConnectable={false} nodesDraggable colorMode={theme} fitView fitViewOptions={{ padding: 0.03 }} minZoom={0.1} maxZoom={1.6} proOptions={{ hideAttribution: true }}
             onNodeClick={(_, n) => n.type === "table" && setSel((s) => (s === n.id ? null : n.id))} onPaneClick={() => setSel(null)}>
             <AutoFit deps={`${domain}:${model.nodes.length}`} padding={0.04} />
             <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
             <Controls showInteractive={false} />
-            <MiniMap className="!hidden sm:!block" pannable zoomable nodeColor={(n) => (n.type === "domain" ? "transparent" : n.id === sel ? "#7a9bff" : theme === "dark" ? "#3a4152" : "#c3c9d6")} maskColor="color-mix(in srgb, var(--bg) 70%, transparent)" />
+            {mini && <MiniMap className="!hidden sm:!block" pannable zoomable nodeColor={(n) => (n.type === "domain" ? "transparent" : n.id === sel ? "#7a9bff" : theme === "dark" ? "#3a4152" : "#c3c9d6")} maskColor="color-mix(in srgb, var(--bg) 70%, transparent)" />}
           </ReactFlow>
         </div>
         <aside className="rounded-xl border border-line p-4 text-xs space-y-4 lg:sticky lg:top-24" aria-label="Table details">

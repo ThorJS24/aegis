@@ -3,7 +3,9 @@ import { edgeTypes } from "../components/AvoidEdge";
 import { addEdge, Background, BackgroundVariant, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow, useEdgesState, useNodesState, type Connection, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Columns2, Plus, Save, Swords, Trash2 } from "lucide-react";
+import { Columns2, Plus, Save, Swords, Table2, Trash2, Workflow } from "lucide-react";
+import { MapTable } from "../components/MapTable";
+import { useSetting } from "../lib/useFlag";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Led } from "../components/DeviceGlyph";
 import { edgeOf, ledOf, nodeTypes, playEdge, RISKY, ZONE_COLOR, type EData, type NData, type NNode } from "../components/NetFlow";
@@ -34,6 +36,8 @@ export default function NetworkMap({ me }: { me: Me }) {
   const [tab, setTab] = useState<"findings" | "device" | "selected" | "rules">("findings");
   const [playing, setPlaying] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const [view, setView] = useSetting<string>("aegis-map-view", "diagram");
+  const [mini, setMini] = useSetting<boolean>("aegis-map-mini", true);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [add, setAdd] = useState({ kind: "server", zone: "servers" });
 
@@ -95,9 +99,23 @@ export default function NetworkMap({ me }: { me: Me }) {
               </div>
             </div>
           )}
+          <div className="flex flex-wrap items-center gap-3 px-4 py-2 border-b border-line text-xs">
+            <div role="group" aria-label="Map view" className="inline-flex rounded-lg border border-line overflow-hidden">
+              <button type="button" onClick={() => setView("diagram")} aria-pressed={view === "diagram"} className={cx("h-7 px-2.5 inline-flex items-center gap-1.5", view === "diagram" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Workflow size={13} />Diagram</button>
+              <button type="button" onClick={() => setView("table")} aria-pressed={view === "table"} className={cx("h-7 px-2.5 inline-flex items-center gap-1.5 border-l border-line", view === "table" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Table2 size={13} />Table</button>
+            </div>
+            {view === "diagram" && <label className="inline-flex items-center gap-1.5 text-muted"><input type="checkbox" checked={mini} onChange={(e) => setMini(e.target.checked)} />Mini-map</label>}
+            <span className="text-muted ml-auto hidden sm:inline">{view === "table" ? "The same map as plain tables: keyboard and screen-reader friendly, and easy to copy." : "Drag to pan, scroll to zoom."}</span>
+          </div>
           {comparing && <MapCompare data={data} onClose={() => setComparing(false)} />}
+          {view === "table" && !comparing && (
+            <MapTable selected={sel?.id ?? null}
+              nodes={nodes.map((n) => ({ id: n.id, label: n.data.label, kind: n.data.kindLabel, zone: n.data.zoneLabel, links: edges.filter((e) => e.source === n.id || e.target === n.id).length, findings: a.findings.filter((f) => f.nodes.includes(n.id)).length }))}
+              links={edges.map((e) => ({ id: e.id, from: byNode.get(e.source) ?? e.source, to: byNode.get(e.target) ?? e.target, proto: e.data?.proto ?? "any", port: e.data?.port ?? 0, risky: RISKY.has(e.data?.port ?? 0) }))}
+              onNode={(id) => { setSel({ type: "node", id }); setTab("device"); }} onLink={(id) => { setSel({ type: "edge", id }); setTab("selected"); }} />
+          )}
           {playing && <MapPlayback mapNodes={nodes.map((n) => ({ id: n.id, kind: n.data.kind }))} onFrame={setFrame} onClose={() => { setPlaying(false); setFrame(null); }} />}
-          <div className={comparing ? "hidden" : "h-[600px]"} role="application" aria-label="Network map. Drag nodes to move them, connect nodes by dragging between handles.">
+          <div className={comparing || view === "table" ? "hidden" : "h-[600px]"} role="application" aria-label="Network map. Drag nodes to move them, connect nodes by dragging between handles.">
             <ReactFlow nodes={nodes} edges={(frame ? [...edges.map((e) => ({ ...e, style: { ...e.style, opacity: 0.35 } })), ...overlay] : edges) as Edge<EData>[]} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={(c) => { onNodesChange(c); if (c.some((x) => x.type === "position" || x.type === "remove")) setDirty(true); }}
               onEdgesChange={(c) => { onEdgesChange(c); if (c.some((x) => x.type === "remove")) setDirty(true); }} onConnect={onConnect}
               onNodeClick={(_, n) => { setSel({ type: "node", id: n.id }); setTab("device"); }} onEdgeClick={(_, e) => { setSel({ type: "edge", id: e.id }); setTab("selected"); }} onPaneClick={() => setSel(null)}
@@ -105,7 +123,7 @@ export default function NetworkMap({ me }: { me: Me }) {
               <AutoFit deps={`${nodes.length}:${nodes[0]?.id ?? ""}`} padding={0.12} maxZoom={1.2} />
               <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
               <Controls showInteractive={false} />
-              <MiniMap pannable zoomable nodeColor={(n) => ZONE_COLOR[(n.data as NData).zone] ?? "var(--line)"} maskColor="color-mix(in srgb, var(--bg) 70%, transparent)" />
+              {mini && <MiniMap pannable zoomable nodeColor={(n) => ZONE_COLOR[(n.data as NData).zone] ?? "var(--line)"} maskColor="color-mix(in srgb, var(--bg) 70%, transparent)" />}
             </ReactFlow>
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 px-4 py-3 border-t border-line text-xs text-muted">

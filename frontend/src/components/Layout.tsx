@@ -151,6 +151,10 @@ export function Layout({ me }: { me: Me }) {
   const { data: inbox } = useInbox();
   const badge: Record<string, number> = { "/siem": stats?.open_alerts ?? 0, "/incidents": stats?.open_incidents ?? 0, "/inbox": (inbox?.counts.crit ?? 0) + (inbox?.counts.high ?? 0) };
   const showBanner = !!demo && demo.sim.running && !demo.sim.paused && !bannerOff;
+  // Until the demo status arrives, keep the banner's space if it was there last time (invisible), so the page does not jump down when it appears.
+  const lastBanner = (() => { try { return localStorage.getItem("aegis-banner-last") === "1"; } catch { return false; } })();
+  const reserveBanner = !demo && lastBanner && !bannerOff;
+  useEffect(() => { if (demo) { try { localStorage.setItem("aegis-banner-last", showBanner ? "1" : "0"); } catch { /* ignore */ } } }, [demo, showBanner]);
 
   const sidebar = (
     <div className="flex flex-col h-full">
@@ -237,8 +241,8 @@ export function Layout({ me }: { me: Me }) {
         </header>
         <OfflineBar />
         <SessionBanner endsAt={me.session_ends} onSignInAgain={logout} />
-        {showBanner && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 sm:px-6 py-2 border-b border-line bg-surface2 text-[13px]" role="status">
+        {(showBanner || reserveBanner) && (
+          <div className={cx("flex flex-wrap items-center gap-x-4 gap-y-1 px-4 sm:px-6 py-2 border-b border-line bg-surface2 text-[13px]", reserveBanner && "invisible")} role={reserveBanner ? undefined : "status"} aria-hidden={reserveBanner || undefined}>
             <span className="font-medium">Demo mode</span>
             <span className="text-muted">Simulated traffic is running, so alerts and events you see may be simulated. Real events from this app and your devices are labelled separately.</span>
             <span className="flex items-center gap-2 ml-auto">

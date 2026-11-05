@@ -29,7 +29,7 @@ export function AnchorPanel({ me }: { me: Me }) {
     <Card>
       <CardHeader title="Outside anchors" icon={<Anchor size={16} />} sub="The hash chain proves the log to itself. Anchors record its latest entry somewhere the database cannot reach, so a rewritten history no longer matches."
         action={admin ? <Button size="sm" variant="primary" loading={now.isPending} onClick={() => now.mutate()}>Anchor now</Button> : undefined} />
-      <div className="px-5 pb-5 space-y-4">
+      <div className="px-5 pb-5 space-y-4 min-h-[320px]">
         {isLoading || !data ? <Skeleton className="h-24" /> : (
           <>
             <div className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm ${v && !v.ok ? "border-crit/40 bg-crit/5" : "border-line"}`} role="status">

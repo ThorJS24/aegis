@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Scale } from "lucide-react";
 import { Link } from "react-router";
 import { get } from "../lib/api";
-import { Badge, Card, CardHeader } from "./ui";
+import { Badge, Card, CardHeader, Skeleton } from "./ui";
 
 export interface ClockRule {
   id: string; title: string; hours: number; law: string; in_force_from: string; starts_when: string; applies_to: string; related: string;
@@ -43,7 +43,7 @@ export function ClockBasis({ rule, reviewedBy }: { rule?: ClockRule; reviewedBy?
 /** The table on the Legal page: every deadline the app counts, side by side, with its status and review. */
 export function ClockRulesCard() {
   const { data } = useClockRules();
-  if (!data) return null;
+  if (!data) return <Skeleton className="h-[270px]" />; // keeps the space, so the page below does not jump when this arrives
   return (
     <Card>
       <CardHeader title="Deadlines the app counts down" sub="Each one, the law behind it, whether it is in force today, and who has checked it"

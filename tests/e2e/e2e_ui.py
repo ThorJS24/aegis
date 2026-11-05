@@ -465,6 +465,33 @@ def layout_section(page, ctx, browser, base, out, args, settle, shot):
         page.emulate_media(media="screen")
     check("pages print on light paper with a header, no screen chrome, nothing wider than the page, and export to PDF", not bad, "; ".join(bad[:5]))
 
+    print("Table views and presentation mode")
+    page.goto(base + "/network"); page.wait_for_load_state("networkidle"); time.sleep(1.2)
+    page.get_by_role("button", name="Table").first.click(); time.sleep(0.4)
+    check("the network map can be read as tables", page.get_by_role("region", name="Network map as tables").is_visible() and page.get_by_role("heading", name="Links").is_visible())
+    page.get_by_role("region", name="Network map as tables").get_by_role("button").first.click(); time.sleep(0.5)
+    check("choosing a device in the table opens its panel", page.get_by_role("tab", name="Device").get_attribute("aria-selected") == "true")
+    page.get_by_role("button", name="Diagram").first.click(); time.sleep(0.4)
+    page.get_by_label("Mini-map").uncheck(); time.sleep(0.3)
+    check("the mini-map can be switched off", page.locator(".react-flow__minimap").count() == 0)
+    page.get_by_label("Mini-map").check()
+    page.goto(base + "/architecture?open=db"); page.wait_for_load_state("networkidle"); time.sleep(1.5)
+    page.get_by_role("button", name="Table").first.click(); time.sleep(0.4)
+    check("the database schema can be read as a table of tables", page.get_by_role("region", name="Database tables").is_visible() and page.get_by_role("columnheader", name="Rows").is_visible())
+    page.get_by_role("button", name="Diagram").first.click()
+    fs0 = page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+    page.keyboard.press("Alt+p"); time.sleep(0.3)
+    fs1 = page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+    check("presentation mode enlarges the text and Alt+P turns it back off", fs1 > fs0 and (page.keyboard.press("Alt+p") or True) and page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)") == fs0)
+    page.keyboard.press("Alt+p"); time.sleep(0.3)  # on again: nothing may overlap or run off screen at the larger size
+    bad = []
+    for path in ("/", "/siem", "/network", "/framework/risks", "/incidents", "/settings"):
+        page.goto(base + path); page.wait_for_load_state("networkidle"); time.sleep(1.0)
+        page.evaluate("document.querySelectorAll('[data-sonner-toaster]').forEach(e => { e.style.display = 'none'; })")
+        bad += [f"{path}: {x}" for x in page.evaluate(LAYOUT_AUDIT_JS)]
+    page.keyboard.press("Alt+p"); time.sleep(0.2)
+    check("presentation mode keeps every page fitting", not bad, "; ".join(bad[:5]))
+
 
 def journey(page, ctx, browser, base, out: Path, args):
     # caret/animations options avoid Playwright injecting its own <style>, which WebKit would block under the page CSP and report as a console error
