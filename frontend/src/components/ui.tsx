@@ -55,7 +55,7 @@ export const bandTone = (b: string): Tone => (b === "critical" ? "crit" : b === 
 
 export function Badge({ tone = "neutral", children, className, dot }: { tone?: Tone; children: ReactNode; className?: string; dot?: boolean }) {
   return (
-    <span title={typeof children === "string" ? children : undefined} className={cx("inline-flex items-center gap-1.5 h-6 min-w-0 max-w-full px-2 rounded-md border text-xs font-medium whitespace-nowrap", tones[tone], className)}>
+    <span title={typeof children === "string" ? children : undefined} className={cx("inline-flex items-center gap-1.5 h-6 shrink-0 max-w-full px-2 rounded-md border text-xs font-medium whitespace-nowrap", tones[tone], className)}>
       {dot && <span className="size-1.5 rounded-full bg-current shrink-0" />}
       {/* a long label is cut with an ellipsis inside its own box instead of pushing the page wider; the full text is the tooltip */}
       <span className="min-w-0 truncate">{children}</span>

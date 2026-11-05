@@ -36,7 +36,7 @@ export default function Roadmap({ me }: { me: Me }) {
               <div className="flex items-baseline justify-between px-1"><div><h2 className="font-semibold">{p.title}</h2><p className="text-xs text-muted">{p.hint}</p></div><span className="text-sm text-muted num">{items.length}</span></div>
               {isLoading ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-36" />) : items.length === 0 ? <Card className="p-6 text-sm text-muted text-center">Nothing in this phase.</Card> : items.map((r) => (
                 <Card key={r.control_id} className="p-4">
-                  <div className="flex items-start justify-between gap-3"><h3 className="text-sm font-semibold">{r.title}</h3>{r.quick_win && <Badge tone="low">Quick win</Badge>}</div>
+                  <div className="flex items-start justify-between gap-3"><h3 className="text-sm font-semibold min-w-0 break-words">{r.title}</h3>{r.quick_win && <Badge tone="low">Quick win</Badge>}</div>
                   <div className="text-xs text-muted mt-1">{meta?.domains[r.domain]?.name} · {r.type}</div>
                   <p className="text-sm text-muted mt-2.5 leading-relaxed">{r.guide}</p>
                   <div className="flex items-center justify-between text-xs text-muted mt-3 pt-3 border-t border-line">

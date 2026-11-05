@@ -180,7 +180,7 @@ export default function Overview({ me }: { me?: Me }) {
           <ul className="px-5 pb-5 space-y-4">
             {o.roadmap_preview.map((r) => (
               <li key={r.control_id}>
-                <div className="flex items-start justify-between gap-3"><span className="text-sm font-medium">{r.title}</span><Badge tone={r.quick_win ? "low" : "neutral"}>{r.quick_win ? "Quick win" : r.phase}</Badge></div>
+                <div className="flex items-start justify-between gap-3"><span className="text-sm font-medium min-w-0 break-words">{r.title}</span><Badge tone={r.quick_win ? "low" : "neutral"}>{r.quick_win ? "Quick win" : r.phase}</Badge></div>
                 <div className="text-xs text-muted mt-1">{r.risks.length} risks · {r.laws.length} laws · effort {r.effort}/5</div>
                 <Bar value={(r.current / 4) * 100} className="mt-2" height={4} />
               </li>

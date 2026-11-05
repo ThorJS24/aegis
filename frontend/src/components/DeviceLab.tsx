@@ -11,8 +11,12 @@ import { Badge, bandTone, Button, cx, Tabs, useToast } from "./ui";
 
 type Sub = "overview" | "firmware" | "console";
 const SUGGEST: Record<string, string[]> = {
-  netos: ["show version", "show running-config", "show access-list", "audit"], linux: ["ss -tlnp", "cat /opt/app/config.yml", "cat /var/log/auth.log | grep Failed", "audit"], sql: ["show grants;", "cat /opt/app/config.yml | grep password", "ss -tlnp", "audit"],
-  cloud: ["storage list", "iam list", "audit"], gateway: ["gw status", "gw tail", "audit"], attacker: ["nmap all", "help"],
+  netos: ["enable", "sh ip int br", "show running-config", "show access-lists", "audit"],
+  linux: ["ls -la", "ss -tlnp", "cat /opt/app/config.yml", "cat /var/log/auth.log | grep Failed", "ping -c 3 fw", "audit"],
+  sql: ["sudo mysql", "ss -tlnp", "cat /opt/app/config.yml | grep password", "df -h", "audit"],
+  windows: ["ipconfig", "netstat -an", "tasklist", "dir", "audit"],
+  cloud: ["aws s3 ls", "aws s3api get-bucket-acl --bucket student-records", "aws iam get-account-summary", "audit"],
+  gateway: ["gw status", "gw tail", "audit"], attacker: ["nmap all", "nmap -sV all", "help"],
 };
 const STATE_TONE = { ok: "low", old: "med", vuln: "crit" } as const;
 const STATE_TEXT = { ok: "Current", old: "Outdated", vuln: "Vulnerable" } as const;

@@ -255,7 +255,8 @@ def walkthrough_section(page, ctx, browser, base, out, args, settle, shot):
     log = page.get_by_role("log").first.inner_text(); check("device console answers from the device profile and the map", "[fail]" not in log and "[map]" in log, log[-300:])
     page.locator('.react-flow__node[data-id="net"]').click(); time.sleep(0.4)
     page.get_by_role("tab", name="Console").click(); time.sleep(0.3)
-    page.get_by_label("Console command").fill("nmap all"); page.keyboard.press("Enter"); time.sleep(0.3)
+    page.get_by_label("Console command").fill("nmap all"); page.keyboard.press("Enter")
+    page.get_by_role("log").first.get_by_text("Nmap done").wait_for(timeout=15000)  # the scan streams, like the real one
     check("attacker console finds the exposed remote-desktop port", "3389" in page.get_by_role("log").first.inner_text())
     page.locator('.react-flow__node[data-id="web"]').click(); time.sleep(0.4)
     page.get_by_role("tab", name="Firmware").click(); time.sleep(0.3)
@@ -320,6 +321,10 @@ def walkthrough_section(page, ctx, browser, base, out, args, settle, shot):
     page.get_by_role("tab", name="Console").click(); time.sleep(0.3)
     page.get_by_label("Console command").fill("cd /etc"); page.keyboard.press("Enter"); time.sleep(0.2)
     page.get_by_label("Console command").fill("ls | wc -l"); page.keyboard.press("Enter"); time.sleep(0.3)
+    page.get_by_label("Console command").fill("ping net"); page.keyboard.press("Enter"); time.sleep(2.2)
+    check("ping streams replies one at a time", "icmp_seq=1" in page.get_by_role("log").first.inner_text() and "icmp_seq=6" not in page.get_by_role("log").first.inner_text())
+    page.keyboard.press("Control+c"); time.sleep(0.4)
+    check("interrupting ping prints its statistics", "ping statistics" in page.get_by_role("log").first.inner_text())
     page.locator('.react-flow__node[data-id="web"]').click(); time.sleep(0.4)
     page.locator('.react-flow__node[data-id="cam"]').click(); time.sleep(0.4)
     page.get_by_role("tab", name="Console").click(); time.sleep(0.4)  # switching device returns the panel to its first tab

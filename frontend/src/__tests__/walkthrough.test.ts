@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cpeOf, fsOf, kindOf, profileOf, run, type Ctx } from "../lib/devices";
+import { cpeOf, kindOf, profileOf, type Ctx } from "../lib/devices";
+import { fsOf, newShell, run } from "../lib/shell";
 import { LESSONS } from "../lib/lessons";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -34,9 +35,9 @@ describe("lessons", () => {
   });
 });
 
-const nodes: NetNode[] = [{ id: "net", label: "Internet", kind: "internet", zone: "internet", x: 0, y: 0 }, { id: "fw", label: "Firewall", kind: "firewall", zone: "corp", x: 0, y: 0 }, { id: "cam", label: "Cameras", kind: "iot", zone: "corp", x: 0, y: 0 }, { id: "web", label: "Web", kind: "web", zone: "corp", x: 0, y: 0 }];
-const edges: NetEdge[] = [{ id: "e1", src: "net", dst: "fw", proto: "any", port: 0 }, { id: "e2", src: "net", dst: "web", proto: "tcp", port: 3389 }, { id: "e3", src: "fw", dst: "cam", proto: "any", port: 0 }];
-const findings: NetFinding[] = [{ severity: "high", title: "IoT shares a zone", why: "", fix: "", controls: [], nodes: ["cam", "web"], risks: [] }];
+const nodes: NetNode[] = [{ id: "net", label: "Internet", kind: "internet", zone: "internet", x: 0, y: 0 }, { id: "fw", label: "Firewall", kind: "firewall", zone: "corp", x: 0, y: 0 }, { id: "cam", label: "Cameras", kind: "iot", zone: "corp", x: 0, y: 0 }, { id: "web", label: "Web", kind: "web", zone: "corp", x: 0, y: 0 }, { id: "db", label: "Student database", kind: "database", zone: "servers", x: 0, y: 0 }, { id: "pc", label: "Staff PCs", kind: "endpoint", zone: "corp", x: 0, y: 0 }];
+const edges: NetEdge[] = [{ id: "e1", src: "net", dst: "fw", proto: "any", port: 0 }, { id: "e2", src: "net", dst: "web", proto: "tcp", port: 3389 }, { id: "e3", src: "fw", dst: "cam", proto: "any", port: 0 }, { id: "e8", src: "fw", dst: "db", proto: "tcp", port: 3306 }, { id: "e9", src: "fw", dst: "pc", proto: "any", port: 0 }];
+const findings: NetFinding[] = [{ severity: "high", title: "IoT shares a zone", why: "", fix: "", controls: [], nodes: ["cam", "web", "db", "pc"], risks: [] }];
 const ctx = (id: string): Ctx => ({ node: nodes.find((n) => n.id === id)!, nodes, edges, findings, kinds: {}, zones: {} });
 
 describe("device profiles", () => {
@@ -96,9 +97,9 @@ describe("device console", () => {
   it("supports pipes through grep, head, tail, wc and sort", () => {
     const { c, p } = web();
     expect(text(run("cat /var/log/auth.log | grep Failed", c, p))).toContain("Failed password");
-    expect(text(run("cat /var/log/auth.log | grep Failed | wc -l", c, p))).toBe("2");
+    expect(text(run("cat /var/log/auth.log | grep Failed | wc -l", c, p))).toBe("3");
     expect(text(run("cat /var/log/auth.log | grep -v Failed | head -n 1", c, p)).split("\n")).toHaveLength(1);
-    expect(text(run("ss -tlnp | grep -i HTTPS", c, p))).toContain("https");
+    expect(text(run("ss -tlnp | grep 443", c, p))).toContain("0.0.0.0:443");
     expect(text(run("cat /etc/passwd | frob", c, p))).toContain("cannot be used after a pipe");
   });
   it("lets the attacker scan what the internet can reach", () => {
@@ -106,6 +107,72 @@ describe("device console", () => {
     const out = text(run("nmap all", c, p));
     expect(out).toContain("3389");
     expect(out).toContain("no port filter");
+  });
+});
+
+describe("realistic console output", () => {
+  const c = ctx("web"), p = profileOf(c), good = profileOf(c, true);
+  const text = (r: { lines: { t: string }[] }) => r.lines.map((l) => l.t).join("\n");
+  it("prints ls -la with permissions, owners and a total line", () => {
+    const out = text(run("ls -la /etc", c, p, { cwd: "/" }));
+    expect(out).toMatch(/^total \d+/);
+    expect(out).toMatch(/-rw-r----- 1 root shadow\s+\d+ .* shadow/);
+    expect(out).toMatch(/drwxr-xr-x/);
+  });
+  it("keeps /etc/shadow from a normal user and opens it to root on a weak device", () => {
+    expect(text(run("cat /etc/shadow", c, good, newShell(good)))).toContain("Permission denied");
+    expect(text(run("cat /etc/shadow", c, p, newShell(p)))).toContain("$1$");
+  });
+  it("streams ping with a header, timed replies and a summary, and keeps going until Ctrl+C without -c", () => {
+    const sh = newShell(p);
+    const r = run("ping -c 3 net", c, p, sh);
+    expect(r.lines[0].t).toMatch(/^PING .* 56\(84\) bytes of data\./);
+    expect(r.lines.filter((l) => l.t.startsWith("64 bytes from"))).toHaveLength(3);
+    expect(r.lines.some((l) => l.delay && l.delay >= 700)).toBe(true);
+    expect(text(r)).toMatch(/3 packets transmitted, 3 received, 0% packet loss/);
+    expect(text(r)).toMatch(/rtt min\/avg\/max\/mdev = /);
+    const open = run("ping net", c, p, sh);
+    expect(open.interrupt).toBeTypeOf("function");
+    expect(open.interrupt!(3).map((l) => l.t).join("\n")).toMatch(/2 packets transmitted, 2 received/);
+  });
+  it("traces the route along the links of the map", () => {
+    const out = text(run("traceroute fw", c, p, newShell(p)));
+    expect(out).toMatch(/^traceroute to /);
+    expect(out).toMatch(/ 1  /);
+  });
+  it("walks IOS-style modes and abbreviations", () => {
+    const f = ctx("fw"), fp = profileOf(f), sh = newShell(fp);
+    expect(text(run("show running-config", f, fp, sh))).toContain("% Invalid input detected");
+    run("enable", f, fp, sh);
+    expect(sh.mode).toBe("priv");
+    expect(text(run("sh ip int br", f, fp, sh))).toMatch(/Interface\s+IP-Address\s+OK\?\s+Method\s+Status\s+Protocol/);
+    run("conf t", f, fp, sh);
+    expect(sh.mode).toBe("config");
+    run("hostname edge-1", f, fp, sh);
+    run("end", f, fp, sh);
+    expect(text(run("sh run | include hostname", f, fp, sh))).toBe("hostname edge-1");
+  });
+  it("answers like a MySQL client, and shows weak settings only on the legacy device", () => {
+    const d = ctx("db"), weak = profileOf(d), strong = profileOf(d, true);
+    const sw = newShell(weak);
+    expect(text(run("mysql -u root", d, weak, sw))).toContain("Welcome to the MySQL monitor");
+    expect(sw.mode).toBe("mysql");
+    expect(text(run("show databases;", d, weak, sw))).toMatch(/\| Database\s+\|/);
+    run("use students;", d, weak, sw);
+    run("select username,", d, weak, sw);
+    expect(sw.sql).toBeTruthy();
+    expect(text(run("password from accounts limit 2;", d, weak, sw))).toMatch(/2 rows in set \(0\.00 sec\)/);
+    expect(text(run("show grants;", d, weak, sw))).toContain("ALL PRIVILEGES ON *.*");
+    run("exit", d, weak, sw);
+    expect(sw.mode).toBeUndefined();
+    expect(text(run("mysql -u root", d, strong, newShell(strong)))).toContain("Access denied");
+  });
+  it("speaks Windows on an endpoint", () => {
+    const w = ctx("pc"), wp = profileOf(w), sh = newShell(wp);
+    expect(text(run("ipconfig", w, wp, sh))).toContain("IPv4 Address");
+    expect(text(run("cd Documents", w, wp, sh))).toBe("");
+    expect(sh.cwd).toBe(["C:", "Users", "staff", "Documents"].join(String.fromCharCode(92)));
+    expect(text(run("type notes.txt", w, wp, sh))).toContain("Fees reconciliation");
   });
 });
 
