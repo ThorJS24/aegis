@@ -2,10 +2,11 @@
 
   python tests/visual/visual.py            compare (exit 1 on a difference above the threshold)
   python tests/visual/visual.py --update   accept the current look as the new baseline
+  python tests/visual/visual.py --only design,scope   limit to screens whose name contains one of these
 
-Baselines are taken in Chromium at a fixed size, in both themes, with animations disabled. Differences are written next to the
-baselines as *.diff.png so you can see what moved. Fonts differ between operating systems, so baselines are only valid on the
-platform that made them; CI should generate its own with --update on a trusted commit.
+Baselines are taken in Chromium in both themes, with animations disabled, at desktop (1280 wide) and phone (390 wide) sizes. Differences are
+written next to the baselines as *.diff.png so you can see what moved. Fonts differ between operating systems, so baselines are only valid on the
+platform that made them; CI should generate its own with --update on a trusted commit. Pages that show times or live numbers are left out.
 """
 import argparse
 import os
@@ -25,18 +26,26 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 BASE_DIR = Path(__file__).parent / "baseline"
 PW = "Str0ng!Passw0rd"
-STILL = {"learn", "arch-crypto", "arch-shield"}
+STILL = {"learn", "arch-crypto", "arch-shield", "design", "network"}  # these animate on their own; with reduced motion they hold still
 THRESHOLD = 0.004  # fraction of pixels allowed to differ (anti-aliasing noise)
+DESKTOP = {"width": 1280, "height": 900}
+PHONE = {"width": 390, "height": 844}
 PAGES = [("crosswalk", "/framework/frameworks"), ("soa", "/framework/soa"), ("checklists", "/framework/checklists"), ("registers", "/registers/consent"),
          ("email", "/email"), ("policies", "/framework/policies"), ("procedures", "/framework/procedures"),
-         ("learn", "/learn"), ("arch-crypto", "/architecture?open=crypto"), ("arch-shield", "/architecture?open=shield")]
+         ("learn", "/learn"), ("arch-crypto", "/architecture?open=crypto"), ("arch-shield", "/architecture?open=shield"),
+         ("design", "/design"), ("scope", "/scope"), ("network", "/network"), ("controls", "/framework/controls"), ("risks", "/framework/risks"),
+         ("legal", "/legal"), ("privacy", "/privacy"), ("settings", "/settings")]
+PHONE_PAGES = [("design", "/design"), ("scope", "/scope"), ("network", "/network"), ("controls", "/framework/controls"), ("legal", "/legal"),
+               ("registers", "/registers/consent"), ("policies", "/framework/policies"), ("email", "/email"), ("checklists", "/framework/checklists")]
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--update", action="store_true")
     ap.add_argument("--browser", default="chromium")
+    ap.add_argument("--only", default="")
     a = ap.parse_args()
+    only = [x for x in a.only.split(",") if x]
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -60,43 +69,45 @@ def main() -> int:
         BASE_DIR.mkdir(parents=True, exist_ok=True)
         with sync_playwright() as p:
             browser = getattr(p, a.browser).launch(headless=True)
-            for theme in ("light", "dark"):
-                ctx = browser.new_context(viewport={"width": 1280, "height": 900}, color_scheme=theme)
+
+            def context(theme, size, still):
+                ctx = browser.new_context(viewport=size, color_scheme=theme, reduced_motion="reduce" if still else "no-preference", has_touch=size is PHONE, is_mobile=False)
                 ctx.add_cookies([{"name": k, "value": v, "url": base} for k, v in c.cookies.items()])
                 ctx.add_init_script(f"try{{localStorage.setItem('aegis-theme','{theme}')}}catch(e){{}}")
-                page = ctx.new_page()
-                # the walkthrough and diagram pages animate on their own; with reduced motion they hold still, so their baselines are stable
-                ctx_rm = browser.new_context(viewport={"width": 1280, "height": 900}, color_scheme=theme, reduced_motion="reduce")
-                ctx_rm.add_cookies([{"name": k, "value": v, "url": base} for k, v in c.cookies.items()])
-                ctx_rm.add_init_script(f"try{{localStorage.setItem('aegis-theme','{theme}')}}catch(e){{}}")
-                page_rm = ctx_rm.new_page()
-                for name, path in PAGES:
-                    page = page_rm if name in STILL else ctx.pages[0]
-                    page.goto(base + path)
-                    page.wait_for_load_state("networkidle")
-                    time.sleep(0.8)
-                    # live alert toasts arrive at random moments and are not part of the page being compared
-                    page.evaluate("document.querySelectorAll('[data-sonner-toaster]').forEach(e => { e.style.display = 'none'; })")
-                    shot = Path(tempfile.mkdtemp()) / "now.png"
-                    page.screenshot(path=str(shot), full_page=False, animations="disabled", caret="initial")
-                    target = BASE_DIR / f"{name}-{theme}.png"
-                    taken += 1
-                    if a.update or not target.exists():
-                        shutil.copy(shot, target)
-                        print(f"  baseline written: {target.name}")
-                        continue
-                    old, new = Image.open(target).convert("RGB"), Image.open(shot).convert("RGB")
-                    if old.size != new.size:
-                        failures.append((target.name, "size changed"))
-                        continue
-                    diff = ImageChops.difference(old, new)
-                    changed = sum(1 for px in diff.convert("L").getdata() if px > 24) / (old.size[0] * old.size[1])
-                    ok = changed <= THRESHOLD
-                    print(f"  {'PASS' if ok else 'FAIL'} {target.name}  {changed * 100:.2f}% of pixels differ")
-                    if not ok:
-                        failures.append((target.name, f"{changed * 100:.2f}%"))
-                        Image.merge("RGB", [diff.split()[0].point(lambda v: 255 if v > 24 else 0)] * 3).save(BASE_DIR / f"{name}-{theme}.diff.png")
-                ctx.close(); ctx_rm.close()
+                return ctx, ctx.new_page()
+
+            for theme in ("light", "dark"):
+                for label, size, pages in (("", DESKTOP, PAGES), ("-m", PHONE, PHONE_PAGES)):
+                    live, still = context(theme, size, False), context(theme, size, True)
+                    for name, path in pages:
+                        if only and not any(o in name for o in only):
+                            continue
+                        page = (still if name in STILL else live)[1]
+                        page.goto(base + path)
+                        page.wait_for_load_state("networkidle")
+                        time.sleep(0.8)
+                        # live alert toasts arrive at random moments and are not part of the page being compared
+                        page.evaluate("document.querySelectorAll('[data-sonner-toaster]').forEach(e => { e.style.display = 'none'; })")
+                        shot = Path(tempfile.mkdtemp()) / "now.png"
+                        page.screenshot(path=str(shot), full_page=False, animations="disabled", caret="initial")
+                        target = BASE_DIR / f"{name}{label}-{theme}.png"
+                        taken += 1
+                        if a.update or not target.exists():
+                            shutil.copy(shot, target)
+                            print(f"  baseline written: {target.name}")
+                            continue
+                        old, new = Image.open(target).convert("RGB"), Image.open(shot).convert("RGB")
+                        if old.size != new.size:
+                            failures.append((target.name, "size changed"))
+                            continue
+                        diff = ImageChops.difference(old, new)
+                        changed = sum(1 for px in diff.convert("L").getdata() if px > 24) / (old.size[0] * old.size[1])
+                        ok = changed <= THRESHOLD
+                        print(f"  {'PASS' if ok else 'FAIL'} {target.name}  {changed * 100:.2f}% of pixels differ")
+                        if not ok:
+                            failures.append((target.name, f"{changed * 100:.2f}%"))
+                            Image.merge("RGB", [diff.split()[0].point(lambda v: 255 if v > 24 else 0)] * 3).save(BASE_DIR / f"{name}{label}-{theme}.diff.png")
+                    live[0].close(); still[0].close()
             browser.close()
     finally:
         subprocess.run(["taskkill", "/PID", str(srv.pid), "/T", "/F"], capture_output=True) if os.name == "nt" else srv.kill()
