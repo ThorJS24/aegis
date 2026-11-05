@@ -176,6 +176,78 @@ describe("realistic console output", () => {
   });
 });
 
+describe("everyday commands", () => {
+  const c = ctx("web"), p = profileOf(c), good = profileOf(c, true);
+  const text = (r: { lines: { t: string }[] }) => r.lines.map((l) => l.t).join("\n");
+  it("creates, reads, copies and removes files in the session, and keeps outsiders out of /etc", () => {
+    const sh = newShell(good);
+    run("echo hello > note.txt", c, good, sh);
+    expect(text(run("cat note.txt", c, good, sh))).toBe("hello");
+    run("echo more >> note.txt", c, good, sh);
+    expect(text(run("cat note.txt | wc -l", c, good, sh))).toBe("2");
+    run("mkdir work", c, good, sh);
+    run("cp note.txt work/", c, good, sh);
+    expect(text(run("ls work", c, good, sh))).toBe("note.txt");
+    expect(text(run("rm note.txt", c, good, sh))).toBe("");
+    expect(text(run("cat note.txt", c, good, sh))).toContain("No such file");
+    expect(text(run("touch /etc/evil", c, good, sh))).toContain("Permission denied");
+    expect(text(run("echo x > /etc/evil", c, good, sh))).toContain("Permission denied");
+  });
+  it("expands exported variables and offers the real package hint for tools that are not installed", () => {
+    const sh = newShell(good);
+    run("export WHO=aegis", c, good, sh);
+    expect(text(run("echo $WHO", c, good, sh))).toBe("aegis");
+    expect(text(run("tree", c, good, sh))).toContain("sudo apt install tree");
+  });
+  it("resolves names from the map, tests ports along real links and reads the firewall", () => {
+    const sh = newShell(good);
+    expect(text(run("dig fw", c, good, sh))).toMatch(/ANSWER SECTION[\s\S]*IN\tA\t10\./);
+    expect(text(run("dig nowhere.example", c, good, sh))).toContain("NXDOMAIN");
+    expect(text(run("host fw", c, good, sh))).toContain("has address");
+    expect(text(run("nc -zv web 443", c, good, sh))).toMatch(/failed|succeeded/);
+    expect(text(run("iptables -L", c, good, sh))).toContain("you must be root");
+    expect(text(run("iptables -L", c, p, newShell(p)))).toContain("Chain INPUT (policy ACCEPT)");
+  });
+  it("runs awk, cut and sed on files and after a pipe", () => {
+    const sh = newShell(good);
+    expect(text(run("cut -d: -f1 /etc/passwd | head -n 1", c, good, sh))).toBe("root");
+    expect(text(run("awk -F: '{print $1}' /etc/passwd | head -n 2", c, good, sh))).toBe("root\ndaemon");
+    expect(text(run("sed -n 1p /etc/hostname", c, good, sh))).toContain("-");
+    expect(text(run("cat /etc/hosts | awk '{print $2}' | head -n 1", c, good, sh))).toBe("localhost");
+  });
+  it("walks into interface configuration on a router and out again", () => {
+    const f = ctx("fw"), fp = profileOf(f), sh = newShell(fp);
+    run("enable", f, fp, sh); run("conf t", f, fp, sh);
+    run("interface gi0/0", f, fp, sh);
+    expect(sh.mode).toBe("cfgif");
+    run("description uplink", f, fp, sh);
+    run("exit", f, fp, sh);
+    expect(sh.mode).toBe("config");
+    expect(text(run("sh vlan brief", f, fp, sh))).toContain("% Invalid input");
+    run("end", f, fp, sh);
+    expect(text(run("show vlan brief", f, fp, sh))).toMatch(/VLAN\s+Name\s+Status/);
+    expect(text(run("show cdp neighbors", f, fp, sh))).toContain("not enabled");
+  });
+  it("lets a Windows session make, copy and remove things, and answers its net and sc commands", () => {
+    const w = ctx("pc"), wp = profileOf(w), sh = newShell(wp);
+    run("mkdir tmp", w, wp, sh);
+    run("cd tmp", w, wp, sh);
+    run("copy ..\\Documents\\notes.txt here.txt", w, wp, sh);
+    expect(text(run("type here.txt", w, wp, sh))).toContain("Fees reconciliation");
+    run("del here.txt", w, wp, sh);
+    expect(text(run("type here.txt", w, wp, sh))).toContain("cannot find the file");
+    expect(text(run("net accounts", w, wp, sh))).toContain("Minimum password length");
+    expect(text(run("sc query", w, wp, sh))).toContain("SERVICE_NAME");
+    expect(text(run("nslookup fw", w, wp, sh))).toContain("Address:");
+  });
+  it("shows a weak database server dumping everything and a patched one refusing", () => {
+    const d = ctx("db"), weak = profileOf(d), strong = profileOf(d, true);
+    expect(text(run("mysqldump students", d, weak, newShell(weak)))).toMatch(/CREATE TABLE `students`[\s\S]*INSERT INTO `accounts`/);
+    expect(text(run("mysqldump students", d, strong, newShell(strong)))).toContain("Access denied");
+    expect(text(run("cat /etc/mysql/my.cnf", d, weak, newShell(weak)))).toContain("bind-address = 0.0.0.0");
+  });
+});
+
 describe("tours and presenter", () => {
   it("have steps that name a target or a page, and unique ids", () => {
     expect(new Set(TOURS.map((t) => t.id)).size).toBe(TOURS.length);

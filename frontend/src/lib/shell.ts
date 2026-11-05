@@ -6,6 +6,7 @@ import type { Ctx, Line, Profile } from "./devices";
 import { L, newShell, promptOf, sysStamp, ago, tokens, TEACH, TEACH_HELP, type Out, type Result, type Shell, type X } from "./shellcore";
 import { attackerNames, cloudNames, execAttacker, execCloud, execGateway, execIos, execWin, gatewayNames, iosNames, winNames } from "./shellnet";
 import { abs, execLinux, fsOf, grepFilter, LINUX_HELP, linuxNames, mysqlLine, mysqlNames, pathsFor } from "./shellsys";
+import { awkFilter, cutFilter, expandVars, redirect, sedFilter } from "./shellmore";
 
 export { fsOf, newShell, promptOf };
 export type { Result, Shell };
@@ -24,6 +25,10 @@ function filter(cmd: string, lines: Line[]): Line[] | null {
     case "wc": return [L(String(lines.length))];
     case "sort": return [...lines].sort((x, y) => x.t.localeCompare(y.t));
     case "uniq": return lines.filter((l, i) => i === 0 || l.t !== lines[i - 1].t);
+    case "awk": return awkFilter(a, lines);
+    case "cut": return cutFilter(a, lines);
+    case "sed": return sedFilter(a, lines);
+    case "tr": { const m = /^(.)$/.exec(a[0] ?? ""); void m; return lines.map((l) => L(l.t.replace(new RegExp(`[${(a[0] ?? "").replace(/[\]\\^-]/g, "\\$&")}]`, "g"), (a[1] ?? "").charAt(0)))); }
     default: return null;
   }
 }
@@ -49,9 +54,16 @@ export function run(input: string, c: Ctx, p: Profile, sh: Shell = newShell(p)):
   if (sh.mode === "mysql") return norm(mysqlLine(raw, x));
   if (!raw) return { lines: [] };
   if (raw === "clear" || raw === "cls") return { lines: [], clear: true };
-  const [first, ...pipes] = splitPipes(raw);
+  const lineMode = p.family === "linux" || p.family === "sql" || p.family === "attacker" || p.family === "cloud";
+  let text = lineMode ? expandVars(raw, x) : raw;
+  let redir: { path: string; append: boolean } | null = null;
+  const rm = lineMode ? /^(.*?)\s*(>>?)\s*([^\s>|]+)\s*$/.exec(text) : null;
+  if (rm && !/["'][^"']*>[^"']*["']\s*$/.test(text)) { text = rm[1]; redir = { path: rm[3], append: rm[2] === ">>" }; }
+  if (lineMode && /^!!$/.test(text.trim())) return { lines: [L("bash: !!: event not found", "crit")] };
+  const [first, ...pipes] = splitPipes(text);
   const head = first.trim();
   if (head === "help" || (head === "?" && p.family !== "netos")) return { lines: helpFor(p, sh) };
+  if (head === "history" && p.family !== "netos") return { lines: [] };
   if (head === "exit" && p.family !== "netos") return { lines: [L(p.family === "windows" ? "This console stays open while the panel is open. Select another device to leave." : "logout: this console stays open while the panel is open. Select another device to leave.", "dim")] };
   const out = norm(dispatch(head, x));
   let lines = out.lines;
@@ -60,6 +72,7 @@ export function run(input: string, c: Ctx, p: Profile, sh: Shell = newShell(p)):
     if (!f) return { lines: [L(`${tokens(pipe)[0] ?? ""}: cannot be used after a pipe here. Try grep, head, tail, wc or sort.`, "crit")] };
     lines = f;
   }
+  if (redir) { const r = redirect(redir.path, lines.map((l) => l.t).join("\n"), redir.append, x); return norm(r); }
   return { ...out, lines };
 }
 
@@ -87,7 +100,7 @@ export function complete(line: string, p: Profile, sh: Shell): string[] {
   const idx = line.lastIndexOf(" ");
   const before = line.slice(0, idx + 1), last = line.slice(idx + 1);
   const linuxish = p.family === "linux" || p.family === "sql" || p.family === "attacker" || p.family === "cloud";
-  if (linuxish && sh.mode !== "mysql") return pathsFor(p, sh.cwd, last).map((x) => before + x);
+  if (linuxish && sh.mode !== "mysql") return pathsFor(p, sh.cwd, last, sh).map((x) => before + x);
   void abs; void sysStamp; void ago;
   return [];
 }

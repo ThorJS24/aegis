@@ -1,6 +1,7 @@
 /** The Linux-style devices: a small filesystem, the everyday commands with their real layouts, and a MySQL client for the database host. */
 import { hash, hex, links, type Profile, type Tone } from "./devices";
 import {
+  type Shell,
   ago, DAY, hms, homeOf, L, loadAvg, MON, nodeProfile, pad2, pingLinux, resolve, route, sysStamp, table, tokens, traceroute, uptimeParts, userOf,
   type Cmd, type Out, type X,
 } from "./shellcore";
@@ -11,7 +12,7 @@ const isApache = (p: Profile) => p.components.some((x) => /apache/i.test(x.name)
 const SVC_PROC: Record<string, string> = { ssh: "sshd", https: "nginx", http: "nginx", "mgmt-ui": "nginx", mysql: "mysqld", smtp: "exim4", submission: "exim4", rtsp: "rtspd", telnet: "telnetd", snmp: "snmpd", smb: "smbd", rdp: "xrdp", openvpn: "openvpn" };
 export const procOf = (p: Profile, s: { name: string }) => (/^(https|http|mgmt-ui)$/.test(s.name) && isApache(p) ? "apache2" : SVC_PROC[s.name] ?? s.name);
 
-function files(p: Profile): Record<string, F> {
+function baseFiles(p: Profile): Record<string, F> {
   const bad = p.legacy, home = homeOf(p), lines = (...l: string[]) => l.join("\n");
   const log = (msgs: [number, string][]) => msgs.map(([s, m]) => `${sysStamp(ago(s))} ${p.hostname} ${m}`);
   const auth = bad
@@ -33,16 +34,27 @@ function files(p: Profile): Record<string, F> {
     [`${home}/notes.txt`]: { c: bad ? lines("TODO: change the default password", "TODO: update the firmware (last done 2019)") : lines("Patched on the first Tuesday of each month.", "Next review: see the roadmap.") },
     [`${home}/.bash_history`]: { c: bad ? lines("mysql -u root -h db.internal", "scp backup.sql admin@203.0.113.9:/tmp/", "chmod 777 /var/www/html/uploads", "history -c") : lines("sudo systemctl status ssh", "journalctl -u ssh -n 20", "df -h") },
   };
+  if (p.family === "sql") {
+    out["/etc/mysql/my.cnf"] = { c: lines("[mysqld]", `bind-address = ${bad ? "0.0.0.0" : "10.10.30.10"}`, "port = 3306", `local_infile = ${bad ? "1" : "0"}`, ...(bad ? ["# TLS not required: clients may connect in clear text"] : ["require_secure_transport = ON", "ssl_ca = /etc/mysql/certs/ca.pem"]), "log_error = /var/log/mysql/error.log") };
+    out["/var/log/mysql/error.log"] = { c: log([[86400, "mysqld[212]: ready for connections. Version: '" + (p.components.find((k) => /mysql/i.test(k.name))?.version ?? "8.4.2") + "'  socket: '/var/run/mysqld/mysqld.sock'  port: 3306"], ...(bad ? ([[3600, "mysqld[212]: Access denied for user 'root'@'198.51.100.77' (using password: NO)"]] as [number, string][]) : [])]).join("\n") };
+    for (const d of ["students", "results", "fees"]) out[`/var/lib/mysql/${d}/${d}.ibd`] = { c: "" };
+    out["/var/lib/mysql/ibdata1"] = { c: "" };
+  }
   if (p.services.some((s) => /^(https|http)$/.test(s.name))) out["/var/www/html/index.html"] = { c: lines("<!doctype html>", "<title>Northbridge College</title>", "<h1>Welcome</h1>") };
+  return out;
+}
+export function files(p: Profile, sh?: Shell): Record<string, F> {
+  const out = baseFiles(p);
+  for (const [k, v] of Object.entries(sh?.fs ?? {})) { if (v === null) delete out[k]; else out[k] = { c: v }; }
   return out;
 }
 /** File contents only, for `cat` and the tests. */
 export function fsOf(p: Profile): Record<string, string> { return Object.fromEntries(Object.entries(files(p)).map(([k, v]) => [k, v.c])); }
 
 const DIRS = ["/", "/etc", "/etc/ssh", "/var", "/var/log", "/home", "/opt", "/opt/app", "/proc", "/tmp", "/usr", "/bin"];
-export function dirsOf(p: Profile): Set<string> {
-  const d = new Set<string>(DIRS);
-  for (const f of Object.keys(files(p))) { let cur = ""; for (const part of f.split("/").slice(1, -1)) { cur += "/" + part; d.add(cur); } }
+export function dirsOf(p: Profile, sh?: Shell): Set<string> {
+  const d = new Set<string>([...DIRS, ...(sh?.dirs ?? [])]);
+  for (const f of Object.keys(files(p, sh))) { let cur = ""; for (const part of f.split("/").slice(1, -1)) { cur += "/" + part; d.add(cur); } }
   d.add(homeOf(p));
   return d;
 }
@@ -53,26 +65,26 @@ export function abs(cwd: string, arg = "", home = "/root"): string {
   return "/" + out.join("/");
 }
 /** Every path completion can offer under a directory, as typed. */
-export function pathsFor(p: Profile, cwd: string, partial: string): string[] {
+export function pathsFor(p: Profile, cwd: string, partial: string, sh?: Shell): string[] {
   const home = homeOf(p);
   const slash = partial.lastIndexOf("/");
   const dirPart = slash >= 0 ? partial.slice(0, slash + 1) : "";
   const dir = abs(cwd, dirPart || ".", home);
   const prefix = dir === "/" ? "/" : dir + "/";
   const names = new Set<string>();
-  const all = dirsOf(p);
-  for (const f of [...Object.keys(files(p)), ...all]) if (f !== dir && f.startsWith(prefix)) { const rest = f.slice(prefix.length).split("/"); names.add(rest[0] + (rest.length > 1 || all.has(prefix + rest[0]) ? "/" : "")); }
+  const all = dirsOf(p, sh);
+  for (const f of [...Object.keys(files(p, sh)), ...all]) if (f !== dir && f.startsWith(prefix)) { const rest = f.slice(prefix.length).split("/"); names.add(rest[0] + (rest.length > 1 || all.has(prefix + rest[0]) ? "/" : "")); }
   return [...names].filter((n) => n.startsWith(partial.slice(slash + 1))).sort().map((n) => dirPart + n);
 }
 
 const HOT = /clear text|PermitRootLogin yes|PasswordAuthentication yes|log_card_numbers: true|Failed password|Accepted password|default password|uid 0 group|\$1\$|\.update\.sh|chmod 777|DB_PASSWORD/;
-function readFile(path: string, x: X): { err?: string; lines?: string[] } {
-  const f = files(x.p)[path];
-  if (!f) return { err: "No such file or directory" };
+export function readFile(path: string, x: X): { err?: string; lines?: string[] } {
+  const f = files(x.p, x.sh)[path];
+  if (!f) return { err: dirsOf(x.p, x.sh).has(path) ? "Is a directory" : "No such file or directory" };
   if (f.secret && userOf(x.p) !== "root") return { err: "Permission denied" };
   return { lines: f.c.split("\n") };
 }
-const hotLine = (t: string) => L(t, HOT.test(t) ? "crit" : "");
+export const hotLine = (t: string) => L(t, HOT.test(t) ? "crit" : "");
 
 /* ------------------------------------------------------------------ commands */
 const fmtSize = (n: number, h: boolean) => (!h ? String(n) : n < 1024 ? String(n) : n < 1048576 ? `${(n / 1024).toFixed(1)}K` : `${(n / 1048576).toFixed(1)}M`);
@@ -84,7 +96,7 @@ function lsDate(p: Profile, system: boolean, i: number): string {
 const ls: Cmd = (a, { p, sh }) => {
   const flags = a.filter((t) => t.startsWith("-")).join("");
   const long = flags.includes("l"), all = flags.includes("a"), human = flags.includes("h");
-  const user = userOf(p), home = homeOf(p), fs = files(p), dirs = dirsOf(p);
+  const user = userOf(p), home = homeOf(p), fs = files(p, sh), dirs = dirsOf(p, sh);
   const arg = a.find((t) => !t.startsWith("-"));
   const target = arg ? abs(sh.cwd, arg, home) : sh.cwd;
   const row = (path: string, name: string, i: number): string[] => {
@@ -194,7 +206,9 @@ const curl: Cmd = (a, { c }) => {
   const apache = tp.components.find((k) => /apache/i.test(k.name)), php = tp.components.find((k) => /^php$/i.test(k.name)), d = new Date();
   return [L("HTTP/1.1 200 OK", "", 350), L(`Date: ${DAY[d.getDay()]}, ${pad2(d.getDate())} ${MON[d.getMonth()]} ${d.getFullYear()} ${hms(d)} GMT`), L(`Server: ${apache ? `Apache/${apache.version} (Ubuntu)` : tp.legacy ? "lighttpd/1.4.35" : "nginx"}`, apache || tp.legacy ? "warn" : ""), ...(php ? [L(`X-Powered-By: PHP/${php.version}`, "warn")] : []), L("Content-Type: text/html; charset=UTF-8"), L("Content-Length: 4721"), ...(tp.legacy ? [L("(no security headers: no HSTS, no CSP, no X-Content-Type-Options)", "crit")] : [L("Strict-Transport-Security: max-age=31536000; includeSubDomains", "ok"), L("X-Content-Type-Options: nosniff", "ok"), L("Content-Security-Policy: default-src 'self'", "ok")])];
 };
-const systemctl: Cmd = (a, { p }) => {
+const systemctl: Cmd = (a, x) => {
+  const { p } = x;
+  if (a[0] === "list-units" || a[0] === "list-unit-files") return EXTRA["__list-units"](a, x);
   if (a[0] !== "status") return [L("Usage: systemctl status <unit>", "warn")];
   const unit = (a[1] ?? "ssh").replace(/\.service$/, "");
   const ssh = unit === "ssh" || unit === "sshd";
@@ -226,7 +240,7 @@ const dpkg: Cmd = (a, { p }) => (a[0] === "-l" ? [L("Desired=Unknown/Install/Rem
 const LINUX: Record<string, Cmd> = {
   ls, cat: fileCmd("cat"), head: fileCmd("head"), tail: fileCmd("tail"), wc: fileCmd("wc"),
   pwd: (_, { sh }) => [L(sh.cwd)],
-  cd: (a, { p, sh }) => { const t = abs(sh.cwd, a[0], homeOf(p)); if (!dirsOf(p).has(t)) return [L(`bash: cd: ${a[0]}: No such file or directory`, "crit")]; sh.cwd = t; return []; },
+  cd: (a, { p, sh }) => { const t = abs(sh.cwd, a[0], homeOf(p)); if (!dirsOf(p, sh).has(t)) return [L(`bash: cd: ${a[0]}: No such file or directory`, "crit")]; sh.cwd = t; return []; },
   grep: (a, x) => {
     const rest = a.filter((t) => !/^-[a-zA-Z]+$/.test(t));
     if (rest.length < 2) return [L("Usage: grep [OPTION]... PATTERNS [FILE]...", "warn")];
@@ -244,15 +258,43 @@ const LINUX: Record<string, Cmd> = {
   lsb_release: (_, { p }) => [L("No LSB modules are available.", "dim"), L(`Distributor ID:\t${p.vendor.split(" ")[0]}`), L(`Description:\t${p.vendor} ${p.version}`), L(`Release:\t${p.version.split(".").slice(0, 2).join(".")}`)],
   env: (_, { p }) => [L(`USER=${userOf(p)}`), L(`HOME=${homeOf(p)}`), L("SHELL=/bin/bash"), L("LANG=en_US.UTF-8"), L("PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"), ...(p.legacy ? [L("DB_PASSWORD=Summer2019!", "crit")] : [])],
   mysql: (a, x) => mysqlEnter(a, x, false),
+  mysqladmin: (a, x) => {
+    if (x.p.family !== "sql") return notFound("mysqladmin", x);
+    if (!x.p.legacy) return [L(`mysqladmin: connect to server at 'localhost' failed`, "crit"), L("error: 'Access denied for user 'ops'@'localhost' (using password: NO)'", "crit")];
+    return a[0] === "status" || !a[0] ? [L("Uptime: 8640211  Threads: 3  Questions: 18211  Slow queries: 0  Opens: 160  Flush tables: 1  Open tables: 153  Queries per second avg: 0.002"), L("(root connected with no password)", "crit")] : [L(`mysqladmin: command '${a[0]}' is not available in this emulated console`, "warn")];
+  },
+  mysqldump: (a, x) => {
+    if (x.p.family !== "sql") return notFound("mysqldump", x);
+    if (!x.p.legacy) return [L("mysqldump: Got error: 1045: Access denied for user 'ops'@'localhost' (using password: NO) when trying to connect", "crit")];
+    const dbName = a.find((t) => !t.startsWith("-")) ?? "students", data = sqlData(x.p), ver = x.p.components.find((k) => /mysql/i.test(k.name))?.version ?? "5.7.31";
+    const tbl = data[dbName];
+    if (!tbl) return [L(`mysqldump: Got error: 1049: Unknown database '${dbName}'`, "crit")];
+    const out: Line_[] = [L(`-- MySQL dump 10.13  Distrib ${ver}, for Linux (x86_64)`), L("--"), L(`-- Host: localhost    Database: ${dbName}`), L("-- ------------------------------------------------------"), L(`-- Server version\t${ver}-log`), L("")];
+    for (const [name, t] of Object.entries(tbl)) {
+      out.push(L(`DROP TABLE IF EXISTS \`${name}\`;`, "", 120), L(`CREATE TABLE \`${name}\` (`), ...t.cols.map((c, i) => L(`  \`${c}\` ${c === "id" || /_id$/.test(c) ? "int(11)" : "varchar(120)"} NOT NULL${i < t.cols.length - 1 ? "," : ""}`)), L(") ENGINE=InnoDB DEFAULT CHARSET=utf8;"), L(""));
+      out.push(L(`INSERT INTO \`${name}\` VALUES ${t.rows.map((r) => `(${r.map((v) => (/^\d+$/.test(v) ? v : `'${v}'`)).join(",")})`).join(",")};`, /password|Summer2019/.test(t.cols.join()) ? "crit" : "", 150), L(""));
+    }
+    return [...out, L("-- Dump completed (a full copy of the data, readable by anyone who can run this command as root)", "crit")];
+  },
 };
 export const LINUX_HELP: Record<string, string> = { ls: "list files", cat: "show a file", cd: "change directory", grep: "search text", ping: "send ICMP echo", traceroute: "trace the path", ss: "list sockets", ps: "list processes", df: "disk space", free: "memory", ip: "addresses and routes", curl: "fetch a URL", systemctl: "service status", journalctl: "system log", sudo: "run as root", mysql: "database client" };
-export const linuxNames = (p: Profile) => Object.keys(LINUX).filter((n) => n !== "mysql" || p.family === "sql");
+/** More commands are registered by shellmore.ts, which keeps this file readable. */
+const EXTRA: Record<string, Cmd> = {};
+export function registerLinux(map: Record<string, Cmd>) { Object.assign(EXTRA, map); }
+const APT: Record<string, string> = { ifconfig: "net-tools", netstat: "net-tools", nc: "netcat-openbsd", tree: "tree", telnet: "telnet", dig: "bind9-dnsutils", nslookup: "bind9-dnsutils", host: "bind9-host", whois: "whois", nmap: "nmap", psql: "postgresql-client", traceroute: "traceroute", mysqldump: "mysql-client" };
+/** Ubuntu's own wording for a command that is a real package which is not installed here. */
+export function notFound(name: string, x: X): Out {
+  const pkg = APT[name];
+  if (!pkg) return [L(`${name}: command not found`, "crit")];
+  return [L(`Command '${name}' not found, but can be installed with:`, "crit"), L(""), L(`${userOf(x.p) === "root" ? "" : "sudo "}apt install ${pkg}`)];
+}
+export const linuxNames = (p: Profile) => [...new Set([...Object.keys(LINUX), ...Object.keys(EXTRA)])].filter((n) => n !== "mysql" || p.family === "sql");
 
 export function execLinux(line: string, x: X, sudoed = false): Out {
   const [name, ...a] = tokens(line);
   if (name === "mysql") return mysqlEnter(a, x, sudoed);
-  const f = LINUX[name];
-  if (!f || (name === "mysql" && x.p.family !== "sql")) return [L(`bash: ${name}: command not found`, "crit")];
+  const f = LINUX[name] ?? EXTRA[name];
+  if (!f || (name === "mysql" && x.p.family !== "sql")) return notFound(name, x);
   return f(a, x);
 }
 
@@ -267,7 +309,7 @@ function mysqlEnter(a: string[], x: X, sudoed: boolean): Out {
   return [L("Welcome to the MySQL monitor.  Commands end with ; or \\g."), L(`Your MySQL connection id is ${4000 + (hash(p.hostname) % 900)}`), L(`Server version: ${ver}${p.legacy ? "-log" : ""} MySQL Community Server (GPL)`), L(""), L("Copyright (c) 2000, 2024, Oracle and/or its affiliates."), L(""), L("Oracle is a registered trademark of Oracle Corporation and/or its"), L("affiliates. Other names may be trademarks of their respective"), L("owners."), L(""), L("Type 'help;' or '\\h' for help. Type '\\c' to clear the current input statement."), ...(p.legacy ? [L(""), L("Connected as root with no password: the root account has an empty password on this server.", "crit")] : []), L("")];
 }
 interface Tbl { cols: string[]; rows: string[][] }
-function sqlData(p: Profile): Record<string, Record<string, Tbl>> {
+export function sqlData(p: Profile): Record<string, Record<string, Tbl>> {
   const bad = p.legacy;
   const names = ["Asha Verma", "Rohan Iyer", "Meera Nair", "Kabir Shah", "Ishita Rao", "Dev Malhotra"];
   const phone = (i: number) => (bad ? `98${String(76543210 + i * 1117).slice(0, 8)}` : `XXXXXX${String(3412 + i * 91).slice(0, 4)}`);

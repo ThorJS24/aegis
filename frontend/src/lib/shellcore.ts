@@ -7,7 +7,8 @@ import { hash, links, profileOf, type Ctx, type Line, type Profile, type Tone } 
 
 export interface Result { lines: Line[]; clear?: boolean; interrupt?: (printed: number) => Line[] }
 /** What a console remembers between commands. */
-export interface Shell { cwd: string; mode?: "exec" | "priv" | "config" | "mysql"; sql?: string; db?: string; host?: string }
+/** `fs` holds files the user created or changed (null means removed), `dirs` the directories they made, `env` the variables they exported. */
+export interface Shell { cwd: string; mode?: "exec" | "priv" | "config" | "cfgif" | "mysql"; sql?: string; db?: string; host?: string; fs?: Record<string, string | null>; dirs?: string[]; env?: Record<string, string>; iface?: string }
 export interface X { c: Ctx; p: Profile; sh: Shell; raw: string }
 export type Out = Line[] | Result;
 export type Cmd = (a: string[], x: X) => Out;
@@ -35,7 +36,7 @@ export function newShell(p: Profile): Shell {
 
 export function promptOf(p: Profile, sh: Shell): string {
   const host = sh.host ?? p.hostname;
-  if (p.family === "netos") return `${host}${sh.mode === "config" ? "(config)#" : sh.mode === "priv" ? "#" : ">"}`;
+  if (p.family === "netos") return `${host}${sh.mode === "cfgif" ? "(config-if)#" : sh.mode === "config" ? "(config)#" : sh.mode === "priv" ? "#" : ">"}`;
   if (p.family === "windows") return `${sh.cwd}>`;
   if (sh.mode === "mysql") return sh.sql ? "    ->" : "mysql>";
   if (p.family === "gateway") return `${host}>`;
