@@ -45,8 +45,8 @@ export function IncidentFiles({ id, files, canAct, isAdmin, closed }: { id: numb
                   {f.scanned === "clean" && <Badge tone="low"><ShieldCheck size={11} />Scanned clean</Badge>}
                 </div>
               </div>
-              <button onClick={() => get(f)} aria-label={`Download ${f.name}`} title="Download" className="size-8 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-surface2"><Download size={15} /></button>
-              {canAct && (!closed || isAdmin) && <button onClick={() => confirm(`Remove ${f.name}? The audit trail keeps its hash.`) && remove.mutate(f.id)} aria-label={`Remove ${f.name}`} title="Remove" className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
+              <button type="button" onClick={() => get(f)} aria-label={`Download ${f.name}`} title="Download" className="size-8 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-surface2"><Download size={15} /></button>
+              {canAct && (!closed || isAdmin) && <button type="button" onClick={() => confirm(`Remove ${f.name}? The audit trail keeps its hash.`) && remove.mutate(f.id)} aria-label={`Remove ${f.name}`} title="Remove" className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
             </li>
           ))}
         </ul>

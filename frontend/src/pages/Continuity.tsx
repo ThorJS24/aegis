@@ -58,7 +58,7 @@ export default function Continuity({ me }: { me: Me }) {
                     <td className="px-3 py-3 num">{date(r.backup_last) || "–"}{r.backup_gap && <Badge tone="crit" className="ml-2">Older than RPO</Badge>}</td>
                     <td className="px-3 py-3"><div className="flex items-center gap-2"><Badge tone={resultTone[r.test_result]} className="capitalize">{r.test_result}</Badge><span className="text-muted num text-xs">{date(r.last_test)}</span>{r.test_overdue && <Badge tone="high">Overdue</Badge>}</div></td>
                     <td className="px-5 py-3 text-right whitespace-nowrap">{canAct && <Button size="sm" variant="ghost" onClick={() => setF({ ...r, backup_last: date(r.backup_last), last_test: date(r.last_test) })}>Edit</Button>}
-                      {me.role === "admin" && <button aria-label={`Remove ${r.system}`} onClick={() => confirm(`Remove ${r.system}?`) && remove.mutate(r.id)} className="size-8 inline-grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}</td>
+                      {me.role === "admin" && <button type="button" aria-label={`Remove ${r.system}`} onClick={() => confirm(`Remove ${r.system}?`) && remove.mutate(r.id)} className="size-8 inline-grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}</td>
                   </tr>
                 ))}
               </tbody>

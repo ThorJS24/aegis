@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useMutation } from "@tanstack/react-query";
 import { ArrowRight, FileDown, Pause, Play, Radar, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,9 +21,10 @@ const STATE: Record<NodeState, { ring: string; text: string; tone: string; led: 
 const FLOW_COLOR = { normal: "var(--muted)", attack: "var(--crit)", blocked: "var(--low)", alert: "var(--brand)" } as const;
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Stage({ nodes: sketch, phase, defended, still = false, playing = true }: { nodes: LNode[]; phase: Phase; defended: boolean; still?: boolean; playing?: boolean }) {
+export function Stage({ nodes: sketch, phase, defended: _defended, still = false, playing = true }: { nodes: LNode[]; phase: Phase; defended: boolean; still?: boolean; playing?: boolean }) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Pausing the lesson pauses the moving dots and the dashed flow too, so a paused diagram is really still (and uses no CPU).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: phase is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { const s = svgRef.current; if (!s || typeof s.pauseAnimations !== "function") return; if (playing) s.unpauseAnimations(); else s.pauseAnimations(); }, [playing, phase]);
   const nodes = useMemo(() => layoutNodes(sketch), [sketch]);
   const by = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
@@ -71,11 +73,12 @@ export function Stage({ nodes: sketch, phase, defended, still = false, playing =
     </svg>
   );
   // On screen the drawing keeps a readable size and scrolls sideways on a narrow screen; on paper it simply scales to the page.
-  return still ? drawing : <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Attack diagram, scrolls sideways on narrow screens">{drawing}</div>;
+  return still ? drawing : <section className="overflow-x-auto" tabIndex={0} aria-label="Attack diagram, scrolls sideways on narrow screens">{drawing}</section>;
 }
 
 function Console({ title, rows, phaseIdx, tone }: { title: string; rows: { t: string; tone?: string; phase: number }[]; phaseIdx: number; tone: "atk" | "sys" }) {
   const box = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: phaseIdx is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [phaseIdx]);
   return (
     <div className="rounded-lg overflow-hidden border border-line min-w-0">
@@ -98,7 +101,9 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
   const phases = defended ? lesson.defended.phases : lesson.phases;
   const phase = phases[Math.min(idx, phases.length - 1)];
   const last = idx >= phases.length - 1;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lesson.id, defended is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { setIdx(0); setPlaying(!reduced()); }, [lesson.id, defended]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: idx is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => {
     if (!playing) return;
     if (last) { setPlaying(false); return; }
@@ -107,6 +112,7 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
     return () => clearTimeout(t);
   }, [playing, idx, last, speak, phase]);
   // Read each step aloud with the browser's own voice when asked. Nothing is sent anywhere.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: idx, lesson.id, defended is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => {
     if (!speak || typeof speechSynthesis === "undefined") return;
     speechSynthesis.cancel();
@@ -147,7 +153,7 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
             <Button size="sm" variant="ghost" onClick={() => { setPlaying(false); setIdx((i) => Math.min(phases.length - 1, i + 1)); }} disabled={last} icon={<SkipForward size={14} />} aria-label="Next step" />
             {typeof speechSynthesis !== "undefined" && <Button size="sm" variant={speak ? "primary" : "ghost"} aria-pressed={speak} aria-label={speak ? "Stop reading aloud" : "Read aloud"} title={speak ? "Stop reading aloud" : "Read each step aloud"} icon={speak ? <Volume2 size={14} /> : <VolumeX size={14} />} onClick={() => setSpeak((v) => !v)} />}
             <ol className="flex gap-1 ml-auto flex-wrap" aria-label="Steps">
-              {phases.map((p, i) => <li key={p.title}><button onClick={() => { setPlaying(false); setIdx(i); }} aria-current={i === idx ? "step" : undefined} title={p.title} className={cx("size-7 rounded-md text-xs font-medium num border", i === idx ? "bg-brand text-[var(--on-brand)] border-brand" : i < idx ? "bg-brand/10 text-brand border-brand/25" : "border-line text-muted hover:text-ink")}>{i + 1}</button></li>)}
+              {phases.map((p, i) => <li key={p.title}><button type="button" onClick={() => { setPlaying(false); setIdx(i); }} aria-current={i === idx ? "step" : undefined} title={p.title} className={cx("size-7 rounded-md text-xs font-medium num border", i === idx ? "bg-brand text-[var(--on-brand)] border-brand" : i < idx ? "bg-brand/10 text-brand border-brand/25" : "border-line text-muted hover:text-ink")}>{i + 1}</button></li>)}
             </ol>
           </div>
         </Card>

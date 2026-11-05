@@ -1,6 +1,6 @@
 {
-  "_comment": "Gzipped kilobytes. Set about 8 percent above the size when this was introduced, so normal work fits and a large accidental import does not.",
+  "_comment": "Gzipped kilobytes. Set about 8 percent above the size when this was introduced, so normal work fits and a large accidental import does not. Total raised from 690 to 720 for the console emulator, the design and scope pages and the capacity and anchoring panels.",
   "firstLoadGzipKB": 250,
   "maxChunkGzipKB": 100,
-  "totalGzipKB": 690
+  "totalGzipKB": 720
 }

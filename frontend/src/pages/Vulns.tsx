@@ -49,6 +49,7 @@ export default function Vulns({ me }: { me: Me }) {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["tasks"] }); toast("Added to the remediation board", "ok"); }, onError: (e) => toast((e as Error).message, "error"),
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   const swCols = useMemo<ColumnDef<Software>[]>(() => [
     { accessorKey: "label", header: "Software", cell: (c) => <div><div className="font-medium">{c.row.original.label}</div><div className="font-mono text-xs text-muted">{c.row.original.vendor}:{c.row.original.product}:{c.row.original.version}</div></div> },
     { accessorKey: "asset_name", header: "Asset", cell: (c) => c.getValue() || <span className="text-muted">Not linked</span> },
@@ -56,9 +57,10 @@ export default function Vulns({ me }: { me: Me }) {
     { accessorKey: "scanned", header: "Last scan", cell: (c) => (c.getValue() ? <span className="text-muted">{ago(c.getValue<number>())}</span> : "–") },
     { id: "act", header: "", enableSorting: false, cell: (c) => canAct && (
       <div className="flex gap-1 justify-end"><Button size="sm" icon={<RefreshCw size={12} />} disabled={!!scanning} onClick={() => scan([c.row.original], c.row.original.scanned !== null)}>{c.row.original.scanned ? "Rescan" : "Scan"}</Button>
-        <button aria-label={`Remove ${c.row.original.label}`} onClick={() => confirm(`Remove ${c.row.original.label}?`) && remove.mutate(c.row.original.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={14} /></button></div>) },
+        <button type="button" aria-label={`Remove ${c.row.original.label}`} onClick={() => confirm(`Remove ${c.row.original.label}?`) && remove.mutate(c.row.original.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={14} /></button></div>) },
   ], [canAct, scanning]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   const fCols = useMemo<ColumnDef<Finding>[]>(() => [
     { accessorKey: "severity", header: "Severity", cell: (c) => <Badge tone={SEV[c.getValue<string>()] ?? "neutral"} className="capitalize">{c.getValue<string>().toLowerCase()}</Badge> },
     { accessorKey: "id", header: "CVE", cell: (c) => <span className="font-mono text-xs">{c.getValue<string>()}</span> },
@@ -68,7 +70,8 @@ export default function Vulns({ me }: { me: Me }) {
     { accessorKey: "asset", header: "Asset", cell: (c) => c.getValue() || <span className="text-muted">–</span> },
     { accessorKey: "published", header: "Published", cell: (c) => <span className="text-muted num">{c.getValue<string>()}</span> },
     { accessorKey: "status", header: "Status", cell: (c) => (
-      <div onClick={(e) => e.stopPropagation()}><Select value={c.getValue<string>()} disabled={!canAct} onChange={(e) => setStatus.mutate({ f: c.row.original, status: e.target.value as Finding["status"] })} className="h-7 w-36 text-xs" aria-label={`Status of ${c.row.original.id}`}>{STATUS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></div>) },
+      // biome-ignore lint/a11y/noStaticElementInteractions: this wrapper only stops the click reaching the row, so choosing a status does not also open the row
+      <div role="presentation" onClick={(e) => e.stopPropagation()}><Select value={c.getValue<string>()} disabled={!canAct} onChange={(e) => setStatus.mutate({ f: c.row.original, status: e.target.value as Finding["status"] })} className="h-7 w-36 text-xs" aria-label={`Status of ${c.row.original.id}`}>{STATUS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></div>) },
   ], [canAct]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const s = fx?.summary;

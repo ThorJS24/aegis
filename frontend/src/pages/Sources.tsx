@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, Cpu, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Card, CardHeader, Empty, Input, Label, Modal, PageHeader, Select, Skeleton, useToast } from "../components/ui";
+import { Badge, Button, Card, CardHeader, Empty, Input, Label, Modal, PageHeader, Select, Skeleton, useToast, GroupLabel } from "../components/ui";
 import { del, post } from "../lib/api";
 import { ago } from "../lib/format";
 import { useDevices } from "../lib/queries";
@@ -66,7 +66,7 @@ export default function Sources({ me, embedded }: { me: Me; embedded?: boolean }
                     <td className="px-3 py-3 capitalize text-muted">{d.kind}</td>
                     <td className="px-3 py-3 num">{d.readings}</td>
                     <td className="px-3 py-3">{d.last_seen ? <Badge tone={Date.now() / 1000 - d.last_seen < 120 ? "low" : "neutral"} dot>{ago(d.last_seen)}</Badge> : <span className="text-muted">Never</span>}</td>
-                    <td className="px-5 py-3 text-right">{me.role === "admin" && <button onClick={() => confirm(`Remove ${d.name}?`) && remove.mutate(d.id)} aria-label={`Remove ${d.name}`} className="size-8 inline-grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}</td>
+                    <td className="px-5 py-3 text-right">{me.role === "admin" && <button type="button" onClick={() => confirm(`Remove ${d.name}?`) && remove.mutate(d.id)} aria-label={`Remove ${d.name}`} className="size-8 inline-grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -98,9 +98,9 @@ export default function Sources({ me, embedded }: { me: Me; embedded?: boolean }
           <div className="space-y-4">
             <div className="rounded-lg border border-med/40 bg-med/5 px-4 py-3 text-sm">Copy the secret now. It is not shown again.</div>
             {([["Device ID", created.id], ["Secret", created.secret]] as const).map(([k, v]) => (
-              <div key={k}><Label>{k}</Label><div className="flex gap-2"><code className="flex-1 font-mono text-xs px-3 py-2.5 rounded-lg bg-surface2 border border-line break-all">{v}</code><button onClick={() => copy(v)} aria-label={`Copy ${k}`} className="size-10 grid place-items-center rounded-lg border border-line hover:bg-surface2 text-muted"><Copy size={14} /></button></div></div>
+              <div key={k}><GroupLabel>{k}</GroupLabel><div className="flex gap-2"><code className="flex-1 font-mono text-xs px-3 py-2.5 rounded-lg bg-surface2 border border-line break-all">{v}</code><button type="button" onClick={() => copy(v)} aria-label={`Copy ${k}`} className="size-10 grid place-items-center rounded-lg border border-line hover:bg-surface2 text-muted"><Copy size={14} /></button></div></div>
             ))}
-            <div><Label>Example (Python)</Label><pre className="font-mono text-[11.5px] leading-relaxed p-3 rounded-lg bg-surface2 border border-line overflow-x-auto">{SNIPPET(created.id, created.secret)}</pre></div>
+            <div><GroupLabel>Example (Python)</GroupLabel><pre className="font-mono text-[11.5px] leading-relaxed p-3 rounded-lg bg-surface2 border border-line overflow-x-auto">{SNIPPET(created.id, created.secret)}</pre></div>
             <div className="flex justify-end"><Button variant="primary" onClick={close}>Done</Button></div>
           </div>
         )}

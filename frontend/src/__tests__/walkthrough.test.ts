@@ -138,7 +138,7 @@ describe("realistic console output", () => {
   it("traces the route along the links of the map", () => {
     const out = text(run("traceroute fw", c, p, newShell(p)));
     expect(out).toMatch(/^traceroute to /);
-    expect(out).toMatch(/ 1  /);
+    expect(out).toMatch(/ 1 {2}/);
   });
   it("walks IOS-style modes and abbreviations", () => {
     const f = ctx("fw"), fp = profileOf(f), sh = newShell(fp);

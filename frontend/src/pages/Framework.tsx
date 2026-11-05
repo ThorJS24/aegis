@@ -34,13 +34,13 @@ export default function Framework() {
   const group = GROUPS.find((g) => g.tabs.some((t) => pathname.startsWith(t.to))) ?? GROUPS[0];
   return (
     <div>
-      <div className="no-print -mt-1 mb-3 flex flex-wrap gap-1.5" role="navigation" aria-label="Framework areas">
+      <nav className="no-print -mt-1 mb-3 flex flex-wrap gap-1.5" aria-label="Framework areas">
         {GROUPS.map((g) => (
           <NavLink key={g.name} to={g.tabs[0].to}
             className={cx("h-7 px-3 rounded-full text-xs font-medium border transition-colors grid items-center", g === group ? "bg-brand/12 text-ink border-brand/40" : "text-muted border-line hover:text-ink hover:bg-surface2")}
             aria-current={g === group ? "page" : undefined}>{g.name}</NavLink>
         ))}
-      </div>
+      </nav>
       <nav className="no-print flex gap-1 border-b border-line mb-7 overflow-x-auto" aria-label={`${group.name} sections`}>
         {group.tabs.map((t) => (
           <NavLink key={t.to} to={t.to}

@@ -25,6 +25,7 @@ export default function Learn({ me }: { me: Me }) {
     if (live && !confirm("This part runs a real simulated attack. It adds simulated events, alerts and an incident to this installation's data. They are labelled Simulated and can be removed under Settings, Reset demo data. Continue?")) return;
     presenter.start({ only: chosen.map((p) => p.id), live });
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sp is a trigger: the effect re-runs when it changes and does not read the value
   const done = useMemo(() => new Set(tourStore.finished()), [sp]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -75,7 +76,7 @@ export default function Learn({ me }: { me: Me }) {
         <div className="flex items-baseline justify-between gap-4"><h2 id="lessons-h" className="text-sm font-semibold">Attack lessons</h2><span className="text-xs text-muted">{LESSONS.length} lessons, {LESSONS.filter((l) => l.scenario).length} with a live simulator scenario</span></div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2" role="tablist" aria-label="Attack lessons">
           {LESSONS.map((l, i) => (
-            <button key={l.id} role="tab" aria-selected={l.id === lesson.id} onClick={() => setSp({ lesson: l.id }, { replace: true })}
+            <button type="button" key={l.id} role="tab" aria-selected={l.id === lesson.id} onClick={() => setSp({ lesson: l.id }, { replace: true })}
               className={cx("text-left rounded-xl border p-3 transition-colors", l.id === lesson.id ? "border-brand bg-brand/5" : "border-line bg-surface hover:bg-surface2")}>
               <div className="text-[11px] text-muted num">{String(i + 1).padStart(2, "0")}</div>
               <div className="text-[13px] font-medium leading-tight mt-0.5">{l.title}</div>

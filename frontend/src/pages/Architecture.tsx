@@ -92,6 +92,7 @@ export default function Architecture() {
       <div data-tour="arch-head"><PageHeader title="Tech stack" sub="The whole system as one diagram. Click a box to open what is really behind it: the live database schema, every API endpoint, the request shield, the keys." actions={<Button variant="primary" size="sm" icon={<Play size={13} />} onClick={play}>Trace a request</Button>} /></div>
       <Card className="p-3 sm:p-5" data-tour="arch-map">
         <p className="sm:hidden text-sm text-muted leading-relaxed p-2">The system diagram needs a wider screen. On a phone, pick a layer below; each opens the same live detail.</p>
+        {/* biome-ignore lint/a11y/useSemanticElements: an SVG diagram: its boxes are focusable groups acting as buttons, which have no native SVG equivalent */}
         <svg viewBox="0 0 900 410" className="hidden sm:block w-full h-auto" role="group" aria-label="System architecture. Each box is a button that opens details below.">
           <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1l8 4-8 4z" fill="var(--muted)" /></marker><marker id="arrow-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1l8 4-8 4z" fill="var(--brand)" /></marker></defs>
           {EDGES.map(([a, b, dashed]) => {
@@ -103,6 +104,7 @@ export default function Architecture() {
           {NODES.map((n) => {
             const sel = n.id === node.id, on = lit?.has(n.id), I = n.icon;
             return (
+              // biome-ignore lint/a11y/useSemanticElements: an SVG diagram: its boxes are focusable groups acting as buttons, which have no native SVG equivalent
               <g key={n.id} data-node={n.id} role="button" tabIndex={0} aria-pressed={sel} aria-label={`${n.title}: ${n.sub}`} className="cursor-pointer outline-none group"
                 onClick={() => setSp({ open: n.id }, { replace: true })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSp({ open: n.id }, { replace: true }); } }}>
                 <rect x={n.x - NW / 2} y={n.y - NH / 2} width={NW} height={NH} rx="10" fill={sel ? "color-mix(in srgb, var(--brand) 8%, var(--surface))" : "var(--surface)"} stroke={sel || on ? "var(--brand)" : "var(--line)"} strokeWidth={sel || on ? 2 : 1} className="group-hover:stroke-[var(--brand)] group-focus-visible:stroke-[var(--brand)]" style={{ transition: "stroke 0.2s" }} />
@@ -119,7 +121,7 @@ export default function Architecture() {
 
       <section aria-labelledby="arch-h" data-tour="arch-detail" className="space-y-4">
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Layers">
-          {NODES.map((n) => <button key={n.id} role="tab" aria-selected={n.id === node.id} onClick={() => setSp({ open: n.id }, { replace: true })} className={cx("h-8 px-3 rounded-lg border text-xs font-medium", n.id === node.id ? "border-brand bg-brand/10 text-ink" : "border-line text-muted hover:text-ink hover:bg-surface2")}>{n.title}</button>)}
+          {NODES.map((n) => <button type="button" key={n.id} role="tab" aria-selected={n.id === node.id} onClick={() => setSp({ open: n.id }, { replace: true })} className={cx("h-8 px-3 rounded-lg border text-xs font-medium", n.id === node.id ? "border-brand bg-brand/10 text-ink" : "border-line text-muted hover:text-ink hover:bg-surface2")}>{n.title}</button>)}
         </div>
         <div>
           <h2 id="arch-h" className="text-lg font-semibold tracking-tight">{node.head}</h2>

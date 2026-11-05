@@ -224,7 +224,7 @@ export default function Overview({ me }: { me?: Me }) {
         </div>
       )}
       {layout.order.filter((id) => !layout.hidden.includes(id)).map((id) => <Fragment key={id}>{parts[id]}</Fragment>)}
-      {layout.hidden.length > 0 && <p className="text-xs text-muted">{layout.hidden.length} section{layout.hidden.length > 1 ? "s are" : " is"} hidden. <button className="text-brand hover:underline" onClick={() => setCustomise(true)}>Customise this page</button>.</p>}
+      {layout.hidden.length > 0 && <p className="text-xs text-muted">{layout.hidden.length} section{layout.hidden.length > 1 ? "s are" : " is"} hidden. <button type="button" className="text-brand hover:underline" onClick={() => setCustomise(true)}>Customise this page</button>.</p>}
       <GuidedDemo open={demo} onClose={() => setDemo(false)} canRun={!!me && me.role !== "viewer"} />
       <CustomiseOverview open={customise} onClose={() => setCustomise(false)} />
     </div>

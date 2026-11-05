@@ -113,7 +113,7 @@ export function DriftCard() {
                     <div><dt className="text-muted">Flagged</dt><dd className="num font-semibold text-sm">{m.flag_rate === null ? "–" : pct(m.flag_rate, 0)}</dd></div>
                     <div><dt className="text-muted">Expected</dt><dd className="num font-semibold text-sm">{pct(m.base_flag_rate, 0)}</dd></div>
                   </dl>
-                  <div aria-label={`PSI trend for ${m.label}`}>{hist.length > 1 ? <Spark data={hist} height={32} color={m.status === "drift" ? "var(--crit)" : "var(--brand)"} /> : <span className="text-xs text-muted">No trend yet</span>}</div>
+                  <div role="img" aria-label={`PSI trend for ${m.label}`}>{hist.length > 1 ? <Spark data={hist} height={32} color={m.status === "drift" ? "var(--crit)" : "var(--brand)"} /> : <span className="text-xs text-muted">No trend yet</span>}</div>
                 </li>
               );
             })}

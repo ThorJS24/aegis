@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useQuery } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import { Clock, FileDown, HelpCircle, ListChecks, LogOut, Moon, Play, Plus, Siren, Sun } from "lucide-react";

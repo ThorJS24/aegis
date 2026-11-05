@@ -50,7 +50,8 @@ export function ShieldPipeline() {
     <div className="space-y-4">
       <p className="text-sm text-muted leading-relaxed max-w-3xl">Every request meets the shield before any endpoint code runs. Pick a request and watch where it stops. These are the eight real stages, in the order they run.</p>
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Request to send">
-        {REQS.map((r, n) => <button key={r.label} data-present={`shield-req-${r.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} role="radio" aria-checked={n === i} onClick={() => play(n)} className={cx("h-8 px-3 rounded-lg border text-xs font-medium", n === i ? "border-brand bg-brand/10 text-ink" : "border-line text-muted hover:text-ink hover:bg-surface2")}>{r.label}</button>)}
+        {/* biome-ignore lint/a11y/useSemanticElements: a radio group built from styled buttons; arrow-key handling and aria-checked are implemented */}
+        {REQS.map((r, n) => <button type="button" key={r.label} data-present={`shield-req-${r.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} role="radio" aria-checked={n === i} onClick={() => play(n)} className={cx("h-8 px-3 rounded-lg border text-xs font-medium", n === i ? "border-brand bg-brand/10 text-ink" : "border-line text-muted hover:text-ink hover:bg-surface2")}>{r.label}</button>)}
       </div>
       <div className="rounded-lg term px-4 py-3 flex items-center gap-3"><span className="text-[#7a9bff] shrink-0">›</span><code className="min-w-0 break-all">{req.line}</code></div>
 

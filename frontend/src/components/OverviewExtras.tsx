@@ -43,8 +43,8 @@ export function OverviewExtras() {
     {!hideTour && (
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
         <Compass size={16} className="text-brand" /><span className="flex-1 min-w-48">New here? A two-minute tour shows where everything is. Press <kbd className="font-mono text-xs border border-line rounded px-1">?</kbd> any time for shortcuts and a glossary.</span>
-        <button className="text-brand underline underline-offset-2" onClick={() => setTour(true)}>Take the tour</button>
-        <button aria-label="Dismiss the tour prompt" onClick={dismiss} className="size-7 grid place-items-center rounded text-muted hover:text-ink"><X size={14} /></button>
+        <button type="button" className="text-brand underline underline-offset-2" onClick={() => setTour(true)}>Take the tour</button>
+        <button type="button" aria-label="Dismiss the tour prompt" onClick={dismiss} className="size-7 grid place-items-center rounded text-muted hover:text-ink"><X size={14} /></button>
       </div>
     )}
     <HelpCenter open={tour} onClose={() => { setTour(false); dismiss(); }} start="tour" />

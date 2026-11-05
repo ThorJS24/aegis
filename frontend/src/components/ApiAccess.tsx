@@ -52,7 +52,7 @@ function Tokens({ me }: { me: Me }) {
             <li key={t.id} className="px-5 py-3 flex flex-wrap items-center gap-3">
               <div className="flex-1 min-w-48"><div className="text-sm font-medium">{t.name}</div><div className="text-xs text-muted num">{t.prefix}… · expires {new Date(t.expires * 1000).toLocaleDateString()} · {t.last_used ? `used ${ago(t.last_used)}` : "never used"}</div></div>
               <Badge tone={t.role === "analyst" ? "med" : "neutral"} className="capitalize">{t.role}{t.role === "analyst" ? " (can write)" : " (read-only)"}</Badge>
-              <button aria-label={`Revoke ${t.name}`} onClick={() => confirm(`Revoke ${t.name}? Anything using it stops working.`) && revoke.mutate(t.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Revoke ${t.name}`} onClick={() => confirm(`Revoke ${t.name}? Anything using it stops working.`) && revoke.mutate(t.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>
@@ -84,12 +84,12 @@ function Reference() {
   return (
     <Card>
       <CardHeader title="API reference" sub={data?.howto ?? "Loading"} action={<Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter endpoints" aria-label="Filter endpoints" className="w-56 h-8" />} />
-      <div className="max-h-96 overflow-y-auto border-t border-line" tabIndex={0} role="region" aria-label="API endpoints">
+      <section className="max-h-96 overflow-y-auto border-t border-line" tabIndex={0} aria-label="API endpoints">
         <table className="w-full text-sm"><tbody className="divide-y divide-line">
           {list.slice(0, 300).map((e) => <tr key={e.method + e.path}><td className="pl-5 py-2 w-20"><Badge tone={tone[e.method as keyof typeof tone] ?? "neutral"}>{e.method}</Badge></td><td className="py-2 font-mono text-xs break-all">{e.path}</td><td className="py-2 text-xs text-muted hidden sm:table-cell">{e.tag}</td><td className="pr-5 py-2 text-xs text-muted text-right">{e.auth}</td></tr>)}
         </tbody></table>
         {data && list.length === 0 && <p className="p-5 text-sm text-muted">No endpoint matches.</p>}
-      </div>
+      </section>
     </Card>
   );
 }
@@ -118,7 +118,7 @@ function Webhooks() {
               <div className="flex-1 min-w-56"><div className="text-sm font-mono break-all">{h.url}</div><div className="text-xs text-muted">{h.events.join(", ")}{h.last ? ` · last ${h.last.ok ? "delivered" : "failed"} ${ago(h.last.ts)}` : " · no deliveries yet"}</div></div>
               {h.last && <Badge tone={h.last.ok ? "low" : "crit"}>{h.last.ok ? "OK" : "Failing"}</Badge>}
               <Button size="sm" icon={<Send size={13} />} loading={test.isPending && test.variables === h.id} onClick={() => test.mutate(h.id)}>Send test</Button>
-              <button aria-label={`Delete webhook ${h.url}`} onClick={() => confirm("Delete this webhook?") && remove.mutate(h.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Delete webhook ${h.url}`} onClick={() => confirm("Delete this webhook?") && remove.mutate(h.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>

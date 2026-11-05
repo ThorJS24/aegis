@@ -42,7 +42,7 @@ export function GettingStarted({ me, overview }: { me: Me; overview: Overview })
     <Card className="p-5" aria-label="Getting started">
       <div className="flex items-start justify-between gap-4">
         <div><h2 className="font-semibold">Getting started</h2><p className="text-sm text-muted mt-0.5">{done} of {steps.length} done. Next: <Link to={next.to} className="text-brand hover:underline">{next.title}</Link></p></div>
-        <button aria-label="Hide getting started" title="Hide" onClick={() => { setHidden(true); try { localStorage.setItem(KEY, "off"); } catch { /* ignore */ } }} className="size-8 grid place-items-center rounded-lg text-muted hover:bg-surface2"><X size={15} /></button>
+        <button type="button" aria-label="Hide getting started" title="Hide" onClick={() => { setHidden(true); try { localStorage.setItem(KEY, "off"); } catch { /* ignore */ } }} className="size-8 grid place-items-center rounded-lg text-muted hover:bg-surface2"><X size={15} /></button>
       </div>
       <Bar value={(done / steps.length) * 100} className="mt-3" height={5} />
       <ol className="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1">

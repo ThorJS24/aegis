@@ -44,7 +44,9 @@ export function MapCompare({ data, onClose }: { data: NetworkState; onClose: () 
   const lesson = LESSONS.find((l) => l.id === lid)!;
   const steps = Math.max(lesson.phases.length, lesson.defended.phases.length);
   const last = idx >= steps - 1;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lid is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { setIdx(0); setPlaying(!reduced()); }, [lid]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: idx is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => {
     if (!playing) return;
     if (last) { setPlaying(false); return; }
@@ -56,7 +58,7 @@ export function MapCompare({ data, onClose }: { data: NetworkState; onClose: () 
   const right = lesson.defended.phases[Math.min(idx, lesson.defended.phases.length - 1)];
   const you = data.analysis.score;
   return (
-    <div className="border-b border-line bg-surface2 p-4 space-y-3" role="region" aria-label="Side-by-side attack comparison">
+    <section className="border-b border-line bg-surface2 p-4 space-y-3" aria-label="Side-by-side attack comparison">
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="Attack to compare" value={lid} onChange={(e) => setLid(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2 text-xs">{LESSONS.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}</select>
         <Button size="sm" variant="ghost" icon={<SkipBack size={14} />} aria-label="Previous step" disabled={idx === 0} onClick={() => { setPlaying(false); setIdx((i) => Math.max(0, i - 1)); }} />
@@ -64,12 +66,12 @@ export function MapCompare({ data, onClose }: { data: NetworkState; onClose: () 
           : <Button size="sm" variant="primary" icon={playing ? <Pause size={13} /> : <Play size={13} />} onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Play"}</Button>}
         <Button size="sm" variant="ghost" icon={<SkipForward size={14} />} aria-label="Next step" disabled={last} onClick={() => { setPlaying(false); setIdx((i) => Math.min(steps - 1, i + 1)); }} />
         <span className="text-xs text-muted num">Step {idx + 1} of {steps}</span>
-        <button data-present="map-compare-close" onClick={onClose} aria-label="Close comparison" className="ml-auto size-8 grid place-items-center rounded-lg text-muted hover:bg-surface"><X size={15} /></button>
+        <button type="button" data-present="map-compare-close" onClick={onClose} aria-label="Close comparison" className="ml-auto size-8 grid place-items-center rounded-lg text-muted hover:bg-surface"><X size={15} /></button>
       </div>
       <div className="grid lg:grid-cols-2 gap-3">
         <div className="space-y-2 min-w-0"><Side flagged title="Your map, no defences" score={you} tone={you >= 70 ? "low" : "crit"} nodes={data.nodes} edges={data.edges} data={data} phase={left} lesson={lesson} /><p className={cx("text-xs leading-relaxed min-h-10")} aria-live="polite"><span className="font-medium">{left.title}. </span><span className="text-muted">{left.text}</span></p></div>
         <div className="space-y-2 min-w-0"><Side flagged={false} title="Recommended design, with defences" score={t.segmented.score} tone="low" nodes={t.segmented.nodes} edges={t.segmented.edges} data={{ ...data, nodes: t.segmented.nodes }} phase={right} lesson={lesson} /><p className="text-xs leading-relaxed min-h-10"><span className="font-medium">{right.title}. </span><span className="text-muted">{right.text}</span></p></div>
       </div>
-    </div>
+    </section>
   );
 }

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { Background, BackgroundVariant, Controls, getNodesBounds, getViewportForBounds, Handle, MarkerType, MiniMap, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useQuery } from "@tanstack/react-query";
@@ -132,10 +133,10 @@ export function SchemaDiagram() {
       <div data-tour="arch-tools" className="flex flex-wrap items-center gap-3">
         <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input aria-label="Find a table or column" placeholder="Find a table or column" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9 w-60 h-8 text-xs" /></div>
         <Segmented size="sm" value={domain} onChange={(v) => { setDomain(v); setSel(null); }} options={[{ value: "all", label: "All" }, ...data.domains.filter((d) => data.tables.some((x) => x.domain === d)).map((d) => ({ value: d, label: d }))]} className="max-w-full overflow-x-auto" />
-        <div role="group" aria-label="Schema view" className="inline-flex rounded-lg border border-line overflow-hidden text-xs">
+        <fieldset className="inline-flex rounded-lg border border-line overflow-hidden text-xs"><legend className="sr-only">Schema view</legend>
           <button type="button" onClick={() => setView("diagram")} aria-pressed={view === "diagram"} className={cx("h-8 px-2.5 inline-flex items-center gap-1.5", view === "diagram" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Workflow size={13} />Diagram</button>
           <button type="button" onClick={() => setView("table")} aria-pressed={view === "table"} className={cx("h-8 px-2.5 inline-flex items-center gap-1.5 border-l border-line", view === "table" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Table2 size={13} />Table</button>
-        </div>
+        </fieldset>
         {view === "diagram" && <label className="hidden sm:inline-flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={mini} onChange={(e) => setMini(e.target.checked)} />Mini-map</label>}
         <div className="flex items-center gap-1.5 ml-auto">
           <Button size="sm" variant="ghost" icon={<Download size={13} />} onClick={() => download("aegis-schema.mmd", "text/plain", toMermaid(data.tables.filter((t) => domain === "all" || t.domain === domain), model.rel))}>Mermaid</Button>
@@ -155,7 +156,7 @@ export function SchemaDiagram() {
       </div>
       <div className="grid lg:grid-cols-[minmax(0,1fr)_300px] gap-3 items-start">
         {view === "table" && (
-          <div className="rounded-xl border border-line overflow-auto max-h-[680px]" role="region" aria-label="Database tables" tabIndex={0}>
+          <section className="rounded-xl border border-line overflow-auto max-h-[680px]" aria-label="Database tables" tabIndex={0}>
             <table className="w-full text-sm border-collapse">
               <thead className="text-xs text-muted sticky top-0 bg-surface"><tr className="border-b border-line"><th className="px-3 py-2 text-left">Table</th><th className="px-3 py-2 text-left">Area</th><th className="px-3 py-2 text-right">Rows</th><th className="px-3 py-2 text-right">Columns</th><th className="px-3 py-2 text-right">Links</th></tr></thead>
               <tbody className="divide-y divide-line">
@@ -168,7 +169,7 @@ export function SchemaDiagram() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </section>
         )}
         <div className={cx("h-[460px] sm:h-[680px] rounded-xl border border-line overflow-hidden bg-bg", view === "table" && "hidden")} role="application" aria-label="Database schema diagram. Click a table to inspect it.">
           <ReactFlow key={domain} nodes={model.nodes} edges={model.edges} nodeTypes={nodeTypes} nodesConnectable={false} nodesDraggable colorMode={theme} fitView fitViewOptions={{ padding: 0.03 }} minZoom={0.1} maxZoom={1.6} proOptions={{ hideAttribution: true }}
@@ -196,7 +197,7 @@ export function SchemaDiagram() {
                 <div className="font-medium mb-1.5">Links</div>
                 {mineRel.length === 0 ? <p className="text-muted">Stands alone: no table points to it and it points to none.</p> : (
                   <ul className="space-y-1.5">{mineRel.map((r, i) => (
-                    <li key={i} className="font-mono leading-snug"><button onClick={() => setSel(r.a === t.name ? r.b : r.a)} className="text-left hover:text-brand"><span className={r.a === t.name ? "font-semibold" : ""}>{r.a}.{r.ac}</span> → <span className={r.b === t.name ? "font-semibold" : ""}>{r.b}.{r.bc}</span></button>{!r.hard && <span className="text-muted font-sans"> (by the code)</span>}</li>
+                    <li key={i} className="font-mono leading-snug"><button type="button" onClick={() => setSel(r.a === t.name ? r.b : r.a)} className="text-left hover:text-brand"><span className={r.a === t.name ? "font-semibold" : ""}>{r.a}.{r.ac}</span> → <span className={r.b === t.name ? "font-semibold" : ""}>{r.b}.{r.bc}</span></button>{!r.hard && <span className="text-muted font-sans"> (by the code)</span>}</li>
                   ))}</ul>
                 )}
               </div>

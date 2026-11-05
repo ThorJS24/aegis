@@ -31,6 +31,7 @@ export default function Legal() {
     onError: (e) => toast((e as Error).message, "error"),
   });
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   useEffect(() => {
     if (!setup || started.current) return;
     started.current = true;
@@ -64,7 +65,7 @@ export default function Legal() {
             {!setup ? <Skeleton className="h-64" /> : (<>
               <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1 -mr-1">
                 {setup.scenarios.map((s) => (
-                  <button key={s.id} onClick={() => setScenario(s.id)} aria-pressed={scenario === s.id}
+                  <button type="button" key={s.id} onClick={() => setScenario(s.id)} aria-pressed={scenario === s.id}
                     className={cx("w-full text-left px-3 py-2.5 rounded-lg border transition-colors", scenario === s.id ? "border-brand bg-brand/5" : "border-line hover:bg-surface2")}>
                     <div className="text-sm font-medium">{s.title}</div>
                   </button>

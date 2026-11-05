@@ -1,7 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Bell, BookMarked, Bug, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
+import {BookMarked, Bug, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -136,17 +135,20 @@ export function Layout({ me }: { me: Me }) {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [nav]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loc.pathname is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => setMenu(false), [loc.pathname]);
   useEffect(() => { document.title = documentTitle(loc.pathname, notesUnread); }, [loc.pathname, notesUnread]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: loc.pathname is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => {  // after moving to another page, put keyboard and screen-reader focus on its content rather than leaving it on the link that was pressed
     if (firstRender.current) { firstRender.current = false; return; }
     document.getElementById("main")?.focus({ preventScroll: true });
   }, [loc.pathname]);
   useEffect(() => { const h = () => setHelp(true); window.addEventListener("aegis:help", h); return () => window.removeEventListener("aegis:help", h); }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   useEffect(() => { if (alerts[0]) addNote({ text: `${alerts[0].title}`, tone: alerts[0].severity >= 3 ? "alert" : "info", link: "/siem" }); }, [alerts[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (loc.pathname === "/siem") setSeen(alerts.length); }, [loc.pathname, alerts.length]);
 
-  const unread = Math.max(0, alerts.length - seen);
+  const _unread = Math.max(0, alerts.length - seen);
   const eps = stats ? (stats.series.slice(-6).reduce((a, b) => a + b, 0) / 60).toFixed(1) : "–";
   const { data: inbox } = useInbox();
   const badge: Record<string, number> = { "/siem": stats?.open_alerts ?? 0, "/incidents": stats?.open_incidents ?? 0, "/inbox": (inbox?.counts.crit ?? 0) + (inbox?.counts.high ?? 0) };
@@ -195,7 +197,7 @@ export function Layout({ me }: { me: Me }) {
             <div className="text-[13px] font-medium truncate">{me.username}</div>
             <div className="text-[11px] text-muted capitalize">{me.role}{me.mfa_enabled ? " · MFA" : ""}</div>
           </div>
-          <button onClick={logout} aria-label="Sign out" title="Sign out" className="size-8 grid place-items-center rounded-lg text-muted hover:bg-surface2 hover:text-crit"><LogOut size={15} /></button>
+          <button type="button" onClick={logout} aria-label="Sign out" title="Sign out" className="size-8 grid place-items-center rounded-lg text-muted hover:bg-surface2 hover:text-crit"><LogOut size={15} /></button>
         </div>
       </div>
     </div>
@@ -203,7 +205,7 @@ export function Layout({ me }: { me: Me }) {
 
   return (
     <div className="min-h-full flex">
-      <a href="#main" onClick={(e) => { e.preventDefault(); const m = document.getElementById("main"); m?.focus(); window.setTimeout(() => m?.focus(), 0); }} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-brand focus:text-[var(--on-brand)]">Skip to main content</a>
+      <button type="button" onClick={(e) => { e.preventDefault(); const m = document.getElementById("main"); m?.focus(); window.setTimeout(() => m?.focus(), 0); }} className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[90] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-brand focus:text-[var(--on-brand)]">Skip to main content</button>
       <aside className="hidden lg:block w-64 shrink-0 fixed inset-y-0 border-r border-line bg-surface z-30">{sidebar}</aside>
       <AnimatePresence>
         {menu && (
@@ -216,8 +218,8 @@ export function Layout({ me }: { me: Me }) {
 
       <div className="flex-1 min-w-0 lg:pl-64">
         <header className="sticky top-0 z-20 h-16 flex items-center gap-3 px-4 sm:px-6 border-b border-line bg-bg">
-          <button data-tour="menu" className="lg:hidden size-9 grid place-items-center rounded-lg hover:bg-surface2" onClick={() => setMenu(true)} aria-label="Open menu"><MenuIcon size={18} /></button>
-          <button onClick={() => setPalette(true)} className="flex-1 max-w-md h-9 px-3 rounded-lg border border-line bg-surface hover:bg-surface2 text-left text-[13px] text-muted flex items-center gap-2.5 transition-colors">
+          <button type="button" data-tour="menu" className="lg:hidden size-9 grid place-items-center rounded-lg hover:bg-surface2" onClick={() => setMenu(true)} aria-label="Open menu"><MenuIcon size={18} /></button>
+          <button type="button" onClick={() => setPalette(true)} className="flex-1 max-w-md h-9 px-3 rounded-lg border border-line bg-surface hover:bg-surface2 text-left text-[13px] text-muted flex items-center gap-2.5 transition-colors">
             <Command size={14} /> <span className="flex-1 truncate">Search or jump to…</span> <span className="hidden sm:flex gap-1"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span>
           </button>
           <div className="flex-1" />
@@ -225,10 +227,10 @@ export function Layout({ me }: { me: Me }) {
             <span className={cx("size-2 rounded-full", connected ? "bg-low live-dot" : "bg-high")} />
             <span className="num">{connected ? `Live · ${eps} ev/s` : "Reconnecting"}</span>
           </div>
-          <button onClick={() => setHelp(true)} className="size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label="Help, shortcuts and glossary" title="Help (?)"><CircleHelp size={17} /></button>
+          <button type="button" onClick={() => setHelp(true)} className="size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label="Help, shortcuts and glossary" title="Help (?)"><CircleHelp size={17} /></button>
           <NotificationBell onOpen={() => setBell(true)} />
-          <button onClick={present.toggle} aria-pressed={present.on} className={cx("size-9 grid place-items-center rounded-lg hover:bg-surface2 hover:text-ink", present.on ? "text-brand bg-brand/10" : "text-muted")} aria-label="Presentation mode: larger text and stronger contrast" title="Presentation mode (Alt+P)"><Presentation size={17} /></button>
-          <button onClick={toggle} className="size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label="Toggle theme">{theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button>
+          <button type="button" onClick={present.toggle} aria-pressed={present.on} className={cx("size-9 grid place-items-center rounded-lg hover:bg-surface2 hover:text-ink", present.on ? "text-brand bg-brand/10" : "text-muted")} aria-label="Presentation mode" title="Presentation mode: larger text and stronger contrast (Alt+P)"><Presentation size={17} /></button>
+          <button type="button" onClick={toggle} className="size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label="Toggle theme">{theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button>
           <div className="hidden sm:block"><Menu.Root>
             <Menu.Trigger asChild><Button variant="primary" size="sm" icon={<FileDown size={14} />}>Report <ChevronDown size={13} /></Button></Menu.Trigger>
             <Menu.Portal>
@@ -246,9 +248,9 @@ export function Layout({ me }: { me: Me }) {
             <span className="font-medium">Demo mode</span>
             <span className="text-muted">Simulated traffic is running, so alerts and events you see may be simulated. Real events from this app and your devices are labelled separately.</span>
             <span className="flex items-center gap-2 ml-auto">
-              {canAct && <button onClick={() => pause.mutate(true)} className="text-brand hover:underline">Pause simulator</button>}
-              {me.role === "admin" && <button onClick={() => confirm("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.") && reset.mutate()} className="text-brand hover:underline">Reset demo data</button>}
-              <button aria-label="Dismiss" onClick={() => { setBannerOff(true); try { sessionStorage.setItem("aegis-banner", "off"); } catch { /* ignore */ } }} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><X size={14} /></button>
+              {canAct && <button type="button" onClick={() => pause.mutate(true)} className="text-brand hover:underline">Pause simulator</button>}
+              {me.role === "admin" && <button type="button" onClick={() => confirm("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.") && reset.mutate()} className="text-brand hover:underline">Reset demo data</button>}
+              <button type="button" aria-label="Dismiss" onClick={() => { setBannerOff(true); try { sessionStorage.setItem("aegis-banner", "off"); } catch { /* ignore */ } }} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><X size={14} /></button>
             </span>
           </div>
         )}

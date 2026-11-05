@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "../components/DataTable";
 import { Heatmap } from "../components/Heatmap";
-import { Badge, bandTone, Bar, Button, Card, CardHeader, cx, Drawer, Empty, Input, Label, PageHeader, Segmented, Select, Skeleton, Textarea, useToast } from "../components/ui";
+import { Badge, bandTone, Bar, Button, Card, CardHeader, cx, Drawer, Input, Label, PageHeader, Segmented, Select, Skeleton, Textarea, useToast, GroupLabel } from "../components/ui";
 import { patch } from "../lib/api";
 import { bandColor, cap } from "../lib/format";
 import { useCompliance, useControls, useMeta, useRisks } from "../lib/queries";
@@ -37,7 +37,7 @@ export default function Risks({ me }: { me: Me }) {
       <PageHeader title="Risk register" sub="Risks that apply to your organisation, scored by likelihood and impact, then reduced by the controls you have in place. Live alerts raise likelihood." />
       <div className="grid lg:grid-cols-[340px_minmax(0,1fr)] gap-4 items-start">
         <Card className="lg:sticky lg:top-24">
-          <CardHeader title="Heatmap" sub={cell ? `Likelihood ${cell[0]} × impact ${cell[1]}` : "Select a cell to filter"} action={cell && <button onClick={() => setCell(null)} className="text-xs text-brand hover:underline">Clear</button>} />
+          <CardHeader title="Heatmap" sub={cell ? `Likelihood ${cell[0]} × impact ${cell[1]}` : "Select a cell to filter"} action={cell && <button type="button" onClick={() => setCell(null)} className="text-xs text-brand hover:underline">Clear</button>} />
           <div className="px-5 pb-5">
             {risks ? <Heatmap cells={risks} selected={cell} onSelect={setCell} /> : <Skeleton className="h-64" />}
             <div className="flex flex-wrap gap-x-4 gap-y-1 mt-4 text-xs text-muted">
@@ -109,14 +109,14 @@ function RiskDrawer({ risk, onClose, canEdit }: { risk: Risk | null; onClose: ()
           <section className="space-y-4">
             <h4 className="text-sm font-semibold">Treatment</h4>
             <div className="grid grid-cols-2 gap-4">
-              <div><Label>Likelihood</Label><Segmented value={draft.L as number} onChange={(v) => setDraft({ ...draft, L: v })} options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))} /></div>
-              <div><Label>Impact</Label><Segmented value={draft.I as number} onChange={(v) => setDraft({ ...draft, I: v })} options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))} /></div>
+              <div><GroupLabel>Likelihood</GroupLabel><Segmented value={draft.L as number} onChange={(v) => setDraft({ ...draft, L: v })} options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))} /></div>
+              <div><GroupLabel>Impact</GroupLabel><Segmented value={draft.I as number} onChange={(v) => setDraft({ ...draft, I: v })} options={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))} /></div>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <div><Label>Status</Label><Select value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })} disabled={!canEdit}>{["open", "mitigating", "accepted", "closed"].map((s) => <option key={s} value={s}>{cap(s)}</option>)}</Select></div>
-              <div><Label>Owner</Label><Input value={draft.owner ?? ""} onChange={(e) => setDraft({ ...draft, owner: e.target.value })} disabled={!canEdit} maxLength={60} /></div>
+              <div><Label htmlFor="rk-status">Status</Label><Select id="rk-status" value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })} disabled={!canEdit}>{["open", "mitigating", "accepted", "closed"].map((s) => <option key={s} value={s}>{cap(s)}</option>)}</Select></div>
+              <div><Label htmlFor="rk-owner">Owner</Label><Input id="rk-owner" value={draft.owner ?? ""} onChange={(e) => setDraft({ ...draft, owner: e.target.value })} disabled={!canEdit} maxLength={60} /></div>
             </div>
-            <div><Label>Note</Label><Textarea value={draft.note ?? ""} onChange={(e) => setDraft({ ...draft, note: e.target.value })} disabled={!canEdit} maxLength={500} /></div>
+            <div><Label htmlFor="rk-note">Note</Label><Textarea id="rk-note" value={draft.note ?? ""} onChange={(e) => setDraft({ ...draft, note: e.target.value })} disabled={!canEdit} maxLength={500} /></div>
             {canEdit ? <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save changes</Button></div>
               : <p className={cx("text-xs text-muted")}>You have read-only access.</p>}
           </section>

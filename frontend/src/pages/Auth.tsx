@@ -1,12 +1,13 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { Building2, Check, ChevronLeft, Circle, Cloud, Copy, Cpu, Eye, EyeOff, Fingerprint, GraduationCap, HeartPulse, LogOut, ShieldCheck, Store } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Logo } from "../components/Brand";
 import { Passkeys } from "../components/Passkeys";
-import { Button, cx, Input, Label, Toggle, useToast } from "../components/ui";
+import { Button, cx, Input, Label, Toggle, useToast, GroupLabel } from "../components/ui";
 import { ApiError, get, post, setCsrf } from "../lib/api";
-import { getPasskey, passkeyMessage, passkeysSupported } from "../lib/webauthn";
+import { type GetOptions, getPasskey, passkeyMessage, passkeysSupported } from "../lib/webauthn";
 import type { Me } from "../lib/types";
 
 export function Shell({ children, wide }: { children: ReactNode; wide?: boolean }) {
@@ -67,7 +68,7 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
   const passkey = async () => {
     setBusy(true); setError("");
     try {
-      const o = await post<{ token: string; options: unknown }>("/api/auth/passkeys/login/options");
+      const o = await post<{ token: string; options: GetOptions }>("/api/auth/passkeys/login/options");
       const credential = await getPasskey(o.options);
       const r = await post<{ user: Me }>("/api/auth/passkeys/login/verify", { token: o.token, credential });
       setCsrf(r.user.csrf); onAuthed(r.user);
@@ -123,7 +124,7 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
         </form>
       ) : (
         <div className="space-y-5">
-          <button onClick={() => { setStep("creds"); setError(""); }} className="text-sm text-muted hover:text-ink inline-flex items-center gap-1"><ChevronLeft size={15} />Back</button>
+          <button type="button" onClick={() => { setStep("creds"); setError(""); }} className="text-sm text-muted hover:text-ink inline-flex items-center gap-1"><ChevronLeft size={15} />Back</button>
           <div><h1 className="text-2xl font-semibold tracking-tight">Two-step verification</h1>
             <p className="text-sm text-muted mt-1.5">{backup ? "Enter one of your recovery codes. Each code works once." : "Enter the 6-digit code from your authenticator app."}</p></div>
           {backup ? (
@@ -133,7 +134,7 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
             </form>
           ) : <CodeInput onComplete={verify} busy={busy} />}
           {error && <p role="alert" className="text-sm text-crit">{error}</p>}
-          <button onClick={() => { setBackup(!backup); setError(""); }} className="text-sm text-brand hover:underline">{backup ? "Use the authenticator app instead" : "Lost your phone? Use a recovery code"}</button>
+          <button type="button" onClick={() => { setBackup(!backup); setError(""); }} className="text-sm text-brand hover:underline">{backup ? "Use the authenticator app instead" : "Lost your phone? Use a recovery code"}</button>
         </div>
       )}
     </Shell>
@@ -172,7 +173,7 @@ export function Setup({ profiles, onAuthed }: { profiles: Record<string, { label
 
   return (
     <Shell wide>
-      <div className="flex gap-1.5 mb-6" aria-label={`Step ${step + 1} of 3`}>
+      <div className="flex gap-1.5 mb-6" role="img" aria-label={`Step ${step + 1} of 3`}>
         {[0, 1, 2].map((i) => <span key={i} className={cx("h-1 flex-1 rounded-full", i <= step ? "bg-brand" : "bg-line")} />)}
       </div>
       {step === 0 && (
@@ -183,7 +184,7 @@ export function Setup({ profiles, onAuthed }: { profiles: Record<string, { label
               const Icon = KIND_ICON[k as keyof typeof KIND_ICON];
               const on = kind === k;
               return (
-                <button key={k} onClick={() => setKind(k as typeof kind)} aria-pressed={on}
+                <button type="button" key={k} onClick={() => setKind(k as typeof kind)} aria-pressed={on}
                   className={cx("w-full flex items-start gap-4 p-4 rounded-xl border text-left transition-colors", on ? "border-brand bg-brand/5" : "border-line hover:bg-surface")}>
                   <span className={cx("size-10 rounded-lg grid place-items-center shrink-0", on ? "bg-brand text-[var(--on-brand)]" : "bg-surface2 text-muted")}><Icon size={19} /></span>
                   <span className="flex-1"><span className="block font-medium">{p.label}</span><span className="block text-sm text-muted mt-0.5">{p.blurb}</span></span>
@@ -267,10 +268,10 @@ export function MfaEnroll({ onDone, title = true }: { onDone: () => void; title?
               <div className="text-xs text-muted mb-1">Can't scan? Enter this key manually</div>
               <div className="flex items-center gap-2">
                 <code className="font-mono text-sm px-2.5 h-9 grid items-center rounded-lg bg-surface2 border border-line break-all">{info.secret.match(/.{1,4}/g)?.join(" ")}</code>
-                <button onClick={() => { navigator.clipboard?.writeText(info.secret); toast("Key copied", "ok"); }} aria-label="Copy key" className="size-9 grid place-items-center rounded-lg border border-line hover:bg-surface2 text-muted"><Copy size={14} /></button>
+                <button type="button" onClick={() => { navigator.clipboard?.writeText(info.secret); toast("Key copied", "ok"); }} aria-label="Copy key" className="size-9 grid place-items-center rounded-lg border border-line hover:bg-surface2 text-muted"><Copy size={14} /></button>
               </div>
             </div>
-            <div><Label>Verification code</Label><CodeInput onComplete={enable} busy={busy} /></div>
+            <div><GroupLabel>Verification code</GroupLabel><CodeInput onComplete={enable} busy={busy} /></div>
           </div>
         </div>
       ) : <div className="skeleton h-44" />}
@@ -287,7 +288,7 @@ export function MfaGate({ me }: { me: Me }) {
     <Shell wide>
       <div className="flex items-center justify-between mb-6">
         <span className="text-sm text-muted">Signed in as <span className="text-ink font-medium">{me.username}</span></span>
-        <button onClick={logout} className="text-sm text-muted hover:text-ink inline-flex items-center gap-1.5"><LogOut size={14} />Sign out</button>
+        <button type="button" onClick={logout} className="text-sm text-muted hover:text-ink inline-flex items-center gap-1.5"><LogOut size={14} />Sign out</button>
       </div>
       <MfaEnroll onDone={refresh} />
       <div className="mt-8 pt-6 border-t border-line"><div className="text-xs text-muted mb-3">Or skip the authenticator app and use a passkey instead</div><Passkeys onChange={refresh} /></div>

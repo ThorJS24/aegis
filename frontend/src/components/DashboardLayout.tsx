@@ -20,8 +20,8 @@ function Editor({ widgets, value, onChange }: { widgets: DashboardResp["widgets"
         return (
           <li key={id} className="flex items-center gap-3 rounded-xl border border-line p-3">
             <div className="flex flex-col">
-              <button onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${w.title} up`} className="size-6 grid place-items-center rounded text-muted hover:text-ink disabled:opacity-30"><ArrowUp size={14} /></button>
-              <button onClick={() => move(i, 1)} disabled={i === value.order.length - 1} aria-label={`Move ${w.title} down`} className="size-6 grid place-items-center rounded text-muted hover:text-ink disabled:opacity-30"><ArrowDown size={14} /></button>
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${w.title} up`} className="size-6 grid place-items-center rounded text-muted hover:text-ink disabled:opacity-30"><ArrowUp size={14} /></button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === value.order.length - 1} aria-label={`Move ${w.title} down`} className="size-6 grid place-items-center rounded text-muted hover:text-ink disabled:opacity-30"><ArrowDown size={14} /></button>
             </div>
             <div className="min-w-0 flex-1"><div className={shown ? "text-sm font-medium" : "text-sm font-medium text-muted"}>{w.title}</div><div className="text-xs text-muted">{w.desc}</div></div>
             <Toggle checked={shown} onChange={(v) => toggle(id, v)} label={`Show ${w.title}`} />

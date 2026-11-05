@@ -19,7 +19,7 @@ export default function PresenterNotes() {
         <p className="text-sm text-muted leading-relaxed">Nothing is presenting. Keep this window open, then press <span className="font-medium text-ink">Start presenting</span> in the main window. This window follows it, and the audience never sees it.</p>
       ) : (
         <>
-          <div className="flex items-baseline justify-between gap-4"><div className="text-xs text-muted num">Part {s.seg + 1} of {s.total}{s.paused ? " · paused" : ""}</div><div className="text-2xl font-semibold num" aria-label="Elapsed time">{mmss(now - s.startedAt)}</div></div>
+          <div className="flex items-baseline justify-between gap-4"><div className="text-xs text-muted num">Part {s.seg + 1} of {s.total}{s.paused ? " · paused" : ""}</div><div className="text-2xl font-semibold num" role="timer" aria-label="Elapsed time">{mmss(now - s.startedAt)}</div></div>
           <section className="rounded-xl border border-line p-5"><h2 className="text-base font-semibold">{s.label}</h2><p className="text-sm text-muted leading-relaxed mt-2">{s.note}</p></section>
           {nextPart && <p className="text-xs text-muted">Next: <span className="text-ink">{nextPart.label}</span></p>}
         </>

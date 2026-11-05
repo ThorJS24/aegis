@@ -21,7 +21,7 @@ export function Heatmap({ cells, selected, onSelect, compact }: {
           ...[1, 2, 3, 4, 5].map((L) => {
             const n = count(L, I), band = cellBand(L * I), on = selected?.[0] === L && selected?.[1] === I;
             return (
-              <button key={`${L}-${I}`} disabled={!onSelect} onClick={() => onSelect?.(on ? null : [L, I])}
+              <button type="button" key={`${L}-${I}`} disabled={!onSelect} onClick={() => onSelect?.(on ? null : [L, I])}
                 aria-label={`Likelihood ${L}, impact ${I}, score ${L * I}: ${n} risks`} aria-pressed={on}
                 className={cx("rounded-md grid place-items-center text-sm font-semibold num transition", size, onSelect && "hover:brightness-110", on && "ring-2 ring-ink")}
                 style={{ background: `color-mix(in srgb, ${bandColor[band]} ${n ? 24 : 9}%, transparent)`, color: n ? "var(--ink)" : "var(--muted)" }}>

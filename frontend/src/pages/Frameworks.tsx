@@ -22,7 +22,7 @@ export default function Frameworks() {
       <div className="grid sm:grid-cols-3 gap-4">
         {[["ISO/IEC 27001:2022 Annex A", `${isoCovered} of 93 controls referenced`, isoCovered / 93, "iso"], ["NIST CSF 2.0", `${csfCovered} of ${csfCats.length} categories addressed`, csfCovered / csfCats.length, "csf"],
           ["CIS Controls v8", `${cisCovered} of 18 controls addressed`, cisCovered / 18, "cis"]].map(([t, sub, r, k]) => (
-          <button key={k as string} onClick={() => setFw(k as typeof fw)} aria-pressed={fw === k} className={cx("card p-5 text-left transition-colors", fw === k && "border-brand")}>
+          <button type="button" key={k as string} onClick={() => setFw(k as typeof fw)} aria-pressed={fw === k} className={cx("card p-5 text-left transition-colors", fw === k && "border-brand")}>
             <div className="text-sm font-semibold">{t as string}</div><div className="text-xs text-muted mt-1">{sub as string}</div>
             <Bar value={(r as number) * 100} className="mt-4" height={5} />
           </button>

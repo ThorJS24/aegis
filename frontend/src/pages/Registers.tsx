@@ -1,10 +1,12 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
+// biome-ignore-all lint/suspicious/noExplicitAny: register records are described by a schema the server sends at run time, so their field values cannot be typed ahead of time
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ColumnDef } from "@tanstack/react-table";
 import { BadgeCheck, CalendarCheck, ClipboardCheck, History, IndianRupee, Link2, Plus, ShieldX, Swords, Trash2, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { DataTable } from "../components/DataTable";
-import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Select, Skeleton, Textarea, Toggle, useToast } from "../components/ui";
+import { Badge, Button, Card, cx, Input, Label, Modal, PageHeader, Select, Skeleton, Textarea, Toggle, useToast } from "../components/ui";
 import { del, get, post, put } from "../lib/api";
 import { ago } from "../lib/format";
 import type { Me } from "../lib/types";

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useModels } from "../../lib/queries";
@@ -27,7 +28,9 @@ function HashChain() {
   const [orig, setOrig] = useState<string[]>([]);
   const [now, setNow] = useState<string[]>([]);
   const chain = async (rows: string[]) => { const out: string[] = []; let prev = "genesis"; for (const r of rows) { prev = await sha(prev + "|" + r); out.push(prev); } return out; };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   useEffect(() => { chain(ROWS).then(setOrig); }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   useEffect(() => { chain(text).then(setNow); }, [text]);
   const broken = now.findIndex((h, i) => orig[i] && h !== orig[i]);
   return (

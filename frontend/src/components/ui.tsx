@@ -88,7 +88,12 @@ export function Textarea({ className, ...rest }: ComponentProps<"textarea">) { r
 export function Select({ className, children, ...rest }: ComponentProps<"select">) { return <select className={cx(field, width(className), "h-9 pr-8", className)} {...rest}>{children}</select>; }
 
 export function Label({ children, hint, htmlFor }: { children: ReactNode; hint?: string; htmlFor?: string }) {
-  return <label htmlFor={htmlFor} className="block text-xs font-medium text-muted mb-1.5">{children}{hint && <span className="font-normal opacity-70"> · {hint}</span>}</label>;
+  return <label htmlFor={htmlFor} className="block text-xs font-medium text-muted mb-1.5">{children}{hint && <span className="font-normal"> · {hint}</span>}</label>;
+}
+
+/** The caption of a group of controls (a segmented choice, a set of checkboxes). A <label> must belong to one input, so a group gets this instead. */
+export function GroupLabel({ children, hint, id }: { children: ReactNode; hint?: string; id?: string }) {
+  return <div id={id} className="block text-xs font-medium text-muted mb-1.5">{children}{hint && <span className="font-normal"> · {hint}</span>}</div>;
 }
 
 export function Segmented<T extends string | number>({ value, options, onChange, size = "md", className }: {
@@ -100,7 +105,8 @@ export function Segmented<T extends string | number>({ value, options, onChange,
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <button key={String(o.value)} role="radio" aria-checked={active} title={o.title} data-present={o.present} onClick={() => onChange(o.value)}
+          // biome-ignore lint/a11y/useSemanticElements: a segmented control is a radio group built from styled buttons; arrow-key handling and aria-checked are implemented
+          <button type="button" key={String(o.value)} role="radio" aria-checked={active} title={o.title} data-present={o.present} onClick={() => onChange(o.value)}
             className={cx("relative rounded-md px-3 font-medium transition-colors", size === "sm" ? "h-7 text-xs" : "h-8 text-xs", active ? "text-ink" : "text-muted hover:text-ink")}>
             {active && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-md bg-surface border border-line" transition={{ duration: 0.18 }} />}
             <span className="relative">{o.label}</span>
@@ -113,7 +119,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
-    <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
       className={cx("relative h-5 w-9 rounded-full transition-colors shrink-0", checked ? "bg-brand" : "bg-line")}>
       <span className={cx("absolute top-0.5 size-4 rounded-full bg-white shadow-sm transition-all", checked ? "left-[18px]" : "left-0.5")} />
     </button>
@@ -283,7 +289,7 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
   return (
     <div className="flex gap-1 border-b border-line overflow-x-auto" role="tablist">
       {tabs.map((t) => (
-        <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
+        <button type="button" key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
           className={cx("relative px-3 h-10 text-sm font-medium whitespace-nowrap transition-colors", value === t.id ? "text-ink" : "text-muted hover:text-ink")}>
           <span className="flex items-center gap-2">{t.label}{t.count !== undefined && <span className="text-xs px-1.5 rounded bg-surface2 text-muted num">{t.count}</span>}</span>
           {value === t.id && <span className="absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-brand" />}

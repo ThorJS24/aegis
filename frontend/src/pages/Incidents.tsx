@@ -32,7 +32,7 @@ export default function Incidents({ me }: { me: Me }) {
           {isLoading ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />) : !list?.length ? (
             <Card><Empty icon={<Siren size={20} />} title="No incidents" hint="Run the phishing or brute-force scenario in the SIEM to open one." action={<Link to="/siem"><Button size="sm">Go to SIEM</Button></Link>} /></Card>
           ) : list.map((i) => (
-            <button key={i.id} onClick={() => nav(`/incidents/${i.id}`)} aria-pressed={selected === i.id}
+            <button type="button" key={i.id} onClick={() => nav(`/incidents/${i.id}`)} aria-pressed={selected === i.id}
               className={cx("w-full text-left p-4 rounded-xl border transition-colors", selected === i.id ? "border-brand bg-surface ring-1 ring-brand" : "border-line bg-surface hover:bg-surface2")}>
               <div className="flex items-center gap-2"><Badge tone={bandTone(sevBand(i.severity))} className="capitalize">{sevBand(i.severity)}</Badge><Badge className="capitalize">{i.status}</Badge><span className="ml-auto text-xs text-muted num">#{i.id}</span></div>
               <div className="text-sm font-medium mt-2">{i.title}</div>
@@ -54,7 +54,7 @@ function Clock({ label, sub, deadline, reported, onReport, canAct, onEnable, rul
     return (
       <div className="rounded-xl border border-line p-4">
         <div className="text-xs text-muted">{label}</div><div className="text-sm mt-2 text-muted">Not applicable to this incident.</div>
-        {canAct && onEnable && <button onClick={onEnable} className="text-xs text-brand hover:underline mt-2">Mark as applicable</button>}
+        {canAct && onEnable && <button type="button" onClick={onEnable} className="text-xs text-brand hover:underline mt-2">Mark as applicable</button>}
       </div>
     );
   }
@@ -85,6 +85,7 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
   const [base, setBase] = useState({ notes: "", rev: 0 }); // the server copy the textarea was last in step with
   const [loadedId, setLoadedId] = useState(0);
   const dirty = !!inc && notes !== base.notes;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   useEffect(() => {
     if (!inc) return;
     if (loadedId !== inc.id || !dirty) { setNotes(inc.notes); setBase({ notes: inc.notes, rev: inc.rev ?? 0 }); setLoadedId(inc.id); }
@@ -149,7 +150,7 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
               <ul className="space-y-1">
                 {inc.checklist.filter((c) => c.phase === ph).map((c) => (
                   <li key={c.id}>
-                    <button disabled={!canAct} onClick={() => upd.mutate({ toggle: c.id })} className="w-full flex items-start gap-3 p-2.5 -mx-2.5 rounded-lg text-left hover:bg-surface2 disabled:pointer-events-none">
+                    <button type="button" disabled={!canAct} onClick={() => upd.mutate({ toggle: c.id })} className="w-full flex items-start gap-3 p-2.5 -mx-2.5 rounded-lg text-left hover:bg-surface2 disabled:pointer-events-none">
                       <span className={cx("size-5 rounded-md border grid place-items-center shrink-0 mt-px transition-colors", c.done ? "bg-brand border-brand text-[var(--on-brand)]" : "border-line")}>{c.done && <Check size={13} strokeWidth={3} />}</span>
                       <span className="min-w-0 flex-1"><span className={cx("block text-sm", c.done && "line-through text-muted")}>{c.step}</span>
                         <span className="block text-xs text-muted mt-0.5">{c.owner} · target {c.sla}{c.done_at ? ` · done ${clock(c.done_at)}` : ""}</span></span>

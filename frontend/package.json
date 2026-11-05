@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "lint": "biome lint",
+    "lint": "biome lint --error-on-warnings",
     "check:bundle": "node scripts/check-bundle.mjs"
   },
   "dependencies": {

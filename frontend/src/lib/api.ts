@@ -10,6 +10,9 @@ export class ApiError extends Error {
 }
 
 type Opts = { method?: string; body?: unknown };
+/** What an error response from the server looks like (FastAPI's `detail`), and what any success body is typed as by the caller. */
+type Body = { detail?: string | { msg?: string }[] } | null;
+const parseBody = (text: string): Body => { try { return text ? JSON.parse(text) : null; } catch { return null; } };
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
   const res = await fetch(path, {
@@ -19,13 +22,12 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
   });
   const text = await res.text();
-  let data: any = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  const data = parseBody(text);
   if (!res.ok) {
-    const detail = typeof data?.detail === "string" ? data.detail : Array.isArray(data?.detail) ? data.detail.map((d: any) => d.msg).join(", ") : res.statusText;
+    const detail = typeof data?.detail === "string" ? data.detail : Array.isArray(data?.detail) ? data.detail.map((d) => d.msg).join(", ") : res.statusText;
     throw new ApiError(detail || "Request failed", res.status);
   }
-  return data as T;
+  return data as unknown as T;
 }
 
 export const get = <T,>(p: string) => api<T>(p);
@@ -38,10 +40,9 @@ export const del = <T,>(p: string) => api<T>(p, { method: "DELETE" });
 export async function getPaged<T>(path: string): Promise<{ rows: T[]; total: number }> {
   const res = await fetch(path, { credentials: "same-origin", headers: { "X-Requested-With": "aegis", "X-CSRF-Token": csrf } });
   const text = await res.text();
-  let data: any = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  const data = parseBody(text);
   if (!res.ok) throw new ApiError(typeof data?.detail === "string" ? data.detail : res.statusText, res.status);
-  return { rows: data as T[], total: Number(res.headers.get("X-Total-Count") ?? (data as T[]).length) };
+  return { rows: data as unknown as T[], total: Number(res.headers.get("X-Total-Count") ?? (data as unknown as T[]).length) };
 }
 
 /** Run a request that returns a file and hand the bytes to the browser as a download. */
@@ -69,18 +70,16 @@ export async function saveAs(path: string, init: { method?: string; body?: unkno
 export async function sendRaw<T = unknown>(path: string, file: Blob, headers: Record<string, string>): Promise<T> {
   const res = await fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "X-Requested-With": "aegis", "X-CSRF-Token": csrf, ...headers }, body: file });
   const text = await res.text();
-  let data: any = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  const data = parseBody(text);
   if (!res.ok) throw new ApiError(typeof data?.detail === "string" ? data.detail : res.status === 413 ? "That file is too large." : res.statusText || "Request failed", res.status);
-  return data as T;
+  return data as unknown as T;
 }
 
 /** Send a file as the raw request body (not multipart); the server checks its name, type and content. */
 export async function upload<T = unknown>(path: string, file: File): Promise<T> {
   const res = await fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/octet-stream", "X-Requested-With": "aegis", "X-CSRF-Token": csrf }, body: file });
   const text = await res.text();
-  let data: any = null;
-  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  const data = parseBody(text);
   if (!res.ok) throw new ApiError(typeof data?.detail === "string" ? data.detail : res.status === 413 ? "That file is too large." : res.statusText || "Upload failed", res.status);
-  return data as T;
+  return data as unknown as T;
 }

@@ -18,9 +18,14 @@ export const passkeysSupported = () => typeof window !== "undefined" && !!window
 type Desc = { id: string; type: "public-key"; transports?: AuthenticatorTransport[] };
 const descriptors = (list?: Desc[]) => list?.map((d) => ({ ...d, id: toBuf(d.id) }));
 
-export async function createPasskey(o: any): Promise<unknown> {
+/** What the server sends to start a registration: the standard options with the binary fields as base64url text. */
+export type CreateOptions = { challenge: string; user: { id: string; name: string; displayName: string }; rp: PublicKeyCredentialRpEntity; pubKeyCredParams: PublicKeyCredentialParameters[]; excludeCredentials?: Desc[] } & Record<string, unknown>;
+/** And to start a sign-in. */
+export type GetOptions = { challenge: string; allowCredentials?: Desc[] } & Record<string, unknown>;
+
+export async function createPasskey(o: CreateOptions): Promise<unknown> {
   const cred = (await navigator.credentials.create({
-    publicKey: { ...o, challenge: toBuf(o.challenge), user: { ...o.user, id: toBuf(o.user.id) }, excludeCredentials: descriptors(o.excludeCredentials) },
+    publicKey: { ...o, challenge: toBuf(o.challenge), user: { ...o.user, id: toBuf(o.user.id) }, excludeCredentials: descriptors(o.excludeCredentials) } as PublicKeyCredentialCreationOptions,
   })) as PublicKeyCredential | null;
   if (!cred) throw new Error("No passkey was created.");
   const r = cred.response as AuthenticatorAttestationResponse;
@@ -30,8 +35,8 @@ export async function createPasskey(o: any): Promise<unknown> {
   };
 }
 
-export async function getPasskey(o: any): Promise<unknown> {
-  const cred = (await navigator.credentials.get({ publicKey: { ...o, challenge: toBuf(o.challenge), allowCredentials: descriptors(o.allowCredentials) } })) as PublicKeyCredential | null;
+export async function getPasskey(o: GetOptions): Promise<unknown> {
+  const cred = (await navigator.credentials.get({ publicKey: { ...o, challenge: toBuf(o.challenge), allowCredentials: descriptors(o.allowCredentials) } as PublicKeyCredentialRequestOptions })) as PublicKeyCredential | null;
   if (!cred) throw new Error("No passkey was chosen.");
   const r = cred.response as AuthenticatorAssertionResponse;
   return {

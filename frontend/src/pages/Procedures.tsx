@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { Clock, Printer, User } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Card, cx, PageHeader, Skeleton } from "../components/ui";
@@ -16,7 +17,7 @@ export default function Procedures() {
       <div className="grid lg:grid-cols-[300px_minmax(0,1fr)] gap-4 items-start">
         <div className="space-y-2 lg:sticky lg:top-24">
           {isLoading ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16" />) : data?.map((x) => (
-            <button key={x.id} onClick={() => setSel(x.id)} aria-pressed={p?.id === x.id}
+            <button type="button" key={x.id} onClick={() => setSel(x.id)} aria-pressed={p?.id === x.id}
               className={cx("w-full text-left p-4 rounded-xl border transition-colors", p?.id === x.id ? "border-brand bg-brand/5" : "border-line bg-surface hover:bg-surface2")}>
               <div className="text-sm font-semibold">{x.title}</div>
               <div className="text-xs text-muted mt-1">{x.steps.length} steps</div>

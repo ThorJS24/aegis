@@ -73,7 +73,7 @@ function Rules({ me }: { me: Me }) {
               <li key={r.id} className="px-5 py-3.5 flex flex-wrap items-center gap-4">
                 <div className="flex-1 min-w-56"><div className="font-medium">{r.name}</div><div className="text-xs text-muted num">{r.source || "any source"} · {r.kind}{r.contains && ` contains "${r.contains}"`} · {r.threshold} in {r.window}s by {r.group_by}</div></div>
                 {r.technique && <Badge tone="accent">{r.technique}</Badge>}
-                {me.role === "admin" && <button aria-label={`Remove ${r.name}`} onClick={() => confirm(`Remove ${r.name}?`) && remove.mutate(r.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
+                {me.role === "admin" && <button type="button" aria-label={`Remove ${r.name}`} onClick={() => confirm(`Remove ${r.name}?`) && remove.mutate(r.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
               </li>
             ))}
           </ul>

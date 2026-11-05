@@ -107,14 +107,14 @@ function AlertList({ sel, onSelect, canAct }: { sel: number | null; onSelect: (i
         <span>{alerts?.filter((a) => ["new", "ack", "incident"].includes(a.status)).length ?? 0} open</span>
         <Segmented value={view} onChange={setView} size="sm" options={[{ value: "open", label: "Open" }, { value: "all", label: "All" }]} />
       </div>
-      <div tabIndex={0} role="region" aria-label="Alert queue" className="max-h-[600px] overflow-y-auto border-t border-line">
+      <section tabIndex={0} aria-label="Alert queue" className="max-h-[600px] overflow-y-auto border-t border-line">
         {isLoading ? <div className="p-4 space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div> : shown.length === 0 ? (
           <Empty icon={<Check size={20} />} title="No open alerts" hint="Run a scenario in the Attack simulator tab to see detection and correlation." />
         ) : (
           <ul className="divide-y divide-line">
             {shown.map((a: Alert) => (
               <li key={a.id} className={cx("p-4", sel === a.id && "bg-brand/5")}>
-                <button onClick={() => onSelect(a.id)} className="w-full text-left">
+                <button type="button" onClick={() => onSelect(a.id)} className="w-full text-left">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge tone={bandTone(sevBand(a.severity))} className="capitalize">{sevBand(a.severity)}</Badge>
                     {a.sim === 1 && <Badge>Simulated</Badge>}
@@ -138,7 +138,7 @@ function AlertList({ sel, onSelect, canAct }: { sel: number | null; onSelect: (i
             {pages.hasNextPage && <li className="p-3 text-center"><Button size="sm" loading={pages.isFetchingNextPage} onClick={() => pages.fetchNextPage()}>Load more ({Math.max(0, total - (alerts?.length ?? 0))} older)</Button></li>}
           </ul>
         )}
-      </div>
+      </section>
     </div>
   );
 }
@@ -175,12 +175,12 @@ function EventList({ sel, onSelect }: { sel: number | null; onSelect: (e: SiemEv
         <Select value={minSev} onChange={(e) => setMinSev(Number(e.target.value))} className="h-8 w-auto text-xs" aria-label="Minimum severity"><option value={0}>All severities</option><option value={2}>Medium and up</option><option value={3}>High and up</option></Select>
         <div className="relative flex-1 min-w-32"><Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className="h-8 pl-8 text-xs" aria-label="Search events" /></div>
       </div>
-      <div tabIndex={0} role="region" aria-label="Event list" className="h-[560px] overflow-y-auto border-t border-line font-mono text-[12.5px]">
+      <section tabIndex={0} aria-label="Event list" className="h-[560px] overflow-y-auto border-t border-line font-mono text-[12.5px]">
         {rows.length === 0 ? <Empty title={mode === "live" ? "Waiting for events" : "No events in this range"} hint={mode === "live" ? "If this stays empty, the simulator is paused and no sources are sending." : "Widen the time range or clear the filters."} /> : (
           <ul>
             {rows.map((e) => (
               <li key={e.id}>
-                <button onClick={() => onSelect(e)} className={cx("w-full flex items-baseline gap-3 px-5 py-1.5 border-b border-line/60 hover:bg-surface2 text-left", sel === e.id && "bg-brand/5", mode === "live" && "row-in")}>
+                <button type="button" onClick={() => onSelect(e)} className={cx("w-full flex items-baseline gap-3 px-5 py-1.5 border-b border-line/60 hover:bg-surface2 text-left", sel === e.id && "bg-brand/5", mode === "live" && "row-in")}>
                   <span className="text-muted num shrink-0" title={utc(e.ts)}>{clock(e.ts)}</span>
                   <span className="w-14 shrink-0 text-muted">{SRC_LABEL[e.source] ?? e.source}</span>
                   <span className="size-1.5 rounded-full shrink-0 translate-y-[-1px]" style={{ background: sevColor[e.severity] }} title={sevName[e.severity]} />
@@ -192,7 +192,7 @@ function EventList({ sel, onSelect }: { sel: number | null; onSelect: (e: SiemEv
             {mode === "history" && hist.hasNextPage && <li className="p-3 text-center"><Button size="sm" loading={hist.isFetchingNextPage} onClick={() => hist.fetchNextPage()}>Load more</Button></li>}
           </ul>
         )}
-      </div>
+      </section>
     </div>
   );
 }
@@ -276,7 +276,7 @@ function Simulator({ canAct }: { canAct: boolean }) {
         action={canAct && <Button variant="outline" size="sm" onClick={() => toggle.mutate(!stats?.sim.paused)}>{stats?.sim.paused ? "Resume background traffic" : "Pause background traffic"}</Button>} />
       <div className="px-5 pb-5 grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
         {meta && Object.entries(meta.scenarios).map(([k, label]) => (
-          <button key={k} disabled={!canAct || sim.isPending} onClick={() => sim.mutate(k)} className="flex items-center justify-between h-10 px-3 rounded-lg border border-line text-sm hover:bg-surface2 disabled:opacity-50 disabled:pointer-events-none transition-colors">
+          <button type="button" key={k} disabled={!canAct || sim.isPending} onClick={() => sim.mutate(k)} className="flex items-center justify-between h-10 px-3 rounded-lg border border-line text-sm hover:bg-surface2 disabled:opacity-50 disabled:pointer-events-none transition-colors">
             <span>{label}</span><Play size={13} className="text-muted" />
           </button>
         ))}

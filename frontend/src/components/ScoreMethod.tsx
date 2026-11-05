@@ -6,7 +6,7 @@ export function ScoreMethod({ a }: { a: NetworkState["analysis"] }) {
   const pen = a.penalty ?? { critical: 30, high: 15, medium: 7, low: 3 };
   const floored = a.unfloored !== undefined && a.unfloored < 0;
   return (
-    <div className="px-1 space-y-2" aria-label="How the network score is worked out">
+    <section className="px-1 space-y-2" aria-label="How the network score is worked out">
       <div className="flex flex-wrap items-center gap-2"><Provenance kind="computed" /><Provenance kind="teaching" /></div>
       <Method>
         <p>{a.method ?? "Start at 100 and subtract points for each finding."}</p>
@@ -18,6 +18,6 @@ export function ScoreMethod({ a }: { a: NetworkState["analysis"] }) {
         <p className="num">100 {a.unfloored !== undefined ? `${a.unfloored - 100 >= 0 ? "+" : "−"} ${Math.abs(a.unfloored - 100)} = ${a.unfloored}` : ""}{floored ? `, shown as ${a.score} because the score does not go below 0.` : "."}</p>
         <p>Each finding in the list shows the points it costs. The score is a simple tally to show direction, not a measured probability of being breached.</p>
       </Method>
-    </div>
+    </section>
   );
 }

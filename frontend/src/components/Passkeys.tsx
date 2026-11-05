@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Badge, Button, Input, useToast } from "./ui";
 import { del, get, post } from "../lib/api";
 import { ago } from "../lib/format";
-import { createPasskey, passkeyMessage, passkeysSupported } from "../lib/webauthn";
+import { type CreateOptions, createPasskey, passkeyMessage, passkeysSupported } from "../lib/webauthn";
 
 interface Key { id: number; name: string; created: number; last_used: number | null; backed_up: number }
 
@@ -17,7 +17,7 @@ export function Passkeys({ onChange }: { onChange?: () => void }) {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["passkeys"] }); qc.invalidateQueries({ queryKey: ["me"] }); onChange?.(); };
   const add = useMutation({
     mutationFn: async () => {
-      const o = await post<{ token: string; options: unknown }>("/api/auth/passkeys/register/options");
+      const o = await post<{ token: string; options: CreateOptions }>("/api/auth/passkeys/register/options");
       const credential = await createPasskey(o.options);
       return post("/api/auth/passkeys/register/verify", { token: o.token, credential, name: name.trim() || "Passkey" });
     },
@@ -35,7 +35,7 @@ export function Passkeys({ onChange }: { onChange?: () => void }) {
             <li key={k.id} className="px-4 py-3 flex items-center gap-3">
               <div className="flex-1 min-w-0"><div className="text-sm font-medium truncate">{k.name}</div><div className="text-xs text-muted">Added {ago(k.created)}{k.last_used ? ` · used ${ago(k.last_used)}` : " · not used yet"}</div></div>
               {k.backed_up ? <Badge tone="low">Synced</Badge> : <Badge>This device</Badge>}
-              <button aria-label={`Remove passkey ${k.name}`} onClick={() => confirm(`Remove the passkey "${k.name}"?`) && remove.mutate(k.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Remove passkey ${k.name}`} onClick={() => confirm(`Remove the passkey "${k.name}"?`) && remove.mutate(k.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>

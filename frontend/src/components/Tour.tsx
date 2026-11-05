@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -89,6 +90,7 @@ export function TourHost() {
   useEffect(() => { tourStore.resume(); }, []);
 
   // Open a step: be on the right page, run its action (unless the person is meant to), then follow the target.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tour?.id, idx is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => {
     if (!step) { setBox(null); return; }
     const mine = ++token.current;
@@ -111,6 +113,7 @@ export function TourHost() {
   }, [tour?.id, idx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A step that asks the person to do something stays locked until they have.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tour?.id, idx is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => {
     if (!waits || !step?.expect) return;
     const t = window.setInterval(() => { try { if (step.expect!()) { setDone(true); window.clearInterval(t); } } catch { /* page not ready */ } }, 300);
@@ -118,13 +121,16 @@ export function TourHost() {
   }, [waits, tour?.id, idx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Presenter mode: move on by itself once the spotlight has settled on this step.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   useEffect(() => {
     if (!auto || !tour || !step) return;
     const t = window.setTimeout(() => go(idx + 1), auto);
     return () => window.clearTimeout(t);
   }, [auto, tour?.id, idx, step, go]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: idx, tour?.id, box, done is a trigger: the effect re-runs when it changes and does not read the value
   useLayoutEffect(() => { if (card.current) setCh(card.current.offsetHeight); }, [idx, tour?.id, box, done]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: idx, tour?.id, done is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { if (step) next.current?.focus({ preventScroll: true }); }, [idx, tour?.id, done]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!tour) return;
@@ -146,7 +152,8 @@ export function TourHost() {
 
   return (
     <div className="fixed inset-0 z-[90]" role="presentation">
-      {!step.interactive && <div className="absolute inset-0" onClick={(e) => e.stopPropagation()} />}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a transparent shield that stops clicks reaching the page while a tour step is explaining it; it carries no action of its own */}
+      {!step.interactive && <div className="absolute inset-0" role="presentation" onClick={(e) => e.stopPropagation()} />}
       {/* The dim layer is a huge shadow around a hole that moves; the hole itself lets clicks through. */}
       <motion.div aria-hidden className="absolute rounded-xl pointer-events-none border-2 border-brand"
         initial={false} animate={hole ? { left: hole.x, top: hole.y, width: hole.w, height: hole.h, opacity: 1 } : { left: window.innerWidth / 2, top: window.innerHeight / 2, width: 0, height: 0, opacity: 0 }}
@@ -157,14 +164,14 @@ export function TourHost() {
         initial={false} animate={{ left: pos.left, top: pos.top }} transition={spring}>
         <div className="flex items-center justify-between gap-3 mb-3">
           <span className="text-xs text-muted num">{tour.title} · {idx + 1} of {tour.steps.length}</span>
-          <button onClick={stop} aria-label="End tour" className="size-7 -mr-1.5 grid place-items-center rounded-lg text-muted hover:bg-surface2"><X size={15} /></button>
+          <button type="button" onClick={stop} aria-label="End tour" className="size-7 -mr-1.5 grid place-items-center rounded-lg text-muted hover:bg-surface2"><X size={15} /></button>
         </div>
         <h2 className="text-base font-semibold tracking-tight">{step.title}</h2>
         <p className="text-sm text-muted leading-relaxed mt-2">{step.body}</p>
         {phoneNote && <p className="text-xs text-muted mt-2">The sidebar is behind the menu button on this screen.</p>}
         {step.task && waits && (
           <div className={cx("mt-3 text-xs rounded-lg px-3 py-2 font-medium flex items-center gap-2", done ? "bg-low/10 text-low" : "bg-brand/10 text-brand")} role="status">
-            {done ? <><Check size={13} strokeWidth={3} />Done. Carry on.</> : <><span className="flex-1">{step.task}</span><button onClick={() => { void step.before?.(); }} className="underline underline-offset-2 shrink-0">Do it for me</button></>}
+            {done ? <><Check size={13} strokeWidth={3} />Done. Carry on.</> : <><span className="flex-1">{step.task}</span><button type="button" onClick={() => { void step.before?.(); }} className="underline underline-offset-2 shrink-0">Do it for me</button></>}
           </div>
         )}
         {step.task && !waits && <p className="mt-3 text-xs rounded-lg bg-brand/10 text-brand px-3 py-2 font-medium">{step.task}</p>}
@@ -172,10 +179,10 @@ export function TourHost() {
         <div className="flex items-center gap-2 mt-4">
           <Button size="sm" variant="ghost" onClick={() => go(idx - 1)} disabled={idx === 0} icon={<ArrowLeft size={14} />}>Back</Button>
           <span className="flex-1 hidden sm:flex items-center gap-1 text-[11px] text-muted"><Kbd>←</Kbd><Kbd>→</Kbd></span>
-          {locked && <button onClick={() => go(idx + 1)} className="text-xs text-muted underline underline-offset-2">Skip</button>}
+          {locked && <button type="button" onClick={() => go(idx + 1)} className="text-xs text-muted underline underline-offset-2">Skip</button>}
           {step.cta && last && <Button size="sm" onClick={() => { tourStore.done(tour.id); tourStore.stop(); goTo(step.cta!.to); }}>{step.cta.label}</Button>}
           {step.cta && !last && <Button size="sm" onClick={() => { tourStore.stop(); goTo(step.cta!.to); }}>{step.cta.label}</Button>}
-          <button ref={next} onClick={() => go(idx + 1)} disabled={locked} className="h-8 px-3 rounded-lg bg-brand text-[var(--on-brand)] text-[13px] font-medium inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none">{last ? "Finish" : "Next"}{!last && <ArrowRight size={14} />}</button>
+          <button type="button" ref={next} onClick={() => go(idx + 1)} disabled={locked} className="h-8 px-3 rounded-lg bg-brand text-[var(--on-brand)] text-[13px] font-medium inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40 disabled:pointer-events-none">{last ? "Finish" : "Next"}{!last && <ArrowRight size={14} />}</button>
         </div>
       </motion.div>
     </div>

@@ -46,9 +46,12 @@ export function MapPlayback({ mapNodes, onFrame, onClose }: { mapNodes: { id: st
   const last = idx >= phases.length - 1;
   // The parent hands over a fresh array every render; key on its content so a re-render does not restart the frame.
   const sig = mapNodes.map((n) => `${n.id}:${n.kind}`).join("|");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sig is a trigger: the effect re-runs when it changes and does not read the value
   const roles = useMemo(() => resolveRoles(lesson.nodes, mapNodes), [lesson, sig]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: lid, defended is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { setIdx(0); setPlaying(!reduced()); }, [lid, defended]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: idx is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => {
     if (!playing) return;
     if (last) { setPlaying(false); return; }
@@ -61,7 +64,7 @@ export function MapPlayback({ mapNodes, onFrame, onClose }: { mapNodes: { id: st
 
   const missing = lesson.nodes.filter((n) => !roles.get(n.id));
   return (
-    <div ref={root} className="scroll-mt-20 border-b border-line bg-surface2 px-4 py-3 space-y-2.5" role="region" aria-label="Attack playback on this map">
+    <section ref={root} className="scroll-mt-20 border-b border-line bg-surface2 px-4 py-3 space-y-2.5" aria-label="Attack playback on this map">
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="Attack to play" value={lid} onChange={(e) => setLid(e.target.value)} className="h-8 rounded-lg border border-line bg-surface px-2 text-xs">{LESSONS.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}</select>
         <Segmented size="sm" value={defended ? "on" : "off"} onChange={(v) => setDefended(v === "on")} options={[{ value: "off", label: "No defences" }, { value: "on", label: "With defences" }]} />
@@ -69,13 +72,13 @@ export function MapPlayback({ mapNodes, onFrame, onClose }: { mapNodes: { id: st
         {last ? <Button size="sm" variant="primary" icon={<RotateCcw size={13} />} onClick={() => { setIdx(0); setPlaying(true); }}>Replay</Button>
           : <Button size="sm" variant="primary" icon={playing ? <Pause size={13} /> : <Play size={13} />} onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Play"}</Button>}
         <Button size="sm" variant="ghost" icon={<SkipForward size={14} />} aria-label="Next step" disabled={last} onClick={() => { setPlaying(false); setIdx((i) => Math.min(phases.length - 1, i + 1)); }} />
-        <button data-present="map-play-close" onClick={onClose} aria-label="Close playback" className="ml-auto size-8 grid place-items-center rounded-lg text-muted hover:bg-surface"><X size={15} /></button>
+        <button type="button" data-present="map-play-close" onClick={onClose} aria-label="Close playback" className="ml-auto size-8 grid place-items-center rounded-lg text-muted hover:bg-surface"><X size={15} /></button>
       </div>
       <div aria-live="polite">
         <div className="flex items-baseline gap-2"><span className="text-xs text-muted num">Step {idx + 1} of {phases.length}</span><span className="text-sm font-medium">{phase.title}</span></div>
         <p className="text-xs text-muted leading-relaxed mt-0.5 max-w-3xl">{phase.text}</p>
         {missing.length > 0 && <p className={cx("text-xs mt-1.5")}><span className="font-medium">Not on this map: </span><span className="text-muted">{missing.map((m) => m.label).join(", ")}. {missing.some((m) => /Aegis SIEM/.test(m.label)) ? "A map with no detection sensor is itself a finding." : "Those steps are skipped here."}</span></p>}
       </div>
-    </div>
+    </section>
   );
 }

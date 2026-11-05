@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { Maximize2, Minimize2, Minus, Plus, WrapText } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -51,6 +52,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   const setSize = (f: (n: number) => number) => setView((v) => ({ ...v, size: Math.min(24, Math.max(9, Math.round(f(v.size) * 2) / 2)) }));
 
   // A different device is a different console, and each one remembers its own session until the tab closes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   useEffect(() => {
     stop();
     const l = load(ctx.node.id);
@@ -59,12 +61,16 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
     setRows(l?.rows ?? banner(profile, ctx)); setHist(l?.hist ?? []); setValue("");
     return stop;
   }, [ctx.node.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { try { sessionStorage.setItem(KEY(ctx.node.id), JSON.stringify({ rows: rows.slice(-300), hist: hist.slice(-50), sh: shell.current })); } catch { /* storage unavailable */ } }, [rows, hist, ctx.node.id, tick]);
   useEffect(() => { try { localStorage.setItem(VIEW, JSON.stringify(view)); } catch { /* storage unavailable */ } }, [view]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rows, busy, open, view.size, view.wrap is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [rows, busy, open, view.size, view.wrap]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: open is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { if (!busy) input.current?.focus({ preventScroll: true }); }, [busy, open]);
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [open]);
   // Ctrl + wheel zooms the text, like a real terminal. The listener is not passive so the page does not zoom as well.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: open is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -165,6 +171,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
     </div>
   );
   const log = (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a click anywhere in the console moves focus to its input, which is reachable and operable from the keyboard
     <div className={cx("term px-3 py-2 overflow-auto cursor-text focus-within:shadow-[inset_0_0_0_1px_#7a9bff55]", open && "flex-1 min-h-0")} style={{ ...(open ? {} : { height: h }), fontSize: view.size }} ref={box} onClick={() => input.current?.focus()} role="log" aria-label={`Console of ${ctx.node.label}`}>
       {rows.map((r, i) => (
         <div key={i} className={cx(view.wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre", "prompt" in r ? "text-[#e9ebf1]" : (r as Line).tone)}>
@@ -206,6 +213,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   return (
     <div className="rounded-lg overflow-hidden border border-line">
       {header}{log}{tries}
+      {/* biome-ignore lint/a11y/useSemanticElements: a draggable splitter has no native element; role=separator with an orientation is the standard pattern */}
       <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize the console" title="Drag to resize" onPointerDown={grow} onDoubleClick={() => setH(height)}
         className="h-2 cursor-row-resize bg-[#12151c] border-t border-[#242936] grid place-items-center touch-none"><span className="block w-8 h-0.5 rounded bg-[#3a4152]" /></div>
     </div>

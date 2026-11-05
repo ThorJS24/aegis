@@ -71,12 +71,12 @@ export function ApiExplorer() {
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
           <a href="/api/explain/openapi" download="aegis-openapi.json" className="order-last text-xs text-brand hover:underline inline-flex items-center gap-1 ml-auto"><Download size={12} />Download OpenAPI</a>
           <div><span className="text-2xl font-semibold num">{data.count}</span> <span className="text-sm text-muted">endpoints in {groups.length} areas</span></div>
-          <div className="flex gap-3 text-[11px] text-muted" aria-label="Legend">{ROLES.map((r) => <span key={r} className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: ROLE_FILL[r] }} />{r}</span>)}</div>
+          <div className="flex gap-3 text-[11px] text-muted">{ROLES.map((r) => <span key={r} className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: ROLE_FILL[r] }} />{r}</span>)}</div>
         </div>
         <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1">
           {(all ? groups : groups.slice(0, 16)).map(([g, c]) => (
             <li key={g}>
-              <button onClick={() => setGroup(group === g ? null : g)} aria-pressed={group === g} className={cx("w-full flex items-center gap-3 h-7 rounded-md px-2 text-left hover:bg-surface2", group === g && "bg-brand/10")}>
+              <button type="button" onClick={() => setGroup(group === g ? null : g)} aria-pressed={group === g} className={cx("w-full flex items-center gap-3 h-7 rounded-md px-2 text-left hover:bg-surface2", group === g && "bg-brand/10")}>
                 <span className="w-24 shrink-0 text-xs font-mono truncate">{g}</span>
                 <span className="flex-1 h-2 flex rounded-sm overflow-hidden bg-surface2" style={{ maxWidth: `${(c.total / max) * 100}%`, minWidth: 6 }}>
                   {ROLES.map((r) => c[r] > 0 && <span key={r} style={{ width: `${(c[r] / c.total) * 100}%`, background: ROLE_FILL[r] }} />)}
@@ -86,13 +86,13 @@ export function ApiExplorer() {
             </li>
           ))}
         </ul>
-        {groups.length > 16 && <button onClick={() => setAll((a) => !a)} className="mt-2 text-xs text-brand hover:underline">{all ? "Show the largest 16" : `Show all ${groups.length} areas`}</button>}
+        {groups.length > 16 && <button type="button" onClick={() => setAll((a) => !a)} className="mt-2 text-xs text-brand hover:underline">{all ? "Show the largest 16" : `Show all ${groups.length} areas`}</button>}
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input aria-label="Find an endpoint" placeholder="Find an endpoint" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9 w-60 h-8 text-xs" /></div>
         <Segmented size="sm" value={role} onChange={setRole} options={[{ value: "all", label: "Any role" }, ...ROLES.map((r) => ({ value: r, label: r }))]} />
-        {(group || role !== "all" || q) && <button className="text-xs text-brand hover:underline" onClick={() => { setGroup(null); setRole("all"); setQ(""); }}>Clear filters</button>}
+        {(group || role !== "all" || q) && <button type="button" className="text-xs text-brand hover:underline" onClick={() => { setGroup(null); setRole("all"); setQ(""); }}>Clear filters</button>}
         <span className="ml-auto text-xs text-muted num">{list.length} shown</span>
       </div>
 
@@ -100,7 +100,7 @@ export function ApiExplorer() {
         <ul className="rounded-xl border border-line divide-y divide-line max-h-[560px] overflow-y-auto" aria-label="Endpoints">
           {list.slice(0, 300).map((e) => (
             <li key={e.method + e.path}>
-              <button onClick={() => { setPick(e); setOut(""); setShape([]); }} aria-current={pick === e} className={cx("w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-surface2", pick === e && "bg-brand/5")}>
+              <button type="button" onClick={() => { setPick(e); setOut(""); setShape([]); }} aria-current={pick === e} className={cx("w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-surface2", pick === e && "bg-brand/5")}>
                 <span className={cx("w-14 shrink-0 text-[11px] font-mono font-semibold", e.method === "GET" ? "text-muted" : e.method === "DELETE" ? "text-crit" : "text-ink")}>{e.method}</span>
                 <span className="font-mono text-xs truncate flex-1" title={e.path}>{e.path.replace("/api/", "")}</span>
                 <span className="size-2 rounded-sm shrink-0" style={{ background: ROLE_FILL[e.role] }} title={e.role} />

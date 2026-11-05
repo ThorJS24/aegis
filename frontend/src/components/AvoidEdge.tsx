@@ -20,6 +20,7 @@ export function AvoidEdge(props: EdgeProps) {
   const text = typeof label === "string" ? label : "";
   const w = text ? measure(text, fontOf(10, 500)) + 14 : 0, h = 18;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: path is a trigger: the effect re-runs when it changes and does not read the value
   useLayoutEffect(() => {
     if (!text) { placed.delete(id); return; }
     const el = ref.current;

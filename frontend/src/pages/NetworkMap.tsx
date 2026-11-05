@@ -1,6 +1,7 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { AutoFit } from "../components/AutoFit";
 import { edgeTypes } from "../components/AvoidEdge";
-import { addEdge, Background, BackgroundVariant, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow, useEdgesState, useNodesState, type Connection, type Edge, type Node, type NodeProps } from "@xyflow/react";
+import { addEdge, Background, BackgroundVariant, Controls, MiniMap, ReactFlow, useEdgesState, useNodesState, type Connection, type Edge, } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Columns2, Plus, Save, Swords, Table2, Trash2, Workflow } from "lucide-react";
@@ -17,7 +18,6 @@ import { Badge, bandTone, Button, Card, cx, Input, Label, PageHeader, Ring, Sele
 import { del, post, put } from "../lib/api";
 import { useNetwork } from "../lib/queries";
 import { useTheme } from "../lib/state";
-import type { NodeState } from "../lib/lessons";
 import type { Me, NetFinding, NetworkState } from "../lib/types";
 
 
@@ -100,10 +100,10 @@ export default function NetworkMap({ me }: { me: Me }) {
             </div>
           )}
           <div className="flex flex-wrap items-center gap-3 px-4 py-2 border-b border-line text-xs">
-            <div role="group" aria-label="Map view" className="inline-flex rounded-lg border border-line overflow-hidden">
+            <fieldset className="inline-flex rounded-lg border border-line overflow-hidden"><legend className="sr-only">Map view</legend>
               <button type="button" onClick={() => setView("diagram")} aria-pressed={view === "diagram"} className={cx("h-7 px-2.5 inline-flex items-center gap-1.5", view === "diagram" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Workflow size={13} />Diagram</button>
               <button type="button" onClick={() => setView("table")} aria-pressed={view === "table"} className={cx("h-7 px-2.5 inline-flex items-center gap-1.5 border-l border-line", view === "table" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Table2 size={13} />Table</button>
-            </div>
+            </fieldset>
             {view === "diagram" && <label className="inline-flex items-center gap-1.5 text-muted"><input type="checkbox" checked={mini} onChange={(e) => setMini(e.target.checked)} />Mini-map</label>}
             <span className="text-muted ml-auto hidden sm:inline">{view === "table" ? "The same map as plain tables: keyboard and screen-reader friendly, and easy to copy." : "Drag to pan, scroll to zoom."}</span>
           </div>
@@ -139,10 +139,10 @@ export default function NetworkMap({ me }: { me: Me }) {
           <ScoreMethod a={a} />
           <Card>
             <div className="px-3 pt-1"><Tabs value={tab} onChange={setTab} tabs={[{ id: "findings", label: "Findings", count: a.findings.length }, { id: "device", label: "Device" }, { id: "selected", label: "Edit" }, { id: "rules", label: "Rules" }]} /></div>
-            <div className="max-h-[520px] overflow-y-auto" tabIndex={0} role="region" aria-label="Network analysis details">
+            <section className="max-h-[520px] overflow-y-auto" tabIndex={0} aria-label="Network analysis details">
               {tab === "findings" && (a.findings.length === 0 ? <p className="p-5 text-sm text-muted">Nothing to fix. Re-check after any change to the network.</p> : (
                 <ul className="divide-y divide-line">{a.findings.map((f: NetFinding, i) => (
-                  <li key={i}><button onClick={() => setFocus(focus.join() === f.nodes.join() ? [] : f.nodes)} className={cx("w-full text-left p-4 hover:bg-surface2", focus.length > 0 && focus.join() === f.nodes.join() && "bg-crit/5")}>
+                  <li key={i}><button type="button" onClick={() => setFocus(focus.join() === f.nodes.join() ? [] : f.nodes)} className={cx("w-full text-left p-4 hover:bg-surface2", focus.length > 0 && focus.join() === f.nodes.join() && "bg-crit/5")}>
                     <div className="space-y-1.5"><div className="flex items-center justify-between gap-2"><Badge tone={bandTone(f.severity === "critical" ? "critical" : f.severity)} className="capitalize shrink-0">{f.severity}</Badge>{f.points ? <span className="text-[11px] text-muted num shrink-0" title="Points this finding takes off the network score">−{f.points} points</span> : null}</div><p className="text-sm font-medium break-words">{f.title}</p></div>
                     <p className="text-xs text-muted mt-1.5 leading-relaxed">{f.why}</p>
                     <p className="text-xs mt-1.5 leading-relaxed"><span className="font-medium">Fix: </span>{f.fix}</p>
@@ -185,7 +185,7 @@ export default function NetworkMap({ me }: { me: Me }) {
                   <div><h4 className="text-sm font-semibold mb-2">Monitoring and sensor placement</h4><ul className="list-disc pl-5 text-xs space-y-1.5">{a.recommended.sensors.map((s) => <li key={s}>{s}</li>)}</ul></div>
                 </div>
               )}
-            </div>
+            </section>
           </Card>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, KeyRound, Lock, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Tabs, Toggle, useToast } from "../components/ui";
+import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Tabs, Toggle, useToast, GroupLabel } from "../components/ui";
 import { AiSettings } from "../components/AiSettings";
 import { ApiAccess } from "../components/ApiAccess";
 import { Backups } from "../components/Backups";
@@ -164,9 +164,9 @@ function OrgForm() {
   return (
     <Card className="p-6 max-w-2xl space-y-5">
       <div><Label htmlFor="on">Organisation name</Label><Input id="on" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} /></div>
-      <div><Label>Type</Label><Segmented value={kind} onChange={(k) => { setKind(k); setTags(meta.profiles[k].tags); }} options={Object.entries(meta.profiles).map(([k, p]) => ({ value: k as Org["kind"], label: p.label }))} /></div>
+      <div><GroupLabel>Type</GroupLabel><Segmented value={kind} onChange={(k) => { setKind(k); setTags(meta.profiles[k].tags); }} options={Object.entries(meta.profiles).map(([k, p]) => ({ value: k as Org["kind"], label: p.label }))} /></div>
       <div>
-        <Label hint="decides which risks and laws apply">What the organisation uses</Label>
+        <GroupLabel hint="decides which risks and laws apply">What the organisation uses</GroupLabel>
         <ul className="divide-y divide-line border border-line rounded-lg">
           {Object.entries(meta.tags).map(([k, label]) => (
             <li key={k} className="flex items-center justify-between px-4 py-2.5 text-sm"><span>{label}</span><Toggle checked={tags.includes(k)} onChange={(v) => setTags(v ? [...tags, k] : tags.filter((t) => t !== k))} label={label} /></li>
@@ -229,7 +229,7 @@ function Users({ me }: { me: Me }) {
                       {!self && u.mfa_enabled ? <Button size="sm" variant="ghost" className="ml-1" onClick={() => confirm(`Remove two-step verification for ${u.username}? They will be signed out.`) && resetMfa.mutate(u.id)}>Reset MFA</Button> : null}
                       {!self && <Button size="sm" variant="ghost" className="ml-1" onClick={() => setReset(u)}>Reset password</Button>}
                       <HistoryButton name={u.username} onClick={() => setHist(u)} />
-                      {!self && <button onClick={() => { setWhy(""); setGone(u); }} aria-label={`Delete ${u.username}`} className="size-8 inline-grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10 ml-1"><Trash2 size={15} /></button>}
+                      {!self && <button type="button" onClick={() => { setWhy(""); setGone(u); }} aria-label={`Delete ${u.username}`} className="size-8 inline-grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10 ml-1"><Trash2 size={15} /></button>}
                     </td>
                   </tr>
                 );

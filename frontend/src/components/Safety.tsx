@@ -45,7 +45,7 @@ export function SessionBanner({ endsAt, onSignInAgain, warnSeconds = 300 }: { en
     <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 sm:px-6 py-2 border-b border-med/50 bg-med/10 text-[13px]">
       <span className="font-medium">{left > 0 ? <>Your sign-in ends in <span className="num">{mm}:{ss}</span>.</> : "Your sign-in has ended."}</span>
       <span className="text-muted">Finish what you are doing; you will be asked to sign in again. Sign-ins end after a fixed time as a safety limit, however active you are.</span>
-      <button onClick={onSignInAgain} className="ml-auto text-brand hover:underline">Sign in again now</button>
+      <button type="button" onClick={onSignInAgain} className="ml-auto text-brand hover:underline">Sign in again now</button>
     </div>
   );
 }

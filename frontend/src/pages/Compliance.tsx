@@ -27,7 +27,7 @@ export default function Compliance() {
       </div>
       <div className="grid sm:grid-cols-3 gap-4">
         {(["met", "partial", "gap"] as const).map((s) => (
-          <button key={s} onClick={() => setFilter(filter === s ? "all" : s)} aria-pressed={filter === s}
+          <button type="button" key={s} onClick={() => setFilter(filter === s ? "all" : s)} aria-pressed={filter === s}
             className={cx("card p-5 text-left transition-colors", filter === s && "border-ink/40")}>
             <div className="text-xs text-muted">{TONE[s].label}</div>
             <div className="text-3xl font-semibold num mt-1" style={{ color: TONE[s].color }}>{counts[s]}</div>
@@ -39,7 +39,7 @@ export default function Compliance() {
           const t = TONE[l.status], expanded = open === l.id;
           return (
             <Card key={l.id}>
-              <button onClick={() => setOpen(expanded ? null : l.id)} className="w-full text-left p-5 flex items-start gap-4" aria-expanded={expanded}>
+              <button type="button" onClick={() => setOpen(expanded ? null : l.id)} className="w-full text-left p-5 flex items-start gap-4" aria-expanded={expanded}>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{l.law}</h3><span className="text-sm text-muted">{l.ref}</span>{l.verify && <Badge tone="med">Verify</Badge>}</div>
                   <p className="text-sm mt-1.5">{l.obligation}</p>

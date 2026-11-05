@@ -2,10 +2,10 @@
  * More of the everyday Linux commands: creating and changing files (kept in the console's own session, never on disk), name lookups, firewall
  * state, services, and the text tools awk, sed and cut. Registered into the Linux command table from here.
  */
-import { hash, PORT_NAME, type Line, type Profile } from "./devices";
+import { hash, PORT_NAME, type Line, } from "./devices";
 import { abs, dirsOf, execLinux, files, procOf, readFile, registerLinux, notFound } from "./shellsys";
 import {
-  ago, DAY, hms, homeOf, L, MON, nodeProfile, pad2, resolve, route, sysStamp, table, tokens, uptimeParts, userOf,
+  ago, DAY, hms, homeOf, L, MON, nodeProfile, pad2, resolve, route, sysStamp, table, uptimeParts, userOf,
   type Cmd, type Out, type X,
 } from "./shellcore";
 

@@ -50,5 +50,5 @@ export function HistoryDrawer({ kind, id, title, onClose }: { kind: "task" | "ve
 }
 
 export function HistoryButton({ onClick, name }: { onClick: () => void; name: string }) {
-  return <button onClick={onClick} aria-label={`History of ${name}`} title="History" className="size-7 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-surface2"><History size={14} /></button>;
+  return <button type="button" onClick={onClick} aria-label={`History of ${name}`} title="History" className="size-7 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-surface2"><History size={14} /></button>;
 }

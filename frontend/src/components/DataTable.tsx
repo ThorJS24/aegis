@@ -11,6 +11,7 @@ export interface BulkAction<T> { label: string; run: (rows: T[]) => void; danger
 /** Remember how a person likes a table (sort, hidden columns, search) in this browser only. Never required to render. */
 function useSavedView(key: string | undefined, initial: { sorting: SortingState; visibility: VisibilityState }) {
   const read = () => { try { const v = key ? localStorage.getItem(`aegis-view:${key}`) : null; return v ? JSON.parse(v) : null; } catch { return null; } };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   const saved = useMemo(read, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [sorting, setSorting] = useState<SortingState>(saved?.sorting ?? initial.sorting);
   const [visibility, setVisibility] = useState<VisibilityState>(saved?.visibility ?? initial.visibility);
@@ -23,11 +24,13 @@ function useSavedView(key: string | undefined, initial: { sorting: SortingState;
 
 /** Sortable, searchable, paged table with column chooser, remembered view, optional row selection and CSV export. Built on TanStack Table. */
 export function DataTable<T extends object>({ columns, data, onRowClick, searchPlaceholder = "Search", exportName, pageSize = 15, empty, initialSort, initialHidden, bulk }: {
+  // biome-ignore lint/suspicious/noExplicitAny: the table library's column type is invariant in its value type, so a mixed list of columns needs any
   columns: ColumnDef<T, any>[]; data: T[]; onRowClick?: (row: T) => void; searchPlaceholder?: string; exportName?: string; pageSize?: number;
   empty?: { title: string; hint?: string }; initialSort?: SortingState; initialHidden?: VisibilityState; bulk?: BulkAction<T>[];
 }) {
   const view = useSavedView(exportName, { sorting: initialSort ?? [], visibility: initialHidden ?? {} });
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  // biome-ignore lint/suspicious/noExplicitAny: the table library's column type is invariant in its value type, so a mixed list of columns needs any
   const cols = useMemo<ColumnDef<T, any>[]>(() => (bulk ? [{
     id: "_select", enableSorting: false, enableHiding: false,
     header: ({ table }) => <input type="checkbox" aria-label="Select all rows on this page" checked={table.getRowModel().rows.length > 0 && table.getRowModel().rows.every((r) => r.getIsSelected())} onChange={(e) => table.getRowModel().rows.forEach((r) => { r.toggleSelected(e.target.checked); })} onClick={(e) => e.stopPropagation()} className="size-4 accent-[var(--brand)]" />,
@@ -43,6 +46,7 @@ export function DataTable<T extends object>({ columns, data, onRowClick, searchP
   const rows = table.getRowModel().rows;
   const total = table.getFilteredRowModel().rows.length;
   const { pageIndex, pageSize: ps } = table.getState().pagination;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: view.visibility is a trigger: the effect re-runs when it changes and does not read the value
   const visible = useMemo(() => table.getAllLeafColumns().filter((c) => c.getCanHide()), [table, view.visibility]); // eslint-disable-line react-hooks/exhaustive-deps
   const picked = table.getSelectedRowModel().rows.map((r) => r.original);
 
@@ -86,7 +90,7 @@ export function DataTable<T extends object>({ columns, data, onRowClick, searchP
           <span className="font-medium num">{picked.length} selected</span>
           {exportName && <Button size="sm" variant="ghost" icon={<Download size={13} />} onClick={() => exportCsv(picked)}>Export selected</Button>}
           {bulk.map((b) => <Button key={b.label} size="sm" variant={b.danger ? "danger" : "outline"} onClick={() => { b.run(picked); setSelected({}); }}>{b.label}</Button>)}
-          <button className="ml-auto text-xs text-muted hover:text-ink" onClick={() => setSelected({})}>Clear selection</button>
+          <button type="button" className="ml-auto text-xs text-muted hover:text-ink" onClick={() => setSelected({})}>Clear selection</button>
         </div>
       )}
       <div className="overflow-x-auto border-t border-line">
@@ -99,7 +103,7 @@ export function DataTable<T extends object>({ columns, data, onRowClick, searchP
                   return (
                     <th key={h.id} aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none"} className="font-medium px-4 py-2.5 first:pl-5 last:pr-5 whitespace-nowrap">
                       {h.isPlaceholder ? null : h.column.getCanSort() ? (
-                        <button onClick={h.column.getToggleSortingHandler()} className="inline-flex items-center gap-1.5 hover:text-ink">
+                        <button type="button" onClick={h.column.getToggleSortingHandler()} className="inline-flex items-center gap-1.5 hover:text-ink">
                           {flexRender(h.column.columnDef.header, h.getContext())}
                           {dir === "asc" ? <ArrowUp size={12} /> : dir === "desc" ? <ArrowDown size={12} /> : <ArrowUpDown size={12} className="opacity-40" />}
                         </button>

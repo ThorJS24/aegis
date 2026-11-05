@@ -102,8 +102,8 @@ function ControlRow({ c, me, levels, canEdit, onChange, onVerify }: { c: Control
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted mt-2.5">
           <span>ISO 27001: {c.iso}</span><span>Effort {c.effort}/5</span><span>{c.risks.length} risks</span><span>{c.laws.length} legal obligations</span>
           {c.updated && <span title={utc(c.updated)}>Rated {ago(c.updated)} by {c.updated_by}</span>}
-          {canEdit && <button onClick={() => setOpen(!open)} className="text-brand hover:underline">{open ? "Hide evidence and note" : "Evidence and note"}</button>}
-          {canVerify && <button onClick={onVerify} className="text-brand hover:underline">Verify this rating</button>}
+          {canEdit && <button type="button" onClick={() => setOpen(!open)} className="text-brand hover:underline">{open ? "Hide evidence and note" : "Evidence and note"}</button>}
+          {canVerify && <button type="button" onClick={onVerify} className="text-brand hover:underline">Verify this rating</button>}
         </div>
         {open && (
           <div className="mt-3 grid sm:grid-cols-2 gap-3">
@@ -159,7 +159,7 @@ function EvidenceLog({ id }: { id: string }) {
                 : e.url ? <a href={e.url} target="_blank" rel="noreferrer noopener" className="text-brand hover:underline truncate">{e.title}</a> : <span className="truncate">{e.title}</span>}
               {e.file_id && <span className="text-muted num" title={`SHA-256 ${e.file_sha256}`}>{e.file_name} · {kb(e.file_size ?? 0)} · {e.file_sha256?.slice(0, 8)}{e.file_scanned === "clean" ? " · scanned" : ""}</span>}
               <span className="text-muted shrink-0">{e.by} · {ago(e.added)}</span>
-              <button onClick={() => remove.mutate(e.id)} aria-label={`Remove evidence ${e.title}`} className="ml-auto text-muted hover:text-crit">Remove</button>
+              <button type="button" onClick={() => remove.mutate(e.id)} aria-label={`Remove evidence ${e.title}`} className="ml-auto text-muted hover:text-crit">Remove</button>
             </li>
           ))}
         </ul>

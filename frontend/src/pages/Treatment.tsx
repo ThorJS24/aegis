@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Plus } from "lucide-react";
 import { useState } from "react";
-import { Badge, bandTone, Button, Card, CardHeader, Empty, Info, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Stat, Tabs, Textarea, useToast } from "../components/ui";
+import { Badge, bandTone, Button, Card, CardHeader, Empty, Info, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Stat, Tabs, Textarea, useToast, GroupLabel } from "../components/ui";
 import { del, post, put } from "../lib/api";
 import { useExceptions, useTreatments } from "../lib/queries";
 import type { Exc, Me, TreatRow } from "../lib/types";
@@ -89,7 +89,7 @@ function Risks({ me }: { me: Me }) {
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit ? `Treat: ${edit.row.title}` : ""} width={560}>
         {edit && (
           <form onSubmit={(e) => { e.preventDefault(); save.mutate(edit); }} className="space-y-4">
-            <div><Label>Decision</Label><Segmented value={edit.decision} onChange={(v) => setEdit({ ...edit, decision: v })} options={(Object.keys(DECISIONS) as (keyof typeof DECISIONS)[]).map((k) => ({ value: k, label: DECISIONS[k] }))} /></div>
+            <div><GroupLabel>Decision</GroupLabel><Segmented value={edit.decision} onChange={(v) => setEdit({ ...edit, decision: v })} options={(Object.keys(DECISIONS) as (keyof typeof DECISIONS)[]).map((k) => ({ value: k, label: DECISIONS[k] }))} /></div>
             <p className="text-xs text-muted">{edit.decision === "mitigate" ? "Reduce it with controls. Add tasks on the remediation board." : edit.decision === "accept" ? "Live with it knowingly. Needs a reason, an end date of at most one year, and administrator approval." : edit.decision === "transfer" ? "Move the financial impact, for example cyber insurance or a contract with the vendor." : "Stop the activity that creates the risk."}</p>
             <div className="grid sm:grid-cols-2 gap-4">
               <div><Label htmlFor="to">Owner</Label><Input id="to" value={edit.owner} onChange={(e) => setEdit({ ...edit, owner: e.target.value })} maxLength={40} /></div>

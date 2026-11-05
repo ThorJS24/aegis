@@ -62,7 +62,7 @@ export default function Awareness({ me }: { me: Me }) {
                 <div className="flex-1 min-w-56"><div className="font-medium">{c.name}</div><div className="text-xs text-muted num">{new Date(c.held * 1000).toISOString().slice(0, 10)} · {c.audience} people</div></div>
                 <Badge tone={c.kind === "phish_sim" ? "accent" : "brand"}>{c.kind === "phish_sim" ? "Phishing simulation" : "Training"}</Badge>
                 <div className="text-sm num text-muted min-w-52">{c.kind === "phish_sim" ? `${pct(c.click_rate)} clicked · ${pct(c.report_rate)} reported` : `${pct(c.completion_rate)} completed`}</div>
-                {me.role === "admin" && <button aria-label={`Remove ${c.name}`} onClick={() => confirm("Remove this campaign?") && remove.mutate(c.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
+                {me.role === "admin" && <button type="button" aria-label={`Remove ${c.name}`} onClick={() => confirm("Remove this campaign?") && remove.mutate(c.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
               </li>
             ))}
           </ul>

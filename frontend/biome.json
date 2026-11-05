@@ -1,9 +1,20 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
-	"vcs": { "enabled": false },
-	"files": { "includes": ["src/**/*.ts", "src/**/*.tsx"] },
-	"formatter": { "enabled": false },
-	"assist": { "enabled": false },
+	"vcs": {
+		"enabled": false
+	},
+	"files": {
+		"includes": [
+			"src/**/*.ts",
+			"src/**/*.tsx"
+		]
+	},
+	"formatter": {
+		"enabled": false
+	},
+	"assist": {
+		"enabled": false
+	},
 	"linter": {
 		"enabled": true,
 		"rules": {
@@ -13,7 +24,20 @@
 			},
 			"a11y": {
 				"useButtonType": "warn",
-				"noLabelWithoutControl": "warn",
+				"noLabelWithoutControl": {
+					"level": "warn",
+					"options": {
+						"labelComponents": [
+							"Label"
+						],
+						"inputComponents": [
+							"Input",
+							"Select",
+							"Textarea",
+							"Toggle"
+						]
+					}
+				},
 				"useSemanticElements": "warn",
 				"noNoninteractiveTabindex": "off",
 				"useAriaPropsSupportedByRole": "warn",
@@ -27,11 +51,29 @@
 			},
 			"style": {
 				"useTemplate": "off",
-				"useImportType": "off"
+				"useImportType": "off",
+				"noNonNullAssertion": "off"
 			},
 			"complexity": {
 				"noImportantStyles": "off"
 			}
 		}
-	}
+	},
+	"overrides": [
+		{
+			"includes": [
+				"src/__tests__/**"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noNonNullAssertion": "off"
+					},
+					"suspicious": {
+						"noExplicitAny": "off"
+					}
+				}
+			}
+		}
+	]
 }

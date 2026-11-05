@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { animate } from "motion/react";
 import { ArrowUpCircle, Check, ShieldAlert, TerminalSquare, X } from "lucide-react";
@@ -28,6 +29,7 @@ export function DeviceLab({ ctx, canEdit, patched, onPatch, onReset }: { ctx: Ct
   const mine = ctx.findings.filter((f) => f.nodes.includes(ctx.node.id));
   const led: Led = ctx.node.kind === "internet" ? "warn" : p.legacy ? (mine.some((f) => f.severity === "critical") ? "crit" : "warn") : "ok";
   const { inb, out } = useMemo(() => links(ctx), [ctx]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ctx.node.id is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { setSub("overview"); }, [ctx.node.id]);
 
   return (
@@ -122,7 +124,7 @@ function Firmware({ ctx, p, canEdit, patched, onPatch, onReset }: { ctx: Ctx; p:
             <div className="h-1.5 rounded-full bg-surface2 overflow-hidden"><div className="h-full bg-brand" style={{ width: `${pct}%` }} /></div>
           </div>
         )}
-        {patched && <p className="text-xs text-low mt-3 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="inline-flex items-center gap-1.5"><Check size={13} />Updated. The change is saved, counted in the network score and written to the audit trail.</span>{canEdit && <button onClick={onReset} className="text-muted underline underline-offset-2">Put every device back to its original image</button>}</p>}
+        {patched && <p className="text-xs text-low mt-3 flex flex-wrap items-center gap-x-3 gap-y-1"><span className="inline-flex items-center gap-1.5"><Check size={13} />Updated. The change is saved, counted in the network score and written to the audit trail.</span>{canEdit && <button type="button" onClick={onReset} className="text-muted underline underline-offset-2">Put every device back to its original image</button>}</p>}
       </div>
 
       <section>

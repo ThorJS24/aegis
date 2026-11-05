@@ -76,7 +76,7 @@ function Inventory({ me }: { me: Me }) {
                     <td className="px-5 py-3 text-right whitespace-nowrap">
                       <HistoryButton name={a.name} onClick={() => setHist(a)} />
                       {canAct && <Button size="sm" variant="ghost" onClick={() => setEdit({ ...a })}>Edit</Button>}
-                      {me.role === "admin" && <button onClick={() => remove.mutate(a)} aria-label={`Remove ${a.name}`} className="size-8 inline-grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
+                      {me.role === "admin" && <button type="button" onClick={() => remove.mutate(a)} aria-label={`Remove ${a.name}`} className="size-8 inline-grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
                     </td>
                   </tr>
                 ))}

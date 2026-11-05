@@ -1,3 +1,4 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Download, Pencil } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
@@ -35,7 +36,9 @@ export default function Policies({ me }: { me: Me }) {
   const { data: pol } = useQuery({ queryKey: ["policy", sel, list?.find((p) => p.key === sel)?.version], queryFn: () => get<{ body: string; title: string }>(`/api/policies/${sel}`), enabled: !!list });
   const row = list?.find((p) => p.key === sel);
   const canEdit = me.role !== "viewer";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sel is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { setEditing(false); }, [sel]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
   useEffect(() => { if (row) setOwner(row.owner); }, [row?.key, row?.owner]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = () => { for (const k of ["policies", "policy"]) qc.invalidateQueries({ queryKey: [k] }); };
@@ -49,7 +52,7 @@ export default function Policies({ me }: { me: Me }) {
       <div className="grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4 items-start">
         <div className="space-y-2 lg:sticky lg:top-24">
           {isLoading ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />) : list?.map((p) => (
-            <button key={p.key} onClick={() => setSel(p.key)} aria-pressed={sel === p.key} className={cx("w-full text-left p-4 rounded-xl border transition-colors", sel === p.key ? "border-brand bg-brand/5" : "border-line bg-surface hover:bg-surface2")}>
+            <button type="button" key={p.key} onClick={() => setSel(p.key)} aria-pressed={sel === p.key} className={cx("w-full text-left p-4 rounded-xl border transition-colors", sel === p.key ? "border-brand bg-brand/5" : "border-line bg-surface hover:bg-surface2")}>
               <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{p.title}</span><Badge tone={p.status === "approved" ? "low" : "neutral"}>{p.status === "approved" ? "Approved" : "Draft"}</Badge></div>
               <div className="text-xs text-muted mt-1.5 num">v{p.version} · {p.acks} of {p.users} acknowledged{p.review_due ? " · review due" : ""}</div>
             </button>

@@ -36,7 +36,7 @@ function Card_({ t, canAct, isAdmin, onStatus, onDelete, onHistory, overlay }: {
         <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-line">
           <Select value={t.status} onChange={(e) => onStatus(e.target.value as Task["status"])} className="h-7 text-xs flex-1" aria-label={`Status of ${t.title}`}>{COLS.map((c) => <option key={c.key} value={c.key}>{c.title}</option>)}</Select>
           {onHistory && <HistoryButton name={t.title} onClick={onHistory} />}
-          {isAdmin && <button onClick={onDelete} aria-label={`Delete ${t.title}`} className="size-7 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={13} /></button>}
+          {isAdmin && <button type="button" onClick={onDelete} aria-label={`Delete ${t.title}`} className="size-7 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={13} /></button>}
         </div>
       )}
     </div>

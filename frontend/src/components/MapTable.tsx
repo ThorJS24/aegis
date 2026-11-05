@@ -10,7 +10,7 @@ export interface TLink { id: string; from: string; to: string; proto: string; po
 export function MapTable({ nodes, links, selected, onNode, onLink }: { nodes: TNode[]; links: TLink[]; selected: string | null; onNode: (id: string) => void; onLink: (id: string) => void }) {
   const cell = "px-3 py-2 text-left";
   return (
-    <div className="p-4 space-y-5 overflow-x-auto" role="region" aria-label="Network map as tables" tabIndex={0}>
+    <section className="p-4 space-y-5 overflow-x-auto" aria-label="Network map as tables" tabIndex={0}>
       <section>
         <h3 className="text-sm font-semibold mb-2">Devices <span className="text-muted font-normal">({nodes.length})</span></h3>
         <table className="w-full text-sm border-collapse">
@@ -45,7 +45,7 @@ export function MapTable({ nodes, links, selected, onNode, onLink }: { nodes: TN
           </table>
         )}
       </section>
-    </div>
+    </section>
   );
 }
 const cn = (...a: string[]) => a.join(" ");
