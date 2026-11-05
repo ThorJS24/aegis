@@ -58,11 +58,21 @@
 }
 
 html, body, #root { height: 100%; }
+
+/* Presentation mode: everything sized in rem grows with the root size, the few pixel sizes are raised by hand, and the greys get darker or lighter so
+   they read from the back of a room. */
+html[data-present="1"] { font-size: 19px; }
+html[data-present="1"] body { font-size: 0.875rem; }
+html[data-present="1"] [class*="text-[10px]"], html[data-present="1"] [class*="text-[10.5px]"], html[data-present="1"] [class*="text-[11px]"] { font-size: 0.78rem; }
+html[data-present="1"] [class*="text-[12px]"], html[data-present="1"] [class*="text-[12.5px]"], html[data-present="1"] [class*="text-[13px]"] { font-size: 0.85rem; }
+html[data-present="1"]:not(.dark) { --muted: #363e4d; --line: #b9bfcc; }
+html[data-present="1"].dark { --muted: #c3cadb; --line: #4a5266; }
+html[data-present="1"] .card { border-width: 1.5px; }
 body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 0.875rem;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -128,7 +138,18 @@ body {
   aside, header, .no-print { display: none !important; }
   body { background: #fff !important; }
   .lg\:pl-64 { padding-left: 0 !important; }
-  main { padding: 0 !important; max-width: none !important; }
+  main { padding: 0 0 28px !important; max-width: none !important; }
+  html[data-present="1"] { font-size: 16px; }
+  /* Print what is on the page, all of it: scroll boxes and sticky bars are a screen idea. */
+  .sticky { position: static !important; }
+  .overflow-x-auto, .overflow-y-auto, .overflow-auto { overflow: visible !important; }
+  [class*="max-h-"] { max-height: none !important; }
+  [data-sonner-toaster], [data-print-hide], [role="tablist"] { display: none !important; }
+  .card, tr, li, figure, [data-keep-together] { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+  thead { display: table-header-group; }
+  .print-footer { position: fixed; bottom: 0; left: 0; right: 0; font-size: 10px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 4px; display: flex; justify-content: space-between; background: #fff; }
+  @page { margin: 14mm 12mm 16mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 9px; color: #4a5262; } }
 }
 
 /* display preferences (Settings, Account) */

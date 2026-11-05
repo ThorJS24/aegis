@@ -6,7 +6,7 @@ const TITLES: [string, string][] = [
   ["/framework/continuity", "Continuity"], ["/framework/metrics", "Metrics"], ["/framework/selfchecks", "Self-checks"], ["/framework/summary", "Executive summary"],
   ["/legal/review", "Counsel review"], ["/legal", "Legal advisor"], ["/siem", "SIEM"], ["/incidents", "Incidents"], ["/detections", "Detections"], ["/inbox", "Inbox"],
   ["/assets", "Assets and sources"], ["/vulns", "Vulnerabilities"], ["/network", "Network map"], ["/email", "E-mail checker"], ["/privacy", "Privacy"],
-  ["/registers", "Registers"], ["/audit", "Audit and forensics"], ["/settings", "Settings"], ["/learn/print", "Lesson handout"], ["/learn", "Walkthrough"], ["/architecture", "Tech stack"],
+  ["/registers", "Registers"], ["/audit", "Audit and forensics"], ["/settings", "Settings"], ["/learn/print", "Lesson handout"], ["/learn", "Walkthrough"], ["/architecture", "Tech stack"], ["/scope", "Scope and limits"], ["/design", "Design system"],
 ];
 
 export function pageTitle(pathname: string): string {

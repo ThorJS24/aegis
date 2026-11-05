@@ -21,6 +21,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }
 
+/* ------------------------------------------------------------------ presentation mode */
+const PresentCtx = createContext<{ on: boolean; toggle: () => void }>({ on: false, toggle: () => {} });
+export const usePresentation = () => useContext(PresentCtx);
+
+/** Larger type and stronger contrast for a projector or a back-row audience. It is a view setting, kept per browser. */
+export function PresentationProvider({ children }: { children: ReactNode }) {
+  const [on, setOn] = useState<boolean>(() => { try { return localStorage.getItem("aegis-present-ui") === "1"; } catch { return false; } });
+  useEffect(() => {
+    if (on) document.documentElement.dataset.present = "1"; else delete document.documentElement.dataset.present;
+    try { localStorage.setItem("aegis-present-ui", on ? "1" : "0"); } catch { /* ignore */ }
+  }, [on]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "p") { e.preventDefault(); setOn((v) => !v); } };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
+  const value = useMemo(() => ({ on, toggle: () => setOn((v) => !v) }), [on]);
+  return <PresentCtx.Provider value={value}>{children}</PresentCtx.Provider>;
+}
+
 /* ------------------------------------------------------------------ auth */
 export function useAuth() {
   const q = useQuery<Me | null>({

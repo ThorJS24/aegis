@@ -6,6 +6,7 @@ import { AiSettings } from "../components/AiSettings";
 import { ApiAccess } from "../components/ApiAccess";
 import { Backups } from "../components/Backups";
 import { KeysCard } from "../components/KeysCard";
+import { CapacityCard } from "../components/CapacityCard";
 import { StatusPageSettings } from "../components/StatusPageSettings";
 import { RoleDashboards } from "../components/DashboardLayout";
 import { SystemHealth } from "../components/SystemHealth";
@@ -20,14 +21,14 @@ import { dateTime } from "../lib/format";
 import { useDemo, useMeta, useMySecurity } from "../lib/queries";
 import type { Me, NotifySettings, Org, PostureCheck, Role, UserRow } from "../lib/types";
 
-type Tab = "account" | "security" | "org" | "users" | "notify" | "sso" | "ai" | "api" | "health" | "data" | "backup" | "keys" | "trash" | "layout" | "status";
+type Tab = "account" | "security" | "org" | "users" | "notify" | "sso" | "ai" | "api" | "health" | "data" | "backup" | "keys" | "capacity" | "trash" | "layout" | "status";
 
 export default function SettingsPage({ me }: { me: Me }) {
   const [tab, setTab] = useState<Tab>("account");
   const tabs: { id: Tab; label: string }[] = [
     { id: "account", label: "Account" }, { id: "security", label: "Security posture" }, { id: "api", label: "API access" },
     ...(me.role !== "viewer" ? [{ id: "org" as const, label: "Organisation" }, { id: "trash" as const, label: "Recently deleted" }] : []),
-    ...(me.role === "admin" ? [{ id: "users" as const, label: "Users" }, { id: "notify" as const, label: "Notifications" }, { id: "sso" as const, label: "Single sign-on" }, { id: "ai" as const, label: "AI assistant" }, { id: "layout" as const, label: "Overview by role" }, { id: "health" as const, label: "System health" }, { id: "backup" as const, label: "Backup and restore" }, { id: "keys" as const, label: "Encryption keys" }, { id: "status" as const, label: "Status page" }, { id: "data" as const, label: "Data and demo" }] : []),
+    ...(me.role === "admin" ? [{ id: "users" as const, label: "Users" }, { id: "notify" as const, label: "Notifications" }, { id: "sso" as const, label: "Single sign-on" }, { id: "ai" as const, label: "AI assistant" }, { id: "layout" as const, label: "Overview by role" }, { id: "health" as const, label: "System health" }, { id: "backup" as const, label: "Backup and restore" }, { id: "keys" as const, label: "Encryption keys" }, { id: "capacity" as const, label: "Capacity" }, { id: "status" as const, label: "Status page" }, { id: "data" as const, label: "Data and demo" }] : []),
   ];
   return (
     <div className="space-y-6">
@@ -45,6 +46,7 @@ export default function SettingsPage({ me }: { me: Me }) {
       {tab === "data" && <DataDemo />}
       {tab === "backup" && <Backups me={me} />}
       {tab === "keys" && <KeysCard me={me} />}
+      {tab === "capacity" && <CapacityCard admin />}
       {tab === "status" && <StatusPageSettings />}
       {tab === "trash" && <Trash me={me} />}
       {tab === "layout" && <RoleDashboards me={me} />}

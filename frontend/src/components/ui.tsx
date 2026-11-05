@@ -35,7 +35,7 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: React
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {sub && <p className="text-sm text-muted mt-1 max-w-3xl">{sub}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
+      {actions && <div className="flex items-center gap-2 flex-wrap no-print">{actions}</div>}
     </div>
   );
 }

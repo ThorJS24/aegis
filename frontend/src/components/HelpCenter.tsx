@@ -22,6 +22,7 @@ export function HelpCenter({ open, onClose, start = "shortcuts" }: { open: boole
             <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
               <li className="flex justify-between gap-3"><span>Search and jump anywhere</span><span className="flex gap-1"><Kbd>Ctrl</Kbd><Kbd>K</Kbd></span></li>
               <li className="flex justify-between gap-3"><span>Show this help</span><Kbd>?</Kbd></li>
+              <li className="flex justify-between gap-3"><span>Presentation mode (larger text)</span><span className="flex gap-1"><Kbd>Alt</Kbd><Kbd>P</Kbd></span></li>
               {Object.entries(GO).map(([k, [, label]]) => <li key={k} className="flex justify-between gap-3"><span>Go to {label}</span><span className="flex gap-1"><Kbd>g</Kbd><Kbd>{k}</Kbd></span></li>)}
             </ul>
             <p className="text-xs text-muted">Press <Kbd>g</Kbd> then the letter. Shortcuts are switched off while you are typing in a field.</p>

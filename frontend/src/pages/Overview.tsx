@@ -19,6 +19,22 @@ const SHORT: Record<string, string> = {
   governance: "Governance", access: "Access", network: "Network", intrusion: "Detection", cloud: "Cloud", iot: "IoT", email: "E-mail", ecommerce: "E-commerce", privacy: "Privacy",
 };
 
+const FOCUS: Record<string, { name: string; line: string; links: [string, string][] }> = {
+  admin: { name: "Running the programme", line: "Keep the framework honest, the keys fresh and the audit trail provable.", links: [["Risk register", "/framework/risks"], ["Audit and anchors", "/audit"], ["Encryption keys", "/settings"], ["Scope and limits", "/scope"]] },
+  analyst: { name: "Watching and responding", line: "Triage what the detections found, run the incident, then close the gap that let it in.", links: [["Alerts", "/siem"], ["Incidents", "/incidents"], ["Detection rules", "/detections"], ["Network map", "/network"]] },
+  viewer: { name: "Reviewing posture", line: "See where the organisation stands, what is due, and what the law requires.", links: [["Executive summary", "/framework/summary"], ["Inbox", "/inbox"], ["Legal advisor", "/legal"], ["Walkthrough", "/learn"]] },
+};
+/** The role decides where the home page points: what this person most likely came to do. */
+function FocusStrip({ role }: { role: string }) {
+  const f = FOCUS[role] ?? FOCUS.viewer;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+      <div className="min-w-0"><span className="font-medium">{f.name}</span><span className="text-muted"> · {f.line}</span></div>
+      <div className="flex flex-wrap gap-1.5 ml-auto">{f.links.map(([t, to]) => <Link key={to + t} to={to} className="h-7 px-2.5 rounded-full border border-line text-xs font-medium grid items-center hover:bg-surface2 hover:border-brand">{t}</Link>)}</div>
+    </div>
+  );
+}
+
 export default function Overview({ me }: { me?: Me }) {
   const { data: o, isLoading } = useOverview();
   const { data: meta } = useMeta();
@@ -196,6 +212,7 @@ export default function Overview({ me }: { me?: Me }) {
     <div className="space-y-6">
       <PageHeader title="Overview" sub={<>{o.org.name}{kind ? ` · ${kind}` : ""} · {o.assessed} of {o.controls_total} controls assessed</>}
         actions={<div className="flex flex-wrap items-center justify-end gap-2">{me && me.role !== "viewer" && <Button variant="outline" icon={<Play size={14} />} onClick={() => setDemo(true)}>Guided demo</Button>}<Link to="/learn"><Button variant="ghost" icon={<Compass size={14} />}>Walkthrough</Button></Link><Button variant="ghost" icon={<LayoutDashboard size={15} />} onClick={() => setCustomise(true)}>Customise</Button><Link to="/framework/controls"><Button variant="outline">Update assessment</Button></Link></div>} />
+      {me && <FocusStrip role={me.role} />}
       {me && <GettingStarted me={me} overview={o} />}
       <NumbersMethod />
       {nudge && (

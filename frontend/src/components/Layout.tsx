@@ -1,7 +1,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Bell, BookMarked, Bug, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X,
+  Bell, BookMarked, Bug, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,7 +15,7 @@ import { documentTitle, pageTitle } from "../lib/titles";
 import { setNavigator } from "../lib/nav";
 import { get, post, setCsrf } from "../lib/api";
 import { useDemo, useInbox, useStats } from "../lib/queries";
-import { useLive, useTheme } from "../lib/state";
+import { useLive, usePresentation, useTheme } from "../lib/state";
 import type { Me, Org } from "../lib/types";
 import { Wordmark } from "./Brand";
 import { CommandPalette } from "./CommandPalette";
@@ -25,16 +25,13 @@ import { PresenterBar } from "./PresenterBar";
 import { GO } from "../lib/prefs";
 import { Button, cx, Kbd, useToast } from "./ui";
 
+/** The sidebar is organised by the job someone is doing, not by what the code is called. `navFor` reorders it for each role. */
 export const NAV = [
-  { group: "Framework", items: [
+  { group: "Today", hint: "what needs attention", items: [
     { to: "/", label: "Overview", icon: LayoutDashboard, keywords: "dashboard home posture maturity" },
     { to: "/inbox", label: "Inbox", icon: InboxIcon, keywords: "deadlines overdue attention reminders todo" },
-    { to: "/framework/risks", label: "Framework", icon: ShieldAlert, keywords: "risks controls frameworks iso nist cis compliance policies roadmap tasks procedures metrics assessment heatmap treatment appetite exceptions awareness phishing training continuity backup recovery rto rpo checklists cloud pci audit executive summary evidence" },
-    { to: "/registers", label: "Registers", icon: BookMarked, keywords: "consent breach audit findings plan threat model stride fair quantification rupees asset risk links" },
-    { to: "/privacy", label: "Privacy", icon: Fingerprint, keywords: "ropa processing records data principal requests dsr consent dpdp rights" },
-    { to: "/legal", label: "Legal advisor", icon: Gavel, keywords: "law advice dpdp cert-in notify breach penalty draft" },
   ] },
-  { group: "Operations", items: [
+  { group: "Watch and respond", hint: "alerts, incidents, exposure", items: [
     { to: "/siem", label: "SIEM", icon: Radar, keywords: "alerts events detection mitre models link checker simulator" },
     { to: "/incidents", label: "Incidents", icon: Siren, keywords: "breach cert-in timer" },
     { to: "/detections", label: "Detection rules", icon: Crosshair, keywords: "mitre attack sigma custom rules coverage tactics techniques" },
@@ -43,20 +40,53 @@ export const NAV = [
     { to: "/vulns", label: "Vulnerabilities", icon: Bug, keywords: "cve nvd software patch cvss" },
     { to: "/assets", label: "Assets and sources", icon: Cpu, keywords: "inventory vendors third party devices iot telemetry collectors" },
   ] },
-  { group: "Learn", items: [
+  { group: "Assess and govern", hint: "risk, privacy, law", items: [
+    { to: "/framework/risks", label: "Framework", icon: ShieldAlert, keywords: "risks controls frameworks iso nist cis compliance policies roadmap tasks procedures metrics assessment heatmap treatment appetite exceptions awareness phishing training continuity backup recovery rto rpo checklists cloud pci audit executive summary evidence" },
+    { to: "/registers", label: "Registers", icon: BookMarked, keywords: "consent breach audit findings plan threat model stride fair quantification rupees asset risk links" },
+    { to: "/privacy", label: "Privacy", icon: Fingerprint, keywords: "ropa processing records data principal requests dsr consent dpdp rights" },
+    { to: "/legal", label: "Legal advisor", icon: Gavel, keywords: "law advice dpdp cert-in notify breach penalty draft" },
+  ] },
+  { group: "Prove", hint: "evidence and honest limits", items: [
+    { to: "/audit", label: "Audit and forensics", icon: ScrollText, keywords: "hash chain evidence log" },
+    { to: "/scope", label: "Scope and limits", icon: Scaling, keywords: "limits capacity scale not built for what this is measured benchmark" },
+  ] },
+  { group: "Learn", hint: "how it works", items: [
     { to: "/learn", label: "Walkthrough", icon: Compass, keywords: "tour guide demo lesson attack cause learn teach tutorial walkthrough" },
     { to: "/architecture", label: "Tech stack", icon: Layers, keywords: "architecture database schema er diagram api endpoints stack shield crypto how it works" },
+    { to: "/design", label: "Design system", icon: Palette, keywords: "components layout primitives truncate stack row grid empty error states documentation style" },
   ] },
-  { group: "Governance", items: [
-    { to: "/audit", label: "Audit and forensics", icon: ScrollText, keywords: "hash chain evidence log" },
+  { group: "Account", hint: "you and the install", items: [
     { to: "/settings", label: "Settings", icon: Settings, keywords: "account password mfa backup codes users notifications demo backup" },
   ] },
 ];
+
+const ORDER: Record<string, string[]> = {
+  admin: ["Today", "Assess and govern", "Watch and respond", "Prove", "Learn", "Account"],
+  analyst: ["Today", "Watch and respond", "Assess and govern", "Prove", "Learn", "Account"],
+  viewer: ["Today", "Assess and govern", "Prove", "Watch and respond", "Learn", "Account"],
+};
+/** Same pages for everyone, in the order that matches the role: analysts start with what to watch, administrators with governance, viewers with posture and proof. */
+export const navFor = (role: string) => [...NAV].sort((x, y) => (ORDER[role] ?? ORDER.admin).indexOf(x.group) - (ORDER[role] ?? ORDER.admin).indexOf(y.group));
+
+/** What a printed page carries: who it is from, which page it is, when it was printed. Invisible on screen. */
+function PrintFrame({ org, title }: { org: string; title: string }) {
+  const when = new Date().toLocaleString();
+  return (
+    <>
+      <div className="hidden print:flex items-end justify-between gap-4 border-b-2 border-ink pb-2 mb-5">
+        <div className="min-w-0"><div className="text-[11px] uppercase tracking-wide text-muted">Aegis security and privacy command centre</div><div className="text-lg font-semibold leading-tight">{title}</div></div>
+        <div className="text-right text-xs text-muted shrink-0"><div className="font-medium text-ink">{org}</div><div className="num">Printed {when}</div></div>
+      </div>
+      <div className="hidden print:flex print-footer"><span>{org} · {title}</span><span>Confidential. Printed from a live system; check the date.</span></div>
+    </>
+  );
+}
 
 export function Layout({ me }: { me: Me }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { theme, toggle } = useTheme();
+  const present = usePresentation();
   const { connected, alerts } = useLive();
   const loc = useLocation();
   const [palette, setPalette] = useState(false);
@@ -132,7 +162,7 @@ export function Layout({ me }: { me: Me }) {
         </div>
       )}
       <nav className="flex-1 overflow-y-auto px-3 pb-4 space-y-5" aria-label="Main">
-        {NAV.map((g) => (
+        {navFor(me.role).map((g) => (
           <div key={g.group}>
             {(() => { const here = g.items.some((i) => (i.to === "/" ? loc.pathname === "/" : loc.pathname.startsWith(i.to.startsWith("/framework") ? "/framework" : i.to))); return (<>
             <button type="button" onClick={() => fold(g.group)} aria-expanded={!folded[g.group] || here} className="w-full px-3 mb-1 text-xs font-medium text-muted hover:text-ink flex items-center justify-between rounded">
@@ -193,6 +223,7 @@ export function Layout({ me }: { me: Me }) {
           </div>
           <button onClick={() => setHelp(true)} className="size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label="Help, shortcuts and glossary" title="Help (?)"><CircleHelp size={17} /></button>
           <NotificationBell onOpen={() => setBell(true)} />
+          <button onClick={present.toggle} aria-pressed={present.on} className={cx("size-9 grid place-items-center rounded-lg hover:bg-surface2 hover:text-ink", present.on ? "text-brand bg-brand/10" : "text-muted")} aria-label="Presentation mode: larger text and stronger contrast" title="Presentation mode (Alt+P)"><Presentation size={17} /></button>
           <button onClick={toggle} className="size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label="Toggle theme">{theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button>
           <div className="hidden sm:block"><Menu.Root>
             <Menu.Trigger asChild><Button variant="primary" size="sm" icon={<FileDown size={14} />}>Report <ChevronDown size={13} /></Button></Menu.Trigger>
@@ -220,6 +251,7 @@ export function Layout({ me }: { me: Me }) {
         <main id="main" tabIndex={-1} aria-label={announce} className="px-4 sm:px-6 py-7 max-w-[1500px] mx-auto outline-none">
           {/* No exit animation: waiting for the old page to fade out before the new one could mount added 180 ms to every navigation. */}
           <motion.div key={loc.pathname.split("/")[1] || "home"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
+            <PrintFrame org={org?.name ?? ""} title={announce} />
             <QueryErrorBar />
             <ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary>
           </motion.div>

@@ -448,6 +448,23 @@ def layout_section(page, ctx, browser, base, out, args, settle, shot):
     check("a list with nothing in it says what to do next", page.get_by_text("No incidents").first.is_visible() and page.get_by_role("link", name="Go to SIEM").first.is_visible())
     page.unroute("**/api/incidents")
 
+    print("Print")
+    bad = []
+    for path in ("/", "/framework/risks", "/incidents", "/audit", "/network", "/settings"):
+        page.goto(base + path); page.wait_for_load_state("networkidle"); time.sleep(1.2)
+        page.emulate_media(media="print")
+        info = page.evaluate("""() => ({ aside: [...document.querySelectorAll('aside')].some((e) => e.offsetParent !== null || getComputedStyle(e).display !== 'none'), header: !!document.querySelector('header') && getComputedStyle(document.querySelector('header')).display !== 'none',
+            bg: getComputedStyle(document.body).backgroundColor, frame: document.body.innerText.toLowerCase().includes('aegis security and privacy command centre'), wide: document.documentElement.scrollWidth - innerWidth })""")
+        if info["aside"] or info["header"]: bad.append(f"{path}: screen chrome still shows")
+        if info["bg"] not in ("rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"): bad.append(f"{path}: background {info['bg']}")
+        if not info["frame"]: bad.append(f"{path}: no print header")
+        if info["wide"] > 2: bad.append(f"{path}: {info['wide']}px wider than the page")
+        if args.browser == "chromium":
+            pdf = page.pdf(format="A4", print_background=True)
+            if len(pdf) < 6000 or not pdf.startswith(b"%PDF"): bad.append(f"{path}: pdf is {len(pdf)} bytes")
+        page.emulate_media(media="screen")
+    check("pages print on light paper with a header, no screen chrome, nothing wider than the page, and export to PDF", not bad, "; ".join(bad[:5]))
+
 
 def journey(page, ctx, browser, base, out: Path, args):
     # caret/animations options avoid Playwright injecting its own <style>, which WebKit would block under the page CSP and report as a console error

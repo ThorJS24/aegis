@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import App from "./App";
 import { ToastProvider } from "./components/ui";
-import { ThemeProvider } from "./lib/state";
+import { PresentationProvider, ThemeProvider } from "./lib/state";
 import "./index.css";
 
 // CSP nonce injected by the server into index.html: lets the dialog scroll-lock library add its <style> without allowing inline styles generally
@@ -39,7 +39,7 @@ const client = new QueryClient({
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <ThemeProvider>
+    <ThemeProvider><PresentationProvider>
       <QueryClientProvider client={client}>
         <ToastProvider>
           <BrowserRouter>
@@ -47,6 +47,6 @@ createRoot(document.getElementById("root")!).render(
           </BrowserRouter>
         </ToastProvider>
       </QueryClientProvider>
-    </ThemeProvider>
+    </PresentationProvider></ThemeProvider>
   </StrictMode>,
 );

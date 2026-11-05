@@ -4,7 +4,7 @@ import { Clock, FileDown, HelpCircle, ListChecks, LogOut, Moon, Play, Plus, Sire
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { get, post } from "../lib/api";
-import { useTheme } from "../lib/state";
+import { usePresentation, useTheme } from "../lib/state";
 import type { Me, Meta, SearchResult } from "../lib/types";
 import { NAV } from "./Layout";
 import { Kbd, useToast } from "./ui";
@@ -13,6 +13,7 @@ export function CommandPalette({ open, onClose, me, onLogout }: { open: boolean;
   const nav = useNavigate();
   const toast = useToast();
   const { theme, toggle } = useTheme();
+  const present = usePresentation();
   const { data: meta } = useQuery({ queryKey: ["meta"], queryFn: () => get<Meta>("/api/meta"), staleTime: Infinity });
 
   const [q, setQ] = useState("");
@@ -88,6 +89,7 @@ export function CommandPalette({ open, onClose, me, onLogout }: { open: boolean;
           <Command.Item value="signed report package zip verify" onSelect={run(() => { window.location.href = "/api/report/package"; })}><FileDown size={15} />Download signed report package (ZIP)</Command.Item>
           <Command.Item value="check link phishing url" onSelect={run(() => nav("/siem"))}><FileDown size={15} />Check a link for phishing (SIEM, Models tab)</Command.Item>
           <Command.Item value="toggle theme dark light" onSelect={run(toggle)}>{theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}{theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}</Command.Item>
+          <Command.Item value="presentation mode larger text contrast projector" onSelect={run(present.toggle)}><Sun size={15} />{present.on ? "Leave presentation mode" : "Presentation mode: larger text and stronger contrast (Alt+P)"}</Command.Item>
           <Command.Item value="keyboard shortcuts help glossary" onSelect={run(() => window.dispatchEvent(new Event("aegis:help")))}><HelpCircle size={15} />Keyboard shortcuts and glossary</Command.Item>
           <Command.Item value="sign out logout" onSelect={run(onLogout)}><LogOut size={15} />Sign out</Command.Item>
         </Command.Group>
