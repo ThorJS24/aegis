@@ -1,12 +1,17 @@
+import { Maximize2, Minimize2, Minus, Plus, WrapText } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Ctx, Line, Profile } from "../lib/devices";
 import { banner, complete, newShell, promptOf, run, type Result, type Shell } from "../lib/shell";
 import { cx } from "./ui";
 
 const KEY = (id: string) => `aegis-console-${id}`;
+const VIEW = "aegis-console-view";
 type Row = Line | { t: string; prompt: string };
 interface Saved { rows: Row[]; hist: string[]; sh: Shell }
+interface View { size: number; wrap: boolean }
 const load = (id: string): Saved | null => { try { return JSON.parse(sessionStorage.getItem(KEY(id)) ?? "null"); } catch { return null; } };
+const loadView = (): View => { try { const v = JSON.parse(localStorage.getItem(VIEW) ?? "null"); if (v && typeof v.size === "number") return { size: Math.min(24, Math.max(9, v.size)), wrap: !!v.wrap }; } catch { /* storage unavailable */ } return { size: 12.5, wrap: false }; };
 
 /** Colours a bash-style prompt (user@host:path$) the way a real terminal does; other prompts stay plain. */
 function Prompt({ text }: { text: string }) {
@@ -15,9 +20,13 @@ function Prompt({ text }: { text: string }) {
   return <><span className="text-[#46c58f]">{m[1]}</span><span className="text-[#cfd6e4]">:</span><span className="text-[#7a9bff]">{m[2]}</span><span className="text-[#cfd6e4]">{m[3]}</span></>;
 }
 
+const iconBtn = "grid place-items-center size-6 rounded text-[#9aa3b8] hover:text-white hover:bg-[#242936] focus-visible:outline-2 focus-visible:outline-[#7a9bff]";
+
 /**
  * A console for one simulated device. Commands are answered the way the real tools answer, with their timing (ping and scans stream,
  * Ctrl+C stops them), from the device profile and the map. Nothing leaves the browser.
+ * It can be zoomed (buttons or Ctrl+wheel), switched between scrolling and wrapping long lines, resized by its bottom edge, and opened in a
+ * movable, resizable window so wide output has room. The session is the same wherever it is shown.
  */
 export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ctx; profile: Profile; suggest?: string[]; height?: number }) {
   const saved = useRef(load(ctx.node.id));
@@ -28,6 +37,10 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   const [pos, setPos] = useState(-1);
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
+  const [view, setView] = useState<View>(loadView);
+  const [h, setH] = useState(height);
+  const [open, setOpen] = useState(false);
+  const [win, setWin] = useState({ x: 0, y: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const job = useRef<{ res: Result; printed: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -35,6 +48,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   const prompt = promptOf(profile, shell.current);
 
   const stop = useCallback(() => { if (timer.current) clearTimeout(timer.current); timer.current = null; job.current = null; setBusy(false); }, []);
+  const setSize = (f: (n: number) => number) => setView((v) => ({ ...v, size: Math.min(24, Math.max(9, Math.round(f(v.size) * 2) / 2)) }));
 
   // A different device is a different console, and each one remembers its own session until the tab closes.
   useEffect(() => {
@@ -46,8 +60,18 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
     return stop;
   }, [ctx.node.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { try { sessionStorage.setItem(KEY(ctx.node.id), JSON.stringify({ rows: rows.slice(-300), hist: hist.slice(-50), sh: shell.current })); } catch { /* storage unavailable */ } }, [rows, hist, ctx.node.id, tick]);
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [rows, busy]);
-  useEffect(() => { if (!busy) input.current?.focus({ preventScroll: true }); }, [busy]);
+  useEffect(() => { try { localStorage.setItem(VIEW, JSON.stringify(view)); } catch { /* storage unavailable */ } }, [view]);
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [rows, busy, open, view.size, view.wrap]);
+  useEffect(() => { if (!busy) input.current?.focus({ preventScroll: true }); }, [busy, open]);
+  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [open]);
+  // Ctrl + wheel zooms the text, like a real terminal. The listener is not passive so the page does not zoom as well.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const w = (e: WheelEvent) => { if (e.ctrlKey) { e.preventDefault(); setSize((n) => n + (e.deltaY < 0 ? 1 : -1)); } };
+    el.addEventListener("wheel", w, { passive: false });
+    return () => el.removeEventListener("wheel", w);
+  }, [open]);
 
   /** Prints the lines of a running command: lines without a delay go out together, the others wait their turn. */
   const play = useCallback((res: Result) => {
@@ -70,11 +94,11 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   const exec = (cmd: string) => {
     const p0 = promptOf(profile, shell.current);
     const res = run(cmd, ctx, profile, shell.current);
-    setHist((h) => (cmd.trim() && h[h.length - 1] !== cmd && shell.current.mode !== "mysql" ? [...h, cmd] : h));
+    setHist((x) => (cmd.trim() && x[x.length - 1] !== cmd && shell.current.mode !== "mysql" ? [...x, cmd] : x));
     setPos(-1); setValue("");
     if (res.clear) { setRows([]); return; }
     setRows((r) => [...r, { t: cmd, prompt: p0 }]);
-    if (cmd.trim() === "history") { setRows((r) => [...r, ...hist.map((h, i) => ({ t: `${String(i + 1).padStart(5)}  ${h}` }))]); return; }
+    if (cmd.trim() === "history") { setRows((r) => [...r, ...hist.map((x, i) => ({ t: `${String(i + 1).padStart(5)}  ${x}` }))]); return; }
     if (res.lines.length) play(res); else setTick((t) => t + 1);
   };
   const interrupt = () => {
@@ -87,6 +111,8 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
 
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.ctrlKey && e.key === "c") { e.preventDefault(); if (busy) interrupt(); else { setRows((r) => [...r, { t: `${value}^C`, prompt }]); setValue(""); if (shell.current.sql) { shell.current.sql = ""; setTick((t) => t + 1); } } return; }
+    if (e.ctrlKey && (e.key === "=" || e.key === "+")) { e.preventDefault(); setSize((n) => n + 1); return; }
+    if (e.ctrlKey && e.key === "-") { e.preventDefault(); setSize((n) => n - 1); return; }
     if (busy) { e.preventDefault(); return; }
     if (e.key === "Enter") exec(value);
     else if (e.key === "ArrowUp") { e.preventDefault(); const i = pos < 0 ? hist.length - 1 : Math.max(0, pos - 1); if (hist[i] !== undefined) { setPos(i); setValue(hist[i]); } }
@@ -104,32 +130,84 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
     else if (e.key === "l" && e.ctrlKey) { e.preventDefault(); setRows([]); }
   };
 
+  // Drag the window by its title bar.
+  const drag = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    const sx = e.clientX - win.x, sy = e.clientY - win.y;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => setWin({ x: m.clientX - sx, y: m.clientY - sy });
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+  };
+  // Drag the bottom edge of the docked console to change its height.
+  const grow = (e: React.PointerEvent) => {
+    const sy = e.clientY - h;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => setH(Math.min(900, Math.max(140, m.clientY - sy)));
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+  };
+
+  const header = (
+    <div className={cx("flex items-center gap-1.5 px-3 h-8 bg-[#12151c] border-b border-[#242936] shrink-0", open && "cursor-move select-none")} onPointerDown={open ? drag : undefined}>
+      <span className="size-2.5 rounded-full bg-[#3a4152]" aria-hidden /><span className="size-2.5 rounded-full bg-[#3a4152]" aria-hidden /><span className="size-2.5 rounded-full bg-[#3a4152]" aria-hidden />
+      <span className="ml-2 text-[11px] text-[#7d869a] font-mono truncate min-w-0">{profile.hostname} · {profile.ip}</span>
+      <span className="ml-auto flex items-center gap-0.5 shrink-0">
+        <span className="hidden sm:inline text-[10px] uppercase tracking-wide text-[#5d667a] mr-1.5">emulated</span>
+        <button type="button" className={iconBtn} onClick={() => setSize((n) => n - 1)} aria-label="Smaller text" title="Smaller text (Ctrl -)"><Minus size={13} /></button>
+        <span className="text-[10px] text-[#7d869a] font-mono w-7 text-center tabular-nums" aria-hidden>{view.size}</span>
+        <button type="button" className={iconBtn} onClick={() => setSize((n) => n + 1)} aria-label="Larger text" title="Larger text (Ctrl +, or Ctrl and the wheel)"><Plus size={13} /></button>
+        <button type="button" className={cx(iconBtn, view.wrap && "bg-[#242936] text-white")} onClick={() => setView((v) => ({ ...v, wrap: !v.wrap }))} aria-pressed={view.wrap} aria-label="Wrap long lines" title={view.wrap ? "Long lines wrap" : "Long lines scroll sideways"}><WrapText size={13} /></button>
+        <button type="button" className={iconBtn} onClick={() => setOpen((o) => !o)} aria-label={open ? "Dock the console" : "Open the console in a window"} title={open ? "Dock (Esc)" : "Open in a window"}>{open ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</button>
+      </span>
+    </div>
+  );
+  const log = (
+    <div className={cx("term px-3 py-2 overflow-auto cursor-text focus-within:shadow-[inset_0_0_0_1px_#7a9bff55]", open && "flex-1 min-h-0")} style={{ ...(open ? {} : { height: h }), fontSize: view.size }} ref={box} onClick={() => input.current?.focus()} role="log" aria-label={`Console of ${ctx.node.label}`}>
+      {rows.map((r, i) => (
+        <div key={i} className={cx(view.wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre", "prompt" in r ? "text-[#e9ebf1]" : (r as Line).tone)}>
+          {"prompt" in r ? <>{r.prompt && <><Prompt text={r.prompt} /> </>}{r.t}</> : r.t || " "}
+        </div>
+      ))}
+      <div className={cx("flex items-center gap-2", busy && "h-0 overflow-hidden")}>
+        <span className="shrink-0 whitespace-pre"><Prompt text={prompt} /></span>
+        <input ref={input} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey} spellCheck={false} autoCapitalize="off" autoComplete="off" aria-label="Console command"
+          style={{ outline: "none", boxShadow: "none", fontSize: view.size }} className="flex-1 min-w-[8ch] bg-transparent border-0 text-[#e9ebf1] font-mono caret-[#7a9bff]" />
+      </div>
+    </div>
+  );
+  const tries = suggest.length > 0 && (
+    <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 bg-surface2 border-t border-line shrink-0">
+      <span className="text-[11px] text-muted self-center mr-1">Try</span>
+      {suggest.map((s) => <button key={s} type="button" disabled={busy} onClick={() => { exec(s); input.current?.focus(); }} className="h-6 px-2 rounded border border-line bg-surface text-[11px] font-mono hover:border-brand disabled:opacity-50">{s}</button>)}
+      {busy && <span className="ml-auto text-[11px] text-muted">Ctrl+C to stop</span>}
+    </div>
+  );
+
+  if (open) {
+    return (
+      <>
+        <div className="rounded-lg border border-dashed border-line p-4 text-sm text-muted flex items-center justify-between gap-3" style={{ minHeight: 96 }}>
+          <span>This console is open in a window. Wide output has room there.</span>
+          <button type="button" onClick={() => setOpen(false)} className="h-7 px-2.5 rounded border border-line bg-surface text-xs hover:border-brand shrink-0">Dock it here</button>
+        </div>
+        {createPortal(
+          <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+            <div className="flex flex-col rounded-lg border border-[#2c3345] shadow-2xl overflow-hidden bg-[#0a0c10]" role="dialog" aria-label={`Console of ${ctx.node.label}`}
+              style={{ width: "min(1100px, 94vw)", height: "min(640px, 86vh)", minWidth: 320, minHeight: 220, maxWidth: "98vw", maxHeight: "96vh", resize: "both", transform: `translate(${win.x}px, ${win.y}px)` }}>
+              {header}{log}{tries}
+            </div>
+          </div>, document.body)}
+      </>
+    );
+  }
   return (
     <div className="rounded-lg overflow-hidden border border-line">
-      <div className="flex items-center gap-1.5 px-3 h-8 bg-[#12151c] border-b border-[#242936]" aria-hidden>
-        <span className="size-2.5 rounded-full bg-[#3a4152]" /><span className="size-2.5 rounded-full bg-[#3a4152]" /><span className="size-2.5 rounded-full bg-[#3a4152]" />
-        <span className="ml-2 text-[11px] text-[#7d869a] font-mono truncate">{profile.hostname} · {profile.ip}</span>
-        <span className="ml-auto text-[10px] uppercase tracking-wide text-[#5d667a] shrink-0">emulated</span>
-      </div>
-      <div className="term px-3 py-2 overflow-auto cursor-text focus-within:shadow-[inset_0_0_0_1px_#7a9bff55]" style={{ height }} ref={box} onClick={() => input.current?.focus()} role="log" aria-label={`Console of ${ctx.node.label}`}>
-        {rows.map((r, i) => (
-          <div key={i} className={cx("whitespace-pre", "prompt" in r ? "text-[#e9ebf1]" : (r as Line).tone)}>
-            {"prompt" in r ? <>{r.prompt && <><Prompt text={r.prompt} /> </>}{r.t}</> : r.t || " "}
-          </div>
-        ))}
-        <div className={cx("flex items-center gap-2", busy && "h-0 overflow-hidden")}>
-          <span className="shrink-0 whitespace-pre"><Prompt text={prompt} /></span>
-          <input ref={input} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey} spellCheck={false} autoCapitalize="off" autoComplete="off" aria-label="Console command"
-            style={{ outline: "none", boxShadow: "none" }} className="flex-1 min-w-[8ch] bg-transparent border-0 text-[#e9ebf1] font-mono text-[12.5px] caret-[#7a9bff]" />
-        </div>
-      </div>
-      {suggest.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 bg-surface2 border-t border-line">
-          <span className="text-[11px] text-muted self-center mr-1">Try</span>
-          {suggest.map((s) => <button key={s} type="button" disabled={busy} onClick={() => { exec(s); input.current?.focus(); }} className="h-6 px-2 rounded border border-line bg-surface text-[11px] font-mono hover:border-brand disabled:opacity-50">{s}</button>)}
-          {busy && <span className="ml-auto text-[11px] text-muted">Ctrl+C to stop</span>}
-        </div>
-      )}
+      {header}{log}{tries}
+      <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize the console" title="Drag to resize" onPointerDown={grow} onDoubleClick={() => setH(height)}
+        className="h-2 cursor-row-resize bg-[#12151c] border-t border-[#242936] grid place-items-center touch-none"><span className="block w-8 h-0.5 rounded bg-[#3a4152]" /></div>
     </div>
   );
 }
