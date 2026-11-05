@@ -20,7 +20,10 @@ const STATE: Record<NodeState, { ring: string; text: string; tone: string; led: 
 const FLOW_COLOR = { normal: "var(--muted)", attack: "var(--crit)", blocked: "var(--low)", alert: "var(--brand)" } as const;
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Stage({ nodes: sketch, phase, defended, still = false }: { nodes: LNode[]; phase: Phase; defended: boolean; still?: boolean }) {
+export function Stage({ nodes: sketch, phase, defended, still = false, playing = true }: { nodes: LNode[]; phase: Phase; defended: boolean; still?: boolean; playing?: boolean }) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  // Pausing the lesson pauses the moving dots and the dashed flow too, so a paused diagram is really still (and uses no CPU).
+  useEffect(() => { const s = svgRef.current; if (!s || typeof s.pauseAnimations !== "function") return; if (playing) s.unpauseAnimations(); else s.pauseAnimations(); }, [playing, phase]);
   const nodes = useMemo(() => layoutNodes(sketch), [sketch]);
   const by = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const motionOk = !reduced() && !still;
@@ -30,7 +33,7 @@ export function Stage({ nodes: sketch, phase, defended, still = false }: { nodes
   const spots = useMemo(() => placeLabels(nodes, flows, routes, (t) => measure(t, fontOf(LABEL_FONT_PX, 500))), [nodes, flows, routes]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, wrap(n.label, NW - 8, fontOf(10.5, 500), 2)])), [nodes]);
   const drawing = (
-    <svg viewBox={`0 0 ${W} ${H}`} className={cx("w-full h-auto", !still && "min-w-[560px]")} role="img" aria-label={`Diagram. ${phase.title}. ${phase.text}`}>
+    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={cx("w-full h-auto", !still && "min-w-[560px]", !playing && "paused")} role="img" aria-label={`Diagram. ${phase.title}. ${phase.text}`}>
       <defs>
         {(["normal", "attack", "blocked", "alert"] as const).map((t) => (
           <marker key={t} id={`ah-${t}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1l8 4-8 4z" fill={FLOW_COLOR[t]} /></marker>
@@ -135,7 +138,7 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-5 items-start">
         <Card className="p-4 min-w-0">
-          <Stage nodes={lesson.nodes} phase={phase} defended={defended} />
+          <Stage nodes={lesson.nodes} phase={phase} defended={defended} playing={playing} />
           <div className="mt-3 h-1 rounded-full bg-surface2 overflow-hidden" aria-hidden><div className="h-full bg-brand transition-all duration-500" style={{ width: `${((idx + 1) / phases.length) * 100}%` }} /></div>
           <div className="mt-3 flex items-center gap-2 flex-wrap">
             <Button size="sm" variant="ghost" onClick={() => { setPlaying(false); setIdx((i) => Math.max(0, i - 1)); }} disabled={idx === 0} icon={<SkipBack size={14} />} aria-label="Previous step" />

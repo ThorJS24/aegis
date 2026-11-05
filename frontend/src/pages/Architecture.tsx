@@ -89,7 +89,7 @@ export default function Architecture() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Tech stack" sub="The whole system as one diagram. Click a box to open what is really behind it: the live database schema, every API endpoint, the request shield, the keys." actions={<Button variant="primary" size="sm" icon={<Play size={13} />} onClick={play}>Trace a request</Button>} />
+      <div data-tour="arch-head"><PageHeader title="Tech stack" sub="The whole system as one diagram. Click a box to open what is really behind it: the live database schema, every API endpoint, the request shield, the keys." actions={<Button variant="primary" size="sm" icon={<Play size={13} />} onClick={play}>Trace a request</Button>} /></div>
       <Card className="p-3 sm:p-5" data-tour="arch-map">
         <p className="sm:hidden text-sm text-muted leading-relaxed p-2">The system diagram needs a wider screen. On a phone, pick a layer below; each opens the same live detail.</p>
         <svg viewBox="0 0 900 410" className="hidden sm:block w-full h-auto" role="group" aria-label="System architecture. Each box is a button that opens details below.">

@@ -99,7 +99,7 @@ def main() -> int:
 
     # 401/403 are expected (signed-out probes, role checks). WebKit reports a fetch aborted by navigation as "due to access control checks"; that is normal there.
     benign = ("401", "403", "422", "due to access control checks")  # 422 comes from the deliberately invalid domain typed into the email checker
-    real_errors = [c for c in set(console) if not any(b in c for b in benign)]
+    real_errors = [c for c in set(console) if not any(b in c for b in benign) and not (c.startswith("[Empty and error states]") and "ERR_FAILED" in c)]  # the error-state check aborts a request on purpose
     check("no unexpected console errors", not real_errors, "; ".join(real_errors)[:3000])
     failed = [r for r in results if not r[1]]
     print(f"\n{len(results) - len(failed)} passed, {len(failed)} failed  (browser: {args.browser}, suite: {args.suite})")
@@ -435,6 +435,18 @@ def layout_section(page, ctx, browser, base, out, args, settle, shot):
             bad += [f"{w}->{w - 260} /network after resize: {x}" for x in ap.evaluate(LAYOUT_AUDIT_JS)]
         actx.close()
     check("every page fits at 1920, 1280, 1024 (larger text), 390 and 360 wide, and the network canvas re-fits after a resize", not bad, "; ".join(bad[:6]))
+
+    print("Empty and error states")
+    page.route("**/api/incidents*", lambda r: r.abort())
+    page.goto(base + "/incidents"); page.wait_for_load_state("networkidle"); time.sleep(1.5)
+    check("a failed request shows one calm message with a way to retry", page.get_by_role("alert").filter(has_text="could not be loaded").first.is_visible())
+    page.unroute("**/api/incidents*")
+    page.get_by_role("button", name="Try again").first.click(); time.sleep(2.0)
+    check("retrying brings the page back and clears the message", page.get_by_role("alert").filter(has_text="could not be loaded").count() == 0)
+    page.route("**/api/incidents", lambda r: r.fulfill(json=[]))
+    page.goto(base + "/incidents"); page.wait_for_load_state("networkidle"); time.sleep(1.0)
+    check("a list with nothing in it says what to do next", page.get_by_text("No incidents").first.is_visible() and page.get_by_role("link", name="Go to SIEM").first.is_visible())
+    page.unroute("**/api/incidents")
 
 
 def journey(page, ctx, browser, base, out: Path, args):

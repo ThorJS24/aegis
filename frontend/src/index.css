@@ -85,6 +85,7 @@ body {
 /* device status LEDs, data flowing along a link, the walkthrough spotlight */
 .led { animation: blink 2.2s ease-in-out infinite; }
 @keyframes flow { to { stroke-dashoffset: -12; } }
+.paused .flow, .paused .flow-fast, .paused [class*="blink"] { animation-play-state: paused; }
 .flow { stroke-dasharray: 4 8; animation: flow 0.9s linear infinite; }
 .flow-fast { stroke-dasharray: 3 6; animation: flow 0.45s linear infinite; }
 @keyframes caret { 50% { opacity: 0; } }

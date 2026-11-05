@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { Download, ShieldCheck, ShieldX } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
+import { AnchorPanel } from "../components/AnchorPanel";
 import { DataTable } from "../components/DataTable";
 import { Badge, Button, Card, CardHeader, PageHeader, Select, Skeleton, useToast, type Tone } from "../components/ui";
 import { get, post } from "../lib/api";
@@ -60,6 +61,8 @@ export default function Audit({ me }: { me: Me }) {
           <p className="text-sm mt-1.5">The export is signed with Ed25519, so anyone holding the public key can prove it is unchanged.</p>
         </Card>
       </div>
+
+      <AnchorPanel me={me} />
 
       <Card>
         <CardHeader title="Log" action={

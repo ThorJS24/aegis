@@ -111,7 +111,21 @@ def _keys(conn):
     return _r("keys", "Encryption keys are rotated on schedule", "pass", f"Keys are within the {inv['policy_days']}-day policy and everything is sealed under the current master key.", ["CRY-01"])
 
 
-CHECKS = [_mfa, _admins, _audit, _backup, _deadlines, _vendors, _tasks, _intel, _evidence, _tls, _disk, _keys]
+def _anchors(conn):
+    from . import anchors
+
+    v = anchors.verify(conn)
+    if not v["ok"]:
+        return _r("anchors", "The audit trail matches its outside anchors", "fail", "; ".join(v["problems"])[:300], ["GOV-06", "DET-01"])
+    if not v["configured"]:
+        return _r("anchors", "The audit trail matches its outside anchors", "warn", "No outside anchor is set up. The hash chain proves the trail to itself, but someone who can rewrite the database could rewrite the chain too. Add an anchor file or webhook in Audit.", ["GOV-06", "DET-01"])
+    age = (time.time() - v["last_anchor"]) / DAY if v["last_anchor"] else None
+    if age is None or age > 3:
+        return _r("anchors", "The audit trail matches its outside anchors", "warn", "Anchoring is set up but no anchor has been recorded in the last three days.", ["GOV-06", "DET-01"])
+    return _r("anchors", "The audit trail matches its outside anchors", "pass", f"{v['anchors']} anchors agree with the trail; the last was {int(age * 24)} hours ago.", ["GOV-06", "DET-01"])
+
+
+CHECKS = [_mfa, _admins, _audit, _backup, _deadlines, _vendors, _tasks, _intel, _evidence, _tls, _disk, _keys, _anchors]
 
 
 def run(conn) -> dict:

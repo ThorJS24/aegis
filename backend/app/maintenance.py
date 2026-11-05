@@ -92,6 +92,13 @@ def tick(conn, full_verify: bool = False) -> dict:
         done["trash_purged"] = lifecycle.purge_expired(conn)
     except Exception:
         log.exception("drift snapshot / trash purge failed")
+    try:
+        from . import anchors
+
+        if anchors.enabled(conn) and _stale(conn, "anchor:last", anchors.config(conn)["every_hours"] * 3600):
+            done["anchor"] = anchors.create(conn)["seq"]
+    except Exception:
+        log.exception("audit anchoring failed")
     if full_verify:
         res = audit.verify_chain(conn, full=True)
         done["audit_ok"] = res["ok"]

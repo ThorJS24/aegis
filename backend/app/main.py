@@ -21,7 +21,7 @@ from .routes_platform import router as platform_router
 from .routes_ext import router as ext_router
 from .routes_more import router as more_router
 from .routes_ops import router as ops_router
-from .routes_trust import router as trust_router
+from .routes_trust import anchor_router, capacity_router, router as trust_router
 from .explain import router as explain_router
 
 
@@ -67,6 +67,8 @@ app.include_router(live_router)
 app.include_router(ext_router)
 app.include_router(ops_router)
 app.include_router(trust_router)
+app.include_router(anchor_router)
+app.include_router(capacity_router)
 app.include_router(explain_router)
 app.add_middleware(shield.Shield)
 

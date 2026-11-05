@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { NotificationBell, NotificationPanel } from "./NotificationCentre";
 import { ErrorBoundary, OfflineBar, SessionBanner } from "./Safety";
+import { QueryErrorBar } from "./states";
 import { useLiveFeed } from "../lib/live";
 import { addNote, useNotes } from "../lib/notifications";
 import { documentTitle, pageTitle } from "../lib/titles";
@@ -217,11 +218,11 @@ export function Layout({ me }: { me: Me }) {
           </div>
         )}
         <main id="main" tabIndex={-1} aria-label={announce} className="px-4 sm:px-6 py-7 max-w-[1500px] mx-auto outline-none">
-          <AnimatePresence mode="wait">
-            <motion.div key={loc.pathname.split("/")[1] || "home"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }}>
-              <ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary>
-            </motion.div>
-          </AnimatePresence>
+          {/* No exit animation: waiting for the old page to fade out before the new one could mount added 180 ms to every navigation. */}
+          <motion.div key={loc.pathname.split("/")[1] || "home"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
+            <QueryErrorBar />
+            <ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary>
+          </motion.div>
         </main>
       </div>
       <TourHost />
