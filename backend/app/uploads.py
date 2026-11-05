@@ -112,28 +112,63 @@ def scan(data: bytes) -> str:
     raise Rejected("The malware scanner returned an unexpected answer, so the file was not accepted.")
 
 
-def _aes():
+SEAL_MAGIC = b"AEK1"  # new files start with this and the id of the key that sealed them; files from before key ids have neither
+
+
+def write(data: bytes, key_id: str | None = None) -> tuple:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-    return AESGCM(crypto.master_key())
-
-
-def write(data: bytes) -> tuple:
     config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     stored = secrets.token_hex(16)
+    return stored, _store(stored, data, key_id)
+
+
+def _store(stored: str, data: bytes, key_id: str | None = None) -> str:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    keys = crypto.master_keys()
+    kid = key_id or next(iter(keys))
     nonce = secrets.token_bytes(12)
-    blob = nonce + _aes().encrypt(nonce, data, stored.encode())  # the file name is bound in, so blobs cannot be swapped
+    blob = SEAL_MAGIC + bytes.fromhex(kid) + nonce + AESGCM(keys[kid]).encrypt(nonce, data, stored.encode())  # the file name is bound in, so blobs cannot be swapped
     tmp = config.UPLOAD_DIR / (stored + ".tmp")
     tmp.write_bytes(blob)
     os.replace(tmp, config.UPLOAD_DIR / stored)
-    return stored, hashlib.sha256(data).hexdigest()
+    return hashlib.sha256(data).hexdigest()
+
+
+def file_key_id(stored: str) -> str | None:
+    """Which key id sealed this stored file, or None for a file from before key ids existed."""
+    head = (config.UPLOAD_DIR / stored).read_bytes()[:9]
+    return head[4:9].hex() if head[:4] == SEAL_MAGIC else None
 
 
 def read(stored: str) -> bytes:
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
     if not re.fullmatch(r"[0-9a-f]{32}", stored):
         raise FileNotFoundError(stored)
     blob = (config.UPLOAD_DIR / stored).read_bytes()
-    return _aes().decrypt(blob[:12], blob[12:], stored.encode())
+    keys = crypto.master_keys()
+    attempts = []
+    if blob[:4] == SEAL_MAGIC and blob[4:9].hex() in keys:
+        attempts.append((keys[blob[4:9].hex()], blob[9:21], blob[21:]))
+    for k in keys.values():  # a file without an id (or whose id is unknown) could be from any key
+        attempts.append((k, blob[:12], blob[12:]))
+    for k, nonce, body in attempts:
+        try:
+            return AESGCM(k).decrypt(nonce, body, stored.encode())
+        except InvalidTag:
+            continue
+    raise ValueError("stored file failed authentication")
+
+
+def reseal(stored: str) -> bool:
+    """Re-encrypt one stored file under the current key. True if it changed, False if it already used the current key."""
+    if file_key_id(stored) == next(iter(crypto.master_keys())):
+        return False
+    _store(stored, read(stored))
+    return True
 
 
 def remove(stored: str) -> None:

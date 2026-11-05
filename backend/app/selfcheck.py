@@ -98,7 +98,20 @@ def _disk(conn):
     return _r("disk", "Enough disk space for logs and uploads", "pass" if free >= 10 else "warn" if free >= 3 else "fail", f"{free:.0f}% of the disk holding the data folder is free ({d.free / 1e9:.1f} GB).", ["DET-01"])
 
 
-CHECKS = [_mfa, _admins, _audit, _backup, _deadlines, _vendors, _tasks, _intel, _evidence, _tls, _disk]
+def _keys(conn):
+    from . import keys
+
+    late = keys.overdue(conn)
+    inv = keys.inventory(conn)
+    stale = inv["keys"][0]["not_under_current"]
+    if late:
+        return _r("keys", "Encryption keys are rotated on schedule", "warn", f"Past the {inv['policy_days']}-day rotation policy: {', '.join(late)}.", ["CRY-01"])
+    if stale:
+        return _r("keys", "Encryption keys are rotated on schedule", "warn", f"{stale} sealed value(s) or file(s) are still under an older master key. Press Re-seal in Settings.", ["CRY-01"])
+    return _r("keys", "Encryption keys are rotated on schedule", "pass", f"Keys are within the {inv['policy_days']}-day policy and everything is sealed under the current master key.", ["CRY-01"])
+
+
+CHECKS = [_mfa, _admins, _audit, _backup, _deadlines, _vendors, _tasks, _intel, _evidence, _tls, _disk, _keys]
 
 
 def run(conn) -> dict:

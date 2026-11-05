@@ -73,6 +73,13 @@ def create(conn, passphrase: str) -> tuple:
     keys = file_keys()
     for k in keys:
         members[f"keys/{k}.key"] = (config.DATA_DIR / f"{k}.key").read_bytes()
+    # Keys that were rotated out are still needed to read anything sealed before the rotation, and the public keys of retired signing keys
+    # are needed to verify older signatures. They go in the backup with the current keys.
+    kdir = config.DATA_DIR / "keys"
+    if kdir.is_dir():
+        for f in kdir.iterdir():
+            if f.is_file() and (re.fullmatch(r"master\.[0-9a-f]{10}\.key", f.name) or f.name == "signing-history.json"):
+                members[f"keys/retired/{f.name}"] = f.read_bytes()
     manifest = {"format": 1, "created": time.time(), "app": "aegis", "backend": "sqlite", "uploads": n_files, "keys": keys,
                 "sha256": {name: _sha(data) for name, data in members.items()}}
     buf = io.BytesIO()
@@ -106,7 +113,7 @@ def open_archive(blob: bytes, passphrase: str) -> tuple:
         for name in names:
             if name == "manifest.json":
                 continue
-            ok = name == "database.sqlite" or re.fullmatch(r"uploads/[0-9a-f]{32}", name) or re.fullmatch(r"keys/(master|pepper|signing)\.key", name)
+            ok = name == "database.sqlite" or re.fullmatch(r"uploads/[0-9a-f]{32}", name) or re.fullmatch(r"keys/(master|pepper|signing)\.key", name) or re.fullmatch(r"keys/retired/(master\.[0-9a-f]{10}\.key|signing-history\.json)", name)
             if not ok:
                 raise BackupError(f"The archive contains an unexpected entry ({name[:40]}).")
             members[name] = z.read(name)
@@ -163,6 +170,21 @@ def apply(conn, manifest: dict, members: dict) -> dict:
             (config.UPLOAD_DIR / name.split("/", 1)[1]).write_bytes(data)
     restored_keys = []
     for name, data in members.items():
+        if name.startswith("keys/retired/"):
+            kd = config.DATA_DIR / "keys"
+            kd.mkdir(parents=True, exist_ok=True)
+            target = kd / name.rsplit("/", 1)[1]
+            if target.name == "signing-history.json" and target.exists():  # keep every retired public key from both sides
+                try:
+                    have = {h["kid"]: h for h in json.loads(target.read_text(encoding="utf-8"))}
+                    have.update({h["kid"]: h for h in json.loads(data)})
+                    data = json.dumps(list(have.values()), indent=2).encode()
+                except (ValueError, KeyError):
+                    pass
+            tmp = target.with_suffix(".tmp")
+            tmp.write_bytes(data)
+            os.replace(tmp, target)
+            continue
         if name.startswith("keys/"):
             k = name[5:-4]
             if os.environ.get(k.upper()):
@@ -174,9 +196,7 @@ def apply(conn, manifest: dict, members: dict) -> dict:
             tmp.write_bytes(data)
             os.replace(tmp, target)
             restored_keys.append(k)
-    crypto.master_key.cache_clear()
-    crypto.pepper.cache_clear()
-    crypto._signing_key.cache_clear()
+    crypto.reload_keys()
     with tempfile.TemporaryDirectory() as tmp:
         src_path = Path(tmp) / "restore.db"
         src_path.write_bytes(members["database.sqlite"])
