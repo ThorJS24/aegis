@@ -37,6 +37,10 @@
   --high: #b04a08;
   --med: #7f5800;
   --low: #0f6a40;
+  /* the terminal: paper-white in the light theme, the usual dark in the dark one; every text colour is at least 4.5:1 on its background */
+  --term-bg: #fafbfd; --term-bar: #eef0f5; --term-line: #cfd5e0; --term-ink: #171b26; --term-dim: #566074;
+  --term-ok: #0b6b3f; --term-warn: #7a5200; --term-crit: #b3261e; --term-accent: #2748b8; --term-prompt: #0b6b3f;
+  --term-key: #ffffff; --term-key-on: #dfe4ef;
   color-scheme: light;
 }
 
@@ -54,6 +58,9 @@
   --high: #f48240;
   --med: #e3b341;
   --low: #3fbf86;
+  --term-bg: #0a0c10; --term-bar: #12151c; --term-line: #242936; --term-ink: #d6dcea; --term-dim: #8f98ad;
+  --term-ok: #46c58f; --term-warn: #e3b341; --term-crit: #ff8a8a; --term-accent: #7a9bff; --term-prompt: #46c58f;
+  --term-key: #181c25; --term-key-on: #2a3040;
   color-scheme: dark;
 }
 
@@ -98,10 +105,24 @@ body {
 .paused .flow, .paused .flow-fast, .paused [class*="blink"] { animation-play-state: paused; }
 .flow { stroke-dasharray: 4 8; animation: flow 0.9s linear infinite; }
 .flow-fast { stroke-dasharray: 3 6; animation: flow 0.45s linear infinite; }
+
+/* attack-path graph: a faint radar grid behind the nodes, and a slow sweep across it -- Cytoscape
+   draws to <canvas>, so this background lives on the host div around it, in real CSS, not canvas. */
+.graph-grid {
+  background-color: var(--surface2);
+  background-image:
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--brand) 7%, transparent), transparent 62%),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--line) 70%, transparent) 0, color-mix(in srgb, var(--line) 70%, transparent) 1px, transparent 1px, transparent 34px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--line) 70%, transparent) 0, color-mix(in srgb, var(--line) 70%, transparent) 1px, transparent 1px, transparent 34px);
+}
+@keyframes graph-sweep { from { transform: translateX(-30%) rotate(8deg); } to { transform: translateX(130%) rotate(8deg); } }
+.graph-sweep { position: absolute; inset: -20% -60%; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 10%, transparent) 45%, transparent 55%);
+  animation: graph-sweep 7s linear infinite; }
 @keyframes caret { 50% { opacity: 0; } }
 .caret { animation: caret 1s steps(1) infinite; }
-.term { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55; background: #0a0c10; color: #cfd6e4; }
-.term .dim { color: #7d869a; } .term .ok { color: #46c58f; } .term .warn { color: #e3b341; } .term .crit { color: #f0575e; }
+.term { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55; background: var(--term-bg); color: var(--term-ink); }
+.term .dim { color: var(--term-dim); } .term .ok { color: var(--term-ok); } .term .warn { color: var(--term-warn); } .term .crit { color: var(--term-crit); }
 
 /* Radix dialog / drawer transitions */
 @keyframes fade-in { from { opacity: 0; } }
@@ -160,3 +181,5 @@ body {
 :root[data-text="large"] body { font-size: 15.75px; }
 :root[data-text="larger"] body { font-size: 17.5px; }
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+/* The one rule Cytoscape would otherwise inject as an un-nonced <style> element, which the page security policy blocks. */
+.__________cytoscape_container { position: relative; }

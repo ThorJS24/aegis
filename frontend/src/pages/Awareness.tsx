@@ -55,7 +55,7 @@ export default function Awareness({ me }: { me: Me }) {
       )}
       <Card>
         <CardHeader title="Campaigns" />
-        {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-28" /></div> : !data?.campaigns.length ? <Empty title="Nothing logged yet" hint="Run a simulation with your mail provider or a free tool, then record the results here." /> : (
+        {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-28" /></div> : !data?.campaigns.length ? <Empty title="No log entries yet" hint="Run a simulation with your mail provider or a free tool, then record the results here." /> : (
           <ul className="divide-y divide-line border-t border-line">
             {data.campaigns.map((c) => (
               <li key={c.id} className="px-5 py-3.5 flex flex-wrap items-center gap-4">

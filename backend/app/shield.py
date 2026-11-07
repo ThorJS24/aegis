@@ -50,8 +50,10 @@ HEADERS = {
 _lock = threading.Lock()
 # Per-worker traffic counters for the Tech stack page. Plain integer increments: cheap, and approximate under threads, which is fine for a gauge.
 COUNTS = {"requests": 0, "blocked_ip": 0, "rate_limited": 0, "ids_blocked": 0, "too_large": 0}
-_flushed = dict.fromkeys(COUNTS, 0)
-STREAMS = 0
+_flushed = dict.fromkeys(COUNTS, 0)
+
+STREAMS = 0
+
 # detections write to the audit trail and the SIEM: give that work its own small pool so an attack burst cannot starve ordinary requests
 _pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="shield")
 
@@ -233,7 +235,7 @@ class Shield:
                     COUNTS["too_large"] += 1
                     return await _respond(send, 413, {"detail": "Request too large."})
             try:
-                parsed = json.loads(body_bytes) if body_bytes and not raw_upload and path not in config.CONTENT_PATHS else None
+                parsed = json.loads(body_bytes) if body_bytes and not raw_upload and not config.is_content_path(path) else None
             except ValueError:
                 parsed = None
 

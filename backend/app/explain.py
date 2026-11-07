@@ -18,14 +18,14 @@ router = APIRouter(prefix="/api/explain", tags=["explain"])
 DOMAINS = {
     "Identity": ["users", "sessions", "backup_codes", "passkeys", "sso_identities", "challenges", "api_tokens"],
     "Risk and controls": ["org", "answers", "risk_overrides", "treatments", "exceptions", "soa", "snapshots", "checks", "evidence", "tasks", "policies", "policy_acks", "continuity", "awareness"],
-    "Detection": ["events", "alerts", "incidents", "incident_comments", "incident_files", "custom_rules", "playbooks", "playbook_runs", "intel_ips", "blocked_ips", "nonces", "model_drift", "selfchecks"],
+    "Detection": ["events", "alerts", "incidents", "incident_comments", "incident_files", "cases", "case_actions", "blocked_uploads", "hash_lookups", "lookup_calls", "custom_rules", "playbooks", "playbook_runs", "intel_ips", "blocked_ips", "nonces", "model_drift", "selfchecks"],
     "Assets and network": ["assets", "devices", "network_nodes", "network_edges", "vendors", "software", "cve_cache", "vuln_status"],
     "Privacy and legal": ["ropa", "dsr", "legal_reviews"],
     "Platform": ["audit", "audit_state", "settings", "report_schedules", "report_log", "webhooks", "webhook_log", "files", "record_history", "live_events", "presence", "history"],
 }
 # Links the code follows but the database does not enforce (no FOREIGN KEY), shown dashed so the diagram tells the truth about it.
 LOGICAL = [
-    ("alerts", "incident_id", "incidents", "id"), ("alerts", "risk_id", "risk_overrides", "risk_id"), ("network_edges", "src", "network_nodes", "id"),
+    ("alerts", "incident_id", "incidents", "id"), ("cases", "incident_id", "incidents", "id"), ("alerts", "risk_id", "risk_overrides", "risk_id"), ("network_edges", "src", "network_nodes", "id"),
     ("network_edges", "dst", "network_nodes", "id"), ("policy_acks", "policy_key", "policies", "key"), ("playbook_runs", "alert_id", "alerts", "id"),
     ("playbook_runs", "playbook_id", "playbooks", "id"), ("webhook_log", "hook_id", "webhooks", "id"), ("report_log", "schedule_id", "report_schedules", "id"),
     ("treatments", "risk_id", "risk_overrides", "risk_id"), ("answers", "control_id", "soa", "ref"),

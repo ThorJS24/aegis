@@ -81,7 +81,7 @@ function RopaTab({ me }: { me: Me }) {
   return (
     <Card>
       <CardHeader title="Record of processing activities" sub="One row per purpose: what data, whose, why, where, who else sees it, how long you keep it." action={canAct && <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setEdit({ ...empty })}>Add activity</Button>} />
-      <div className="border-t border-line">{isLoading ? <Skeleton className="h-40 m-5" /> : <DataTable columns={cols} data={data ?? []} onRowClick={(r) => setEdit({ ...r })} searchPlaceholder="Search processing records" exportName="record-of-processing" empty={{ title: "No processing recorded", hint: "Start with admissions, payroll, fee payments, CCTV and your LMS." }} />}</div>
+      <div className="border-t border-line">{isLoading ? <Skeleton className="h-40 m-5" /> : <DataTable columns={cols} data={data ?? []} onRowClick={(r) => setEdit({ ...r })} searchPlaceholder="Search processing records" exportName="record-of-processing" empty={{ title: "No processing records yet", hint: "Start with admissions, payroll, fee payments, CCTV and your LMS." }} />}</div>
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? "Edit processing activity" : "Add processing activity"} width={640}>
         {edit && (
           <form onSubmit={(e) => { e.preventDefault(); save.mutate(edit); }} className="space-y-4">

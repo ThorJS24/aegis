@@ -14,6 +14,23 @@ export interface Lesson {
   defended: { headline: string; phases: Phase[] };
   controls: { kind: "prevent" | "detect" | "respond"; text: string }[];
   legal?: string; look: { label: string; to: string }[];
+  /** A pre-built MITRE ATT&CK Navigator layer file (served from /attack-layers/) for lessons
+   * whose techniques are confidently ATT&CK-mapped. Links to the real, official Navigator
+   * rather than reimplementing it. */
+  attackLayer?: { file: string; note: string };
+  /** A real Sigma detection rule (YAML, served from /sigma-rules/) for the "custom rule you
+   * would add" this lesson's own aegis callouts describe -- written the way an analyst actually
+   * writes one, not reworded prose. */
+  sigmaRule?: { file: string; note: string };
+  /** A real STIX 2.1 bundle (served from /stix-bundles/) packaging this lesson's techniques and
+   * synthetic indicators the way threat intel is actually shared between teams. */
+  stixBundle?: { file: string; note: string };
+  /** The real MITRE ATT&CK technique IDs this lesson covers, confidently mapped (not every lesson
+   * has one for every step -- NovaBank's BOLA/rate-limit steps are OWASP findings, not ATT&CK).
+   * Feeds the combined coverage view across every lesson, the one thing every real breach-and-
+   * attack-simulation platform (AttackIQ, SafeBreach, Cymulate, Picus) leads with and this app
+   * was missing: not just "what does one lesson cover" but "what does the whole walkthrough cover". */
+  techniques: string[];
 }
 
 const l = (t: string, tone?: Tone): Line => ({ t, tone });
@@ -22,7 +39,7 @@ const aegis = (x = 300, y = 262): LNode => ({ id: "aegis", kind: "ids", label: "
 
 export const LESSONS: Lesson[] = [
   {
-    id: "brute-force", scenario: "brute_force", title: "Password guessing", tagline: "A login page, a list of common passwords and no limit on tries.", mitre: "T1110 Credential Access",
+    id: "brute-force", scenario: "brute_force", title: "Password guessing", tagline: "A login page, a list of common passwords and no limit on tries.", mitre: "T1110 Credential Access", techniques: ["T1110"],
     cause: { headline: "The sign-in page lets anyone try forever, and one password is all it takes.", points: [
       "People pick short, common or reused passwords; leaked lists make the first million guesses nearly free.",
       "Nothing counts failures, so a bot can try thousands of passwords a minute.",
@@ -47,7 +64,7 @@ export const LESSONS: Lesson[] = [
   },
 
   {
-    id: "phishing", scenario: "phishing_chain", title: "Phishing to data theft", tagline: "One convincing email, one click, and a stranger is signed in as a staff member.", mitre: "T1566 to T1530",
+    id: "phishing", scenario: "phishing_chain", title: "Phishing to data theft", tagline: "One convincing email, one click, and a stranger is signed in as a staff member.", mitre: "T1566 to T1530", techniques: ["T1566", "T1530"],
     cause: { headline: "People are the easiest door, and the email system will deliver forged mail unless told not to.", points: [
       "The sender domain differs by one character (co11ege, not college) and nothing checks it.",
       "SPF, DKIM and DMARC are not enforced, so the mail gateway cannot tell forged from real.",
@@ -72,7 +89,7 @@ export const LESSONS: Lesson[] = [
   },
 
   {
-    id: "web-injection", scenario: "web_attack", title: "SQL injection", tagline: "A search box that trusts what it is given, and a database that answers anything.", mitre: "T1190 Initial Access",
+    id: "web-injection", scenario: "web_attack", title: "SQL injection", tagline: "A search box that trusts what it is given, and a database that answers anything.", mitre: "T1190 Initial Access", techniques: ["T1190"],
     cause: { headline: "The application glues user text into a database query, so the text becomes part of the command.", points: [
       "Queries are built by string concatenation instead of parameters.",
       "The web application connects as a database owner with rights to every table.",
@@ -95,7 +112,7 @@ export const LESSONS: Lesson[] = [
   },
 
   {
-    id: "ddos", scenario: "ddos", title: "Denial-of-service flood", tagline: "Thousands of machines ask for the same page until nobody else can.", mitre: "T1498 Impact",
+    id: "ddos", scenario: "ddos", title: "Denial-of-service flood", tagline: "Thousands of machines ask for the same page until nobody else can.", mitre: "T1498 Impact", techniques: ["T1498"],
     cause: { headline: "A server can answer only so many requests, and anyone can send more than that.", points: [
       "Cheap rented botnets can send millions of requests a second.",
       "The site is served from one place with no caching or scrubbing in front.",
@@ -118,7 +135,7 @@ export const LESSONS: Lesson[] = [
   },
 
   {
-    id: "port-scan", scenario: "port_scan", title: "Port scan and exposure", tagline: "Before breaking in, an attacker knocks on every door to see which are unlocked.", mitre: "T1046 Discovery",
+    id: "port-scan", scenario: "port_scan", title: "Port scan and exposure", tagline: "Before breaking in, an attacker knocks on every door to see which are unlocked.", mitre: "T1046 Discovery", techniques: ["T1046"],
     cause: { headline: "Services that should be private answer the internet, and no one notices the knocking.", points: [
       "Remote desktop, database and admin ports were opened 'temporarily' and never closed.",
       "There is no default-deny firewall, so anything not explicitly blocked is allowed.",
@@ -141,7 +158,7 @@ export const LESSONS: Lesson[] = [
   },
 
   {
-    id: "rogue-iot", scenario: "iot_spoof", title: "Rogue and spoofed IoT device", tagline: "A sensor claims to be a trusted camera. Without proof, the system believes it.", mitre: "T1200 Initial Access",
+    id: "rogue-iot", scenario: "iot_spoof", title: "Rogue and spoofed IoT device", tagline: "A sensor claims to be a trusted camera. Without proof, the system believes it.", mitre: "T1200 Initial Access", techniques: ["T1200"],
     cause: { headline: "Devices are trusted by name, not by proof, so anyone can impersonate one.", points: [
       "Cheap devices ship with a shared default password or no authentication at all.",
       "Readings are not signed, so a forged or replayed message looks identical to a real one.",
@@ -163,7 +180,7 @@ export const LESSONS: Lesson[] = [
   },
 
   {
-    id: "cloud-bucket", scenario: "cloud_misconfig", title: "Public cloud storage", tagline: "A file share set to 'anyone with the link', found by a scanner within hours.", mitre: "T1530 Collection",
+    id: "cloud-bucket", scenario: "cloud_misconfig", title: "Public cloud storage", tagline: "A file share set to 'anyone with the link', found by a scanner within hours.", mitre: "T1530 Collection", techniques: ["T1530"],
     cause: { headline: "One setting, made in a hurry, exposed data to the whole internet.", points: [
       "A bucket was made public to share a file quickly, and never made private again.",
       "Nobody checks cloud settings automatically, so drift goes unnoticed.",
@@ -186,7 +203,7 @@ export const LESSONS: Lesson[] = [
   },
 
   {
-    id: "card-testing", scenario: "card_testing", title: "Card testing at checkout", tagline: "A bot tries thousands of stolen card numbers on tiny purchases to see which still work.", mitre: "T1657 Impact",
+    id: "card-testing", scenario: "card_testing", title: "Card testing at checkout", tagline: "A bot tries thousands of stolen card numbers on tiny purchases to see which still work.", mitre: "T1657 Impact", techniques: ["T1657"],
     cause: { headline: "The checkout lets anyone try card after card with no friction and no memory.", points: [
       "No limit on payment attempts per visitor, address or session.",
       "No challenge such as 3-D Secure or CAPTCHA before the card is charged.",
@@ -208,7 +225,7 @@ export const LESSONS: Lesson[] = [
     legal: "PCI DSS applies to anyone who accepts cards. Card data in logs or on servers widens the audit scope.", look: [{ label: "SIEM", to: "/siem" }, { label: "Compliance", to: "/framework/compliance" }],
   },
   {
-    id: "ransomware", scenario: "", title: "Ransomware", tagline: "One opened attachment, a flat network, and backups the attacker can reach.", mitre: "T1486 Impact",
+    id: "ransomware", scenario: "", title: "Ransomware", tagline: "One opened attachment, a flat network, and backups the attacker can reach.", mitre: "T1486 Impact", techniques: ["T1486"],
     cause: { headline: "It spreads because everything can talk to everything, and it hurts because the backups are in reach.", points: [
       "A staff member can open an attachment that runs code, and mail filtering lets it through.",
       "User PCs can reach file servers directly, so one infected PC is a path to all the shared files.",
@@ -228,11 +245,11 @@ export const LESSONS: Lesson[] = [
       { title: "Backups that cannot be deleted", text: "Copies are immutable for 30 days and one copy is offline. Even with full control of the server the attacker cannot remove them, and a restore test proves they work.", flows: [{ from: "srv", to: "bak", tone: "blocked", label: "delete denied" }], states: { bak: "blocked" } },
     ] },
     controls: [{ kind: "prevent", text: "Strip macros from unknown senders; keep software and the SMB service patched." }, { kind: "prevent", text: "Separate zones so a user PC cannot reach file servers freely." }, { kind: "prevent", text: "Immutable and offline backups (3-2-1), with a restore tested on a schedule." }, { kind: "prevent", text: "Least privilege: service accounts that can write files cannot also delete backups." }, { kind: "detect", text: "Alert on file-change rate and on a PC suddenly talking SMB to servers." }, { kind: "respond", text: "Isolate the host first, decide on payment with counsel and leadership, and start the notification clocks." }],
-    legal: "Ransomware is on the CERT-In list of reportable incidents (6 hours). If data was copied out before encryption, treat it as a personal-data breach as well.", look: [{ label: "Continuity", to: "/framework/continuity" }, { label: "Network map", to: "/network" }, { label: "Incidents", to: "/incidents" }],
+    legal: "Ransomware is on the CERT-In list of reportable incidents (6 hours). If data was copied out before encryption, treat it as a personal-data breach as well.", look: [{ label: "Malware case (WannaCry)", to: "/malware" }, { label: "Continuity", to: "/framework/continuity" }, { label: "Network map", to: "/network" }, { label: "Incidents", to: "/incidents" }],
   },
 
   {
-    id: "insider", scenario: "", title: "Insider data theft", tagline: "Someone who is allowed in, taking more than they need, in their last week.", mitre: "T1567 Exfiltration",
+    id: "insider", scenario: "", title: "Insider data theft", tagline: "Someone who is allowed in, taking more than they need, in their last week.", mitre: "T1567 Exfiltration", techniques: ["T1567"],
     cause: { headline: "Access was granted once and never narrowed, and nobody watches how it is used.", points: [
       "Staff can read whole databases when they need a handful of records.",
       "Bulk reads and after-hours access are not noticed, because the account is legitimate.",
@@ -255,7 +272,7 @@ export const LESSONS: Lesson[] = [
   },
 
   {
-    id: "supply-chain", scenario: "", title: "Supply-chain compromise", tagline: "A trusted vendor's update carries the attacker in with it.", mitre: "T1195 Initial Access",
+    id: "supply-chain", scenario: "", title: "Supply-chain compromise", tagline: "A trusted vendor's update carries the attacker in with it.", mitre: "T1195 Initial Access", techniques: ["T1195"],
     cause: { headline: "You trust the vendor, the update channel trusts the vendor, and nothing checks what arrives.", points: [
       "Updates install automatically with high privileges, straight from the vendor.",
       "The server can talk to any address on the internet, so a backdoor can call home.",
@@ -277,4 +294,100 @@ export const LESSONS: Lesson[] = [
     controls: [{ kind: "prevent", text: "Stage and verify updates; pin versions for critical systems." }, { kind: "prevent", text: "Default-deny outbound traffic from servers, allowing only what each needs." }, { kind: "prevent", text: "Vendor due diligence with a breach-notification clause in the contract." }, { kind: "prevent", text: "Keep a software inventory so you can answer 'do we run this?' in minutes." }, { kind: "detect", text: "Watch for new outbound destinations and regular beaconing from servers." }, { kind: "respond", text: "Isolate affected servers, rotate secrets they held, and ask the vendor for indicators." }],
     legal: "You remain responsible for data your vendors and their software touch. The vendors register records whether each one has a breach clause.", look: [{ label: "Vulnerabilities", to: "/vulns" }, { label: "Assets and vendors", to: "/assets" }],
   },
+
+  {
+    id: "aiims-ransomware", scenario: "", title: "Case study: AIIMS New Delhi", tagline: "One flat network, five servers hit, and the one backup that sat apart.", mitre: "T1566 to T1486 · AIIMS New Delhi, November 2022", techniques: ["T1566", "T1003", "T1021", "T1486"],
+    cause: { headline: "Everything could reach everything, so one stolen credential was the only door needed.", points: [
+      "Staff endpoints, the eHospital app, both databases, the LIS and Elasticsearch all sat on one network segment — \"improper network segmentation\", per the government's own Rajya Sabha reply of 16 Dec 2022.",
+      "The eHospital secondary database used the same credentials as the primary, so a replica built for resilience gave the attacker a second target for free.",
+      "The backup server was the one exception: a separate network and a separate credential, which is the only reason recovery worked in about two weeks instead of not at all.",
+      "The lab had no offline fallback: without a system-generated barcode almost no samples could be collected, even though no lab results were actually lost — a planning gap, not a technical one.",
+    ] },
+    nodes: [{ id: "atk", kind: "internet", label: "Attacker", x: 70, y: 250 }, { id: "jump", kind: "endpoint", label: "Staff endpoint", x: 70, y: 60 }, { id: "app", kind: "server", label: "eHospital app servers", x: 230, y: 60 }, { id: "lis", kind: "server", label: "LIS app + database", x: 390, y: 60 }, { id: "es", kind: "database", label: "Elasticsearch", x: 550, y: 60 }, { id: "db1", kind: "database", label: "eHospital primary DB", x: 230, y: 170 }, { id: "db2", kind: "database", label: "eHospital secondary DB", x: 390, y: 170 }, { id: "bak", kind: "cloud", label: "Backup server", x: 550, y: 170 }, aegis(230, 250)],
+    phases: [
+      { title: "Entry onto a staff endpoint (modelled)", text: "Officials never confirmed the exact entry point. This follows how a typical eHospital deployment is put together — a macro-enabled attachment on a counter or ward PC, where mail filtering checks for known viruses, not for this.", flows: [{ from: "atk", to: "jump", tone: "attack" }], states: { jump: "warn" }, attacker: [l("$ recon opd-counter-04: AV=signature-only, macro-heuristic=off", "dim"), l("$ sendmail --from accounts@aiims-billing.co --to opd-counter-04 invoice.docm", "dim"), l("macro executed on opd-counter-04", "crit")], victim: [l("2022-11-23T06:51:04+05:30 mail-gw-01 smtp[2214]: inbound src_ip=185.220.101.47 file=invoice.docm av_scan=clean", "warn"), l("2022-11-23T06:52:19+05:30 opd-counter-04 edr[771]: proc winword.exe spawned powershell.exe (child, encoded_cmd)", "warn")] },
+      { title: "A credential dump opens the whole flat network", text: "A dump recovers an admin account valid everywhere on the segment. This is the top risk in the report's own threat table (R1): nothing limits where a stolen credential can go once it is in.", flows: [{ from: "jump", to: "app", tone: "attack" }, { from: "app", to: "db1", tone: "attack" }], states: { jump: "crit", app: "warn", db1: "warn" }, attacker: [l("$ lsass_dump --host 10.20.4.17 -> svc_flatnet_admin:NTLM", "crit"), l("$ psexec \\\\10.20.4.101 -u svc_flatnet_admin", "dim")], victim: [l("2022-11-23T06:58:41+05:30 ehospital-app-01 auth[118]: success user=svc_flatnet_admin src=10.20.4.17 (new source)", "warn")] },
+      { title: "The replica, the LIS and the search index all fall the same way", text: "This is risk R2 in the report's own table: a replica on the same credentials and segment as its primary is not really a second copy, it is the same target twice. The LIS and Elasticsearch accept the identical credential.", flows: [{ from: "db1", to: "db2", tone: "attack", label: "same credential" }, { from: "app", to: "lis", tone: "attack" }, { from: "db1", to: "es", tone: "attack" }], states: { app: "warn", db1: "warn", db2: "warn", lis: "warn", es: "warn" }, victim: [l("2022-11-23T07:01:02+05:30 ehospital-db-primary auth[118]: success user=svc_flatnet_admin dst=10.20.4.103,10.20.4.104,10.20.4.105", "crit")] },
+      { title: "Five servers encrypted: the confirmed figure", text: "The eHospital app, both databases, the LIS and Elasticsearch are hit. Files are renamed and a ransom note appears. About 1.3 TB is encrypted — the number Parliament was given on 16 Dec 2022, which also named \"improper network segmentation\" as the cause.", flows: [{ from: "db1", to: "aegis", tone: "alert" }], states: { app: "crit", db1: "crit", db2: "crit", lis: "crit", es: "crit", aegis: "seen" }, attacker: [l("*.docx -> *.docx.locked88  (5/5 hosts)", "crit"), l("README_RESTORE.txt dropped on 5 hosts", "crit")], victim: [l("2022-11-23T07:04:18+05:30 ehospital-db-primary fs[990]: write_rate=4100/s ext_rename=.locked88 hosts=5", "crit")], aegis: { rule: "Custom rule you would add: mass file-change rate across hosts", sev: "critical", text: "Aegis has no built-in ransomware rule; a rule on file-change rate, fed by an agent, would catch this inside the first hour — the checklist's own detection window." } },
+      { title: "What the press got wrong, and what Parliament confirmed", text: "Press reports named a ₹200 crore ransom, attackers in China and WannaCry-family malware with Mimikatz. None of that was ever officially confirmed: Parliament was told the attackers named no ransom figure, attribution came from unnamed sources, and no official statement confirmed the malware names. Only the segmentation finding, the 1.3 TB figure and the untouched backup are confirmed facts — the rest is press reporting this lesson treats as unconfirmed, on purpose.", flows: [] },
+      { title: "Lab testing stalls without a fallback", text: "Care continued because staff reverted to paper, but nobody had planned for it — they improvised. Almost no samples were collected in the meantime, because each one needs a system-generated barcode from the very system that was down, and no offline fallback existed for that one step.", flows: [], states: { lis: "crit" } },
+      { title: "The backup survives", text: "The attacker's credential does not exist on the backup network at all, not merely a rejected password — there is no route to it. This single separation is why eHospital data was reportedly restored in about six days, with most functions and online OPD registration back within roughly two weeks.", flows: [{ from: "db1", to: "bak", tone: "blocked", label: "no route, separate net" }], states: { bak: "blocked" }, victim: [l("2022-11-23T07:05:33+05:30 ehospital-db-primary net[44]: dst=10.40.9.5:445 action=no-route segment=backup_net", "ok")] },
+    ],
+    defended: { headline: "The same controls the report's own management plan recommends.", phases: [
+      { title: "Administration moves off the user network", text: "Staff endpoints can reach the apps they use, nothing else. Reaching a server for admin work goes through a jump host that itself requires a second factor.", flows: [{ from: "jump", to: "app", tone: "blocked", label: "zone firewall" }], states: { jump: "warn", app: "ok" } },
+      { title: "One stolen credential now opens one zone", text: "The primary database, the secondary, the LIS and Elasticsearch each sit in their own zone with their own service accounts. The credential from the staff endpoint is not valid for any of them.", flows: [{ from: "app", to: "db1", tone: "blocked", label: "zone firewall" }, { from: "db1", to: "db2", tone: "blocked", label: "separate credential" }], states: { db1: "ok", db2: "ok", lis: "ok", es: "ok" } },
+      { title: "The lab keeps working even offline", text: "Downtime kits sit at every counter, ward and lab — paper forms and pre-printed barcodes — so sample collection does not depend on the very system that is down. This is the gap the 2022 incident actually exposed, closed directly.", flows: [], states: { lis: "ok" } },
+      { title: "The backup was already separate — now everything else is too", text: "Nothing changes for the backup network; it was right in 2022 and stays right. The other zones now match it.", flows: [{ from: "db1", to: "bak", tone: "blocked", label: "no route, separate net" }], states: { bak: "blocked" } },
+      { title: "Detect in the first hour, report within six", text: "The checklist's own phases run as drilled: confirm the incident, isolate without powering off, report to CERT-In inside six hours, restore from the verified backup in clinical priority: registration and emergency, then LIS, then billing.", flows: [{ from: "app", to: "aegis", tone: "alert" }], states: { aegis: "seen" } },
+    ] },
+    controls: [{ kind: "prevent", text: "Segment the flat network into zones — user, application, database, backup — with deny-by-default rules between them." }, { kind: "prevent", text: "Administer servers only through a jump host with MFA; never direct from a staff endpoint." }, { kind: "prevent", text: "Give every database its own service credential; a replica must never share creds with its primary." }, { kind: "prevent", text: "Keep the backup network and its credentials genuinely separate, and test a restore every quarter." }, { kind: "detect", text: "A rule on file-change rate per host and per minute, since Aegis has no ransomware signature built in." }, { kind: "respond", text: "The report's own §6.3 checklist: confirm, isolate without powering off, CERT-In within six hours, eradicate, then restore in clinical priority." }, { kind: "respond", text: "Downtime kits at every counter, ward and lab — paper forms and pre-printed barcodes — so care does not depend on the software being up." }],
+    legal: "Health data is personal data under the DPDP Act, 2023, so a confirmed breach is reportable to CERT-In within 6 hours and to the Data Protection Board, in addition to any clinical duty to patients.", look: [{ label: "Malware case (WannaCry)", to: "/malware" }, { label: "Network map", to: "/network" }, { label: "Continuity", to: "/framework/continuity" }, { label: "Incidents", to: "/incidents" }],
+    attackLayer: { file: "/attack-layers/aiims-ransomware.json", note: "T1566 (modelled entry), T1003, T1021, T1486" },
+    sigmaRule: { file: "/sigma-rules/aiims-ransomware.yml", note: "mass file-change rate across hosts" },
+    stixBundle: { file: "/stix-bundles/aiims-ransomware.json", note: "4 attack-patterns, 2 synthetic indicators, 1 report" },
+  },
+
+  {
+    id: "novabank-breach", scenario: "", title: "Case study: NovaBank India", tagline: "No check that the record belonged to the agent asking for it, and no limit on how often they could ask.", mitre: "API1 Broken Object-Level Authorization · the Sept–Oct 2026 Korean bank intrusions", techniques: ["T1589", "T1190", "T1213"],
+    cause: { headline: "A partner-facing service skipped the one check that mattered, and nothing noticed how often it was asked.", points: [
+      "The real anchor: Shinhan Bank's loan-agent service returned any customer's record for any application reference, with no check that the requesting agent owned it — about 25,000 records taken before anyone noticed, in 15 hours 26 minutes.",
+      "Application references were sequential integers, so once one was guessed the rest could be walked in order.",
+      "No rate limit meant the walk could run as fast as the attacker's script could send requests.",
+      "This wasn't an isolated incident: seven Korean lenders were hit the same way in six to eight weeks — from about 25,000 records at Shinhan down to 11 at BNK Busan, the same missing check, repeated.",
+    ] },
+    nodes: [{ id: "atk", kind: "internet", label: "Attacker", x: 70, y: 250 }, { id: "cust", kind: "web", label: "Customer app channel", x: 70, y: 60 }, { id: "dsa", kind: "web", label: "DSA partner portal", x: 70, y: 170 }, { id: "gw", kind: "firewall", label: "API gateway", x: 230, y: 60 }, { id: "idp", kind: "server", label: "Identity provider", x: 390, y: 60 }, { id: "cbs", kind: "server", label: "Core banking system", x: 550, y: 60 }, { id: "los", kind: "database", label: "Loan origination DB", x: 230, y: 170 }, aegis(390, 170)],
+    phases: [
+      { title: "Recon on the partner portal", text: "The attacker studies how the agent-status API is built, the same first step The Herald Business reported for Shinhan: no identity check on one route, and application references that are just numbers.", flows: [{ from: "atk", to: "dsa", tone: "attack" }], states: { dsa: "warn" }, attacker: [l("$ curl -s https://dsa.novabank.in/status/100001", "dim"), l("200  { income, loan_limit, customer_name }", "crit")], victim: [l("2026-09-14T02:11:07Z dsa-portal-01 api[331]: GET /status/100001 src_ip=185.220.101.47 geo=RU 200", "warn")] },
+      { title: "An enumeration loop, no rate limit", text: "The same request, walked across every sequential reference, as fast as the portal will answer. Nothing slows it and nothing asks whether this agent owns these applications. In OWASP terms this is API1 Broken Object-Level Authorization, worsened by API4 Unrestricted Resource Consumption — the missing rate limit.", flows: [{ from: "atk", to: "dsa", tone: "attack" }], states: { dsa: "crit" }, attacker: [l("$ for ref in 100001..100060; do curl -s /status/$ref; done", "dim"), l("41/60 refs returned so far — income, loan_limit included", "dim"), l("60/60 returned — income, credit score, loan limit included", "crit")], victim: [l("2026-09-14T02:11:52Z dsa-portal-01 api[331]: agent=dsa-agent-07 src_ip=185.220.101.47 distinct_lookups=41 baseline_x3=24.0", "warn")] },
+      { title: "The gateway trusted the portal's own checks", text: "The edge layer passes the request through; it was built to validate tokens and schema, not to know that this particular route never checks ownership at all.", flows: [{ from: "dsa", to: "gw", tone: "attack" }, { from: "gw", to: "idp", tone: "normal", label: "should verify — skipped" }], states: { gw: "warn" }, victim: [l("2026-09-14T02:11:53Z api-gateway-01 gw[88]: route=/status schema_ok=true owner_check=n/a", "warn")] },
+      { title: "This wasn't one bank", text: "The same flaw hit seven Korean lenders in six to eight weeks: Shinhan (~25,000 customers, 15h26m to detect), Yegaram Savings (~40,000), Welcom Savings (~2,200 corporate records), Hyundai Capital (146 loan solicitors), KB Kookmin (119 customers, 67h41m to detect), Hana (89) and BNK Busan (11). Detection alone took anywhere from 15 hours to nearly three days.", flows: [] },
+      { title: "A SQL injection pulls the rest directly", text: "The search endpoint builds its query by string concatenation. One payload returns every row in the table at once, bypassing the broken ownership check entirely rather than walking it.", flows: [{ from: "dsa", to: "los", tone: "attack", label: "' OR '1'='1" }, { from: "los", to: "aegis", tone: "alert" }], states: { dsa: "crit", los: "crit", aegis: "seen" }, attacker: [l("$ curl -s '/search?agent_name=%27%20OR%20%271%27=%271'", "crit"), l("400 records returned directly from the database", "crit")], victim: [l("2026-09-14T02:14:09Z los-db-01 sql[12]: query=\"...WHERE agent_name='' OR '1'='1'\" rows=400", "crit")], aegis: { rule: "Custom rule you would add: distinct lookups per agent vs. their own baseline (the report's §7.2 design, not a live rule here)", sev: "high", text: "41 distinct lookups for one agent in 5 minutes, 3x their baseline — the same shape every Korean bank's Sept–Oct 2026 breach shared, just caught in minutes instead of 15 to 68 hours." } },
+      { title: "An AI angle the report won't oversell", text: "Investigators reportedly found the string \"ARTEX-autonomous pentest console\" in a server's HTML title — ARTEX AI being an LLM-based scanning tool. The Cloud Security Alliance calls the link unproven; one outlet instead describes plain credential stuffing with leaked passwords. This lesson's controls hold either way: ownership checks and rate limits stop enumeration whether a human or a tool drove it.", flows: [] },
+    ],
+    defended: { headline: "The report's own six-layer design: every layer assumes the one above it can fail.", phases: [
+      { title: "Every call re-proves who is asking", text: "FIDO2 passkeys and a device-bound mTLS client certificate on every partner call, not a cookie trusted once at login. An unauthenticated probe gets nothing back.", flows: [{ from: "atk", to: "dsa", tone: "blocked" }], states: { dsa: "ok" } },
+      { title: "Ownership is checked on every record, not assumed", text: "The ABAC policy inside the loan service, enforced again at the gateway: an agent may read an application only if they sourced it. Opaque 128-bit references replace the sequential ones, so there is nothing left to walk in order.", flows: [{ from: "dsa", to: "los", tone: "blocked", label: "ABAC: not this agent's record" }], states: { los: "blocked" }, victim: [l("ALLOW read(application) IF application.sourced_by == principal.agent_id", "ok"), l("DEFAULT DENY", "ok")] },
+      { title: "Field filtering limits what even a legitimate call sees", text: "A partner response carries status and timestamps, never income, credit score or loan limit — least privilege applied to the response, not only to the request.", flows: [{ from: "gw", to: "idp", tone: "normal" }], states: { gw: "ok", idp: "ok" } },
+      { title: "A ₹50,000 transfer, signed and verified", text: "Unrelated to the DSA flaw, but the same rigour: an IMPS transfer is signed on the device and at the HSM, with a nonce and timestamp so it cannot be tampered with or replayed. NPCI verifies the signature before the funds move — the worked example the report's own §6.4 walks through.", flows: [{ from: "cust", to: "gw", tone: "normal", label: "signed transfer" }], states: { cust: "ok" } },
+      { title: "The rule catches whatever still gets through", text: "If a variant slips past the earlier layers, the same §7.2 rule fires on the access pattern itself and SOAR responds without waiting for a person.", flows: [{ from: "dsa", to: "aegis", tone: "alert" }], states: { aegis: "seen" }, aegis: { rule: "Custom rule you would add: distinct lookups per agent vs. their own baseline (the report's §7.2 design, not a live rule here)", sev: "medium", text: "SOAR revokes the agent's tokens, blocks the client certificate, opens an incident and starts the CERT-In 6-hour clock automatically." } },
+    ] },
+    controls: [{ kind: "prevent", text: "FIDO2 passkeys and device-bound mTLS client certificates on every partner-facing call." }, { kind: "prevent", text: "ABAC ownership checks inside the service and at the gateway; opaque 128-bit IDs instead of sequential references." }, { kind: "prevent", text: "Field-level response filtering: a partner response never carries income, credit score or loan limit." }, { kind: "prevent", text: "Rate limits per identity and per IP at the edge, geo/ASN policy for a domestic-only channel." }, { kind: "prevent", text: "Annual security audits of every DSA and vendor, with breach-notification clauses written into their contracts." }, { kind: "detect", text: "A behavioural rule on distinct lookups per agent against their own baseline, not a fixed global threshold." }, { kind: "respond", text: "SOAR revokes tokens and blocks the source automatically; CERT-In and DPDP reporting clocks start on the same trigger." }],
+    legal: "Income, loan-limit and KYC data are personal data under the DPDP Act, so a confirmed leak is reportable within the same clocks: CERT-In within 6 hours, and the Data Protection Board with a detailed report within 72.", look: [{ label: "SIEM", to: "/siem" }, { label: "Detection rules", to: "/detections" }, { label: "Incidents", to: "/incidents" }],
+    attackLayer: { file: "/attack-layers/novabank-breach.json", note: "T1589, T1190, T1213 — BOLA/rate-limit are OWASP API1/API4, not ATT&CK" },
+    sigmaRule: { file: "/sigma-rules/novabank-breach.yml", note: "distinct lookups per agent vs. baseline" },
+    stixBundle: { file: "/stix-bundles/novabank-breach.json", note: "3 attack-patterns, 2 synthetic indicators, 1 report" },
+  },
 ];
+
+/** What every real breach-and-attack-simulation platform (AttackIQ, SafeBreach, Cymulate, Picus)
+ * leads with: not "what does one scenario cover" but "what does the whole walkthrough cover".
+ * A real ATT&CK Navigator layer, scored by how many lessons touch each technique -- the Navigator's
+ * own gradient does the heatmap, the same mechanism those platforms' coverage views use. */
+export function buildCoverageLayer(lessons: Lesson[] = LESSONS) {
+  const byTech = new Map<string, string[]>();
+  for (const l of lessons) for (const t of l.techniques) {
+    const titles = byTech.get(t) ?? [];
+    titles.push(l.title);
+    byTech.set(t, titles);
+  }
+  const max = Math.max(1, ...[...byTech.values()].map((v) => v.length));
+  return {
+    name: "Aegis Walkthrough — combined coverage",
+    versions: { attack: "16", navigator: "5.1.0", layer: "4.5" },
+    domain: "enterprise-attack",
+    description: `Every MITRE ATT&CK technique touched across all ${lessons.length} Aegis Walkthrough lessons, coloured by how many lessons cover it. Teaching coverage, not validated detection coverage — each lesson's own page says plainly which techniques have a live Aegis rule and which don't.`,
+    filters: { platforms: ["Windows", "Linux", "macOS", "PRE", "SaaS", "Network"] },
+    sorting: 0,
+    layout: { layout: "side", showID: true, showName: true },
+    hideDisabled: false,
+    techniques: [...byTech.entries()].map(([techniqueID, titles]) => ({ techniqueID, score: titles.length, comment: `Covered by: ${titles.join(", ")}`, enabled: true })),
+    gradient: { colors: ["#e8c54780", "#f0575eff"], minValue: 1, maxValue: max },
+    legendItems: [],
+    metadata: [{ name: "Lessons", value: String(lessons.length) }, { name: "Distinct techniques", value: String(byTech.size) }],
+    links: [],
+    showTacticRowBackground: true,
+    tacticRowBackground: "#dddddd",
+    selectTechniquesAcrossTactics: true,
+    selectSubtechniquesWithParent: false,
+  };
+}

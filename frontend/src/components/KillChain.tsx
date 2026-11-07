@@ -44,7 +44,7 @@ export function KillChain({ alerts, incidentId }: { alerts: Alert[]; incidentId:
           {[...TACTICS, ...extra].map((t) => {
             const h = hit.get(t);
             return (
-              <li key={t} className={cx("rounded-lg border px-2.5 py-2 min-h-16 text-xs leading-tight", h ? "border-crit/50 bg-crit/5" : "border-line text-muted")}>
+              <li key={t} className={cx("rounded-lg border px-1.5 sm:px-2.5 py-2 min-h-16 text-[11px] sm:text-xs leading-tight [overflow-wrap:anywhere]", h ? "border-crit/50 bg-crit/5" : "border-line text-muted")}>
                 <div className={cx("font-medium", h && "text-ink")}>{t}{h && <span className="ml-1 num text-crit">#{order.get(t)}</span>}</div>
                 {h && <div className="mt-1.5 flex flex-wrap gap-1">{[...h.techniques].map((x) => <span key={x} className="font-mono text-[11px] px-1 rounded bg-surface border border-line">{x}</span>)}</div>}
               </li>

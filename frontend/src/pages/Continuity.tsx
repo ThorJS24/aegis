@@ -43,7 +43,7 @@ export default function Continuity({ me }: { me: Me }) {
       <Card>
         <CardHeader title="Recovery plan by system" sub={<>Sorted by how quickly each must return <Info text="RTO is recovery time objective. RPO is recovery point objective." /></>} />
         {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-32" /></div> : !data?.systems.length ? (
-          <Empty title="No systems recorded" hint="Start with the student portal, payment gateway and the identity system. A plan nobody has tested is only a hope." />
+          <Empty title="No systems yet" hint="Start with the student portal, payment gateway and the identity system. A plan nobody has tested is only a hope." />
         ) : (
           <div className="overflow-x-auto border-t border-line">
             <table className="w-full text-sm">

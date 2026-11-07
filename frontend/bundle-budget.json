@@ -1,6 +1,6 @@
 {
-  "_comment": "Gzipped kilobytes. Set about 8 percent above the size when this was introduced, so normal work fits and a large accidental import does not. Total raised from 690 to 720 for the console emulator, the design and scope pages and the capacity and anchoring panels.",
+  "_comment": "Gzipped kilobytes. Set about 8 percent above the size when this was introduced, so normal work fits and a large accidental import does not. Total raised from 690 to 720 for the console emulator, the design and scope pages and the capacity and anchoring panels. maxChunk raised from 100 to 145 and total from 720 to 935 for Cytoscape.js and the fCoSE layout, which power the lesson attack-path graph (Tree/Mesh/Map) -- loaded on demand only when that graph is opened, so first load is untouched. Total raised from 935 to 960 for the malware case page, its four case sets and the shared command console (loaded only on the Malware and Walkthrough pages). The case workspace, objectives, lab store, manual pages and report builder added about 30 kB; dropping cytoscape-fcose (the Mesh layout now uses cytoscape's built-in cose) took back about 33 kB, leaving 945 of 960.",
   "firstLoadGzipKB": 250,
-  "maxChunkGzipKB": 100,
-  "totalGzipKB": 720
+  "maxChunkGzipKB": 145,
+  "totalGzipKB": 960
 }

@@ -51,7 +51,7 @@ export default function Vendors({ me }: { me: Me }) {
     <Card>
       <CardHeader title="Third-party register" sub="Under the DPDP Act you stay responsible for data your vendors handle. Risk tier combines criticality, personal data, contract terms, certification and review dates."
         action={canAct && <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => { setOrig(JSON.stringify({ ...empty })); setEdit({ ...empty }); }}>Add vendor</Button>} />
-      <div className="border-t border-line">{isLoading ? <Skeleton className="h-40 m-5" /> : <DataTable columns={cols} data={data ?? []} onRowClick={(v) => { setOrig(JSON.stringify({ ...v })); setEdit({ ...v }); }} searchPlaceholder="Search vendors" exportName="third-party-register" initialSort={[{ id: "tier", desc: true }]} empty={{ title: "No vendors recorded", hint: "List the cloud, SaaS, payment and IT service providers that touch your data or systems." }} />}</div>
+      <div className="border-t border-line">{isLoading ? <Skeleton className="h-40 m-5" /> : <DataTable columns={cols} data={data ?? []} onRowClick={(v) => { setOrig(JSON.stringify({ ...v })); setEdit({ ...v }); }} searchPlaceholder="Search vendors" exportName="third-party-register" initialSort={[{ id: "tier", desc: true }]} empty={{ title: "No vendors yet", hint: "List the cloud, SaaS, payment and IT service providers that touch your data or systems." }} />}</div>
       <Modal open={!!edit} onClose={() => setEdit(null)} title={edit?.id ? "Edit vendor" : "Add vendor"} width={620}>
         {edit && (
           <form onSubmit={(e) => { e.preventDefault(); save.mutate(edit); }} className="space-y-4">

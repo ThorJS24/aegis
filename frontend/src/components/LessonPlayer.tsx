@@ -1,14 +1,17 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRight, FileDown, Pause, Play, Radar, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, ExternalLink, FileDown, Pause, Play, Radar, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { post } from "../lib/api";
 import type { Flow, Lesson, LNode, NodeState, Phase } from "../lib/lessons";
 import { fontOf, measure, wrap } from "../lib/textfit";
 import { H, LABEL_FONT_PX, LABEL_LINE, layoutNodes, NH, NW, placeLabels, route, W } from "../lib/stagelayout";
+import { lessonCase } from "../lib/malwareCase";
+import { CommandConsole } from "./CommandConsole";
 import { DeviceGlyph, type Led } from "./DeviceGlyph";
 import { Provenance } from "./Provenance";
+import { AttackPathGraph } from "./AttackPathGraph";
 import { Badge, bandTone, Button, Card, cx, Segmented, useToast } from "./ui";
 
 const STATE: Record<NodeState, { ring: string; text: string; tone: string; led: Led }> = {
@@ -21,7 +24,7 @@ const STATE: Record<NodeState, { ring: string; text: string; tone: string; led: 
 const FLOW_COLOR = { normal: "var(--muted)", attack: "var(--crit)", blocked: "var(--low)", alert: "var(--brand)" } as const;
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Stage({ nodes: sketch, phase, defended: _defended, still = false, playing = true }: { nodes: LNode[]; phase: Phase; defended: boolean; still?: boolean; playing?: boolean }) {
+export function Stage({ nodes: sketch, phase, defended: _defended, still = false, playing = true, allFlows }: { nodes: LNode[]; phase: Phase; defended: boolean; still?: boolean; playing?: boolean; allFlows?: Flow[] }) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Pausing the lesson pauses the moving dots and the dashed flow too, so a paused diagram is really still (and uses no CPU).
   // biome-ignore lint/correctness/useExhaustiveDependencies: phase is a trigger: the effect re-runs when it changes and does not read the value
@@ -34,6 +37,12 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
   const routes = useMemo(() => flows.map((f) => route(by.get(f.from)!, by.get(f.to)!, f.tone, nodes.filter((n) => n.id !== f.from && n.id !== f.to))), [flows, by, nodes]);
   const spots = useMemo(() => placeLabels(nodes, flows, routes, (t) => measure(t, fontOf(LABEL_FONT_PX, 500))), [nodes, flows, routes]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, wrap(n.label, NW - 8, fontOf(10.5, 500), 2)])), [nodes]);
+  // Ambient background traffic: every link this lesson ever uses, quietly present the whole time, so the
+  // diagram reads as a live network rather than only showing a link the instant it becomes part of the story.
+  // The active step's own flows (drawn below, on top) are excluded here so nothing is drawn twice.
+  const activeKeys = useMemo(() => new Set(flows.map((f) => `${f.from}>${f.to}`)), [flows]);
+  const bg = useMemo(() => (allFlows ?? []).filter((f) => by.has(f.from) && by.has(f.to) && !activeKeys.has(`${f.from}>${f.to}`)), [allFlows, by, activeKeys]);
+  const bgRoutes = useMemo(() => bg.map((f) => route(by.get(f.from)!, by.get(f.to)!, "normal", nodes.filter((n) => n.id !== f.from && n.id !== f.to))), [bg, by, nodes]);
   const drawing = (
     <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className={cx("w-full h-auto", !still && "min-w-[560px]", !playing && "paused")} role="img" aria-label={`Diagram. ${phase.title}. ${phase.text}`}>
       <defs>
@@ -41,6 +50,15 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
           <marker key={t} id={`ah-${t}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1l8 4-8 4z" fill={FLOW_COLOR[t]} /></marker>
         ))}
       </defs>
+      {bg.map((f, i) => {
+        const r = bgRoutes[i];
+        return (
+          <g key={`bg-${f.from}-${f.to}`} opacity={0.3}>
+            <path d={r.d} stroke="var(--muted)" strokeWidth={1} fill="none" />
+            {motionOk && <circle r="2" fill="var(--muted)"><animateMotion dur="3.4s" repeatCount="indefinite" path={r.d} /></circle>}
+          </g>
+        );
+      })}
       {flows.map((f: Flow, i) => {
         const r = routes[i], spot = spots[i];
         return (
@@ -76,16 +94,48 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
   return still ? drawing : <section className="overflow-x-auto" tabIndex={0} aria-label="Attack diagram, scrolls sideways on narrow screens">{drawing}</section>;
 }
 
+/** One console line. A freshly-added line (autoType) reveals character by character with a
+ * blinking caret, like it is being typed or streamed in live; an already-settled line from an
+ * earlier step renders instantly, so stepping forward never re-types the whole transcript. */
+function TypedLine({ text, tone, delay, autoType }: { text: string; tone?: string; delay: number; autoType: boolean }) {
+  const [shown, setShown] = useState(autoType ? "" : text);
+  const [done, setDone] = useState(!autoType);
+  useEffect(() => {
+    if (!autoType) { setShown(text); setDone(true); return; }
+    let cancelled = false;
+    setShown(""); setDone(false);
+    const perTick = Math.max(1, Math.ceil(text.length / 36)); // every line finishes in ~36 ticks, however long it is
+    const tick = (i: number) => {
+      if (cancelled) return;
+      setShown(text.slice(0, i));
+      if (i >= text.length) { setDone(true); return; }
+      setTimeout(() => tick(i + perTick), 18);
+    };
+    const start = setTimeout(() => tick(perTick), delay);
+    return () => { cancelled = true; clearTimeout(start); };
+  }, [text, autoType, delay]);
+  return (
+    <div className={cx("whitespace-pre-wrap break-words", tone)}>
+      {shown}{autoType && !done && <span className="caret">{"█"}</span>}
+    </div>
+  );
+}
+
 function Console({ title, rows, phaseIdx, tone }: { title: string; rows: { t: string; tone?: string; phase: number }[]; phaseIdx: number; tone: "atk" | "sys" }) {
   const box = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: phaseIdx is a trigger: the effect re-runs when it changes and does not read the value
-  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [phaseIdx]);
+  useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight }); }, [phaseIdx, rows.length]);
+  let newCount = 0;
   return (
     <div className="rounded-lg overflow-hidden border border-line min-w-0">
       <div className="px-3 h-7 flex items-center text-[11px] text-[#7d869a] bg-[#12151c] border-b border-[#242936] font-mono">{title}</div>
       <div ref={box} className="term px-3 py-2 h-[150px] overflow-y-auto" role="log" aria-label={title}>
         {rows.length === 0 && <div className="dim">{tone === "atk" ? "(nothing from the attacker yet)" : "(nothing logged yet)"}</div>}
-        {rows.map((r, i) => <div key={`${phaseIdx}-${i}`} className={cx("whitespace-pre-wrap break-words", r.tone, r.phase === phaseIdx && "row-in")} style={r.phase === phaseIdx ? { animationDelay: `${i * 90}ms`, animationFillMode: "backwards" } : undefined}>{r.t}</div>)}
+        {rows.map((r, i) => {
+          const isNew = r.phase === phaseIdx;
+          const delay = isNew ? newCount++ * 160 : 0;
+          return <TypedLine key={`${r.phase}-${i}`} text={r.t} tone={r.tone} delay={delay} autoType={isNew} />;
+        })}
       </div>
     </div>
   );
@@ -101,6 +151,11 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
   const phases = defended ? lesson.defended.phases : lesson.phases;
   const phase = phases[Math.min(idx, phases.length - 1)];
   const last = idx >= phases.length - 1;
+  const allFlows = useMemo(() => {
+    const seen = new Map<string, Flow>();
+    for (const p of phases) for (const f of p.flows) { const k = `${f.from}>${f.to}`; if (!seen.has(k)) seen.set(k, f); }
+    return [...seen.values()];
+  }, [phases]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: lesson.id, defended is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { setIdx(0); setPlaying(!reduced()); }, [lesson.id, defended]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: idx is a trigger: the effect re-runs when it changes and does not read the value
@@ -144,7 +199,7 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-5 items-start">
         <Card className="p-4 min-w-0">
-          <Stage nodes={lesson.nodes} phase={phase} defended={defended} playing={playing} />
+          <Stage nodes={lesson.nodes} phase={phase} defended={defended} playing={playing} allFlows={allFlows} />
           <div className="mt-3 h-1 rounded-full bg-surface2 overflow-hidden" aria-hidden><div className="h-full bg-brand transition-all duration-500" style={{ width: `${((idx + 1) / phases.length) * 100}%` }} /></div>
           <div className="mt-3 flex items-center gap-2 flex-wrap">
             <Button size="sm" variant="ghost" onClick={() => { setPlaying(false); setIdx((i) => Math.max(0, i - 1)); }} disabled={idx === 0} icon={<SkipBack size={14} />} aria-label="Previous step" />
@@ -178,6 +233,11 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
         </div>
       </div>
 
+      {/* The attack-path graph sits right after the live narrative, before the reference material
+          below it (What stops it, artifacts) -- so the one thing worth seeing at a glance doesn't
+          need four sections of scrolling past to reach. */}
+      <AttackPathGraph lesson={lesson} defended={defended} step={idx} />
+
       <div className="grid md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-5 items-start">
         <Card className="p-5">
           <h3 className="text-sm font-semibold">What stops it</h3>
@@ -196,9 +256,47 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
             {!canRun && <p className="text-xs text-muted mt-2">Analysts and administrators can run it.</p>}
           </>) : <p className="text-xs text-muted mt-3 leading-relaxed">This one has no simulator scenario yet, because Aegis has no built-in rule for it. The lesson says where a custom rule or another control would catch it.</p>}
           <div className="mt-3"><a href={`/learn/print?lesson=${lesson.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-brand hover:underline"><FileDown size={13} />Handout (print or save as PDF)</a></div>
+          {lesson.attackLayer && (
+            <div className="mt-3 pt-3 border-t border-line">
+              <div className="text-xs font-medium">Open in the real MITRE ATT&amp;CK Navigator</div>
+              <p className="text-xs text-muted mt-1 leading-relaxed">This lesson's techniques ({lesson.attackLayer.note}), as a layer file for the official tool{"—"}not a reimplementation.</p>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                <a href={lesson.attackLayer.file} download className="inline-flex items-center gap-1 text-xs text-brand hover:underline">Download layer (.json)</a>
+                <a href="https://mitre-attack.github.io/attack-navigator/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-brand hover:underline">Open ATT&amp;CK Navigator<ExternalLink size={11} /></a>
+              </div>
+              <p className="text-[11px] text-muted mt-1.5">In the Navigator: Open Existing Layer {"→"} Upload from local {"→"} pick the downloaded file.</p>
+            </div>
+          )}
+          {(lesson.sigmaRule || lesson.stixBundle) && (
+            <div className="mt-3 pt-3 border-t border-line flex flex-wrap gap-x-6 gap-y-3">
+              {lesson.sigmaRule && (
+                <div>
+                  <div className="text-xs font-medium">Sigma rule</div>
+                  <p className="text-xs text-muted mt-1 leading-relaxed max-w-xs">The custom rule this lesson calls for ({lesson.sigmaRule.note}), written the way an analyst actually would{"—"}real Sigma YAML, not reworded prose.</p>
+                  <a href={lesson.sigmaRule.file} download className="inline-flex items-center gap-1 text-xs text-brand hover:underline mt-1">Download rule (.yml)</a>
+                </div>
+              )}
+              {lesson.stixBundle && (
+                <div>
+                  <div className="text-xs font-medium">STIX 2.1 bundle</div>
+                  <p className="text-xs text-muted mt-1 leading-relaxed max-w-xs">This case study's techniques and synthetic indicators ({lesson.stixBundle.note}), packaged the way threat intel is actually shared between teams.</p>
+                  <a href={lesson.stixBundle.file} download className="inline-flex items-center gap-1 text-xs text-brand hover:underline mt-1">Download bundle (.json)</a>
+                </div>
+              )}
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">{lesson.look.map((l) => <Link key={l.to} to={l.to} className="inline-flex items-center gap-1 text-xs text-brand hover:underline">{l.label}<ArrowRight size={12} /></Link>)}</div>
         </Card>
       </div>
+
+      <Card className="p-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-sm font-semibold">Terminal: commands for this lesson</h3>
+          <Link to={`/malware?case=${lessonCase(lesson.id).id}`} className="inline-flex items-center gap-1 text-xs text-brand hover:underline">Full case: {lessonCase(lesson.id).label}<ArrowRight size={12} /></Link>
+        </div>
+        <p className="text-xs text-muted mt-1 mb-3 leading-relaxed">The commands a responder would use, by phase. Run one with Show in console, or type your own; pick the machine and the phase above.</p>
+        <CommandConsole commands={lessonCase(lesson.id).commands} caseId={lessonCase(lesson.id).id} layout="split" title={lessonCase(lesson.id).label} />
+      </Card>
     </div>
   );
 }

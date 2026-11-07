@@ -35,6 +35,14 @@ class Rejected(ValueError):
     pass
 
 
+class Infected(Rejected):
+    """The scanner found something. `signature` is the name it reported (for example Eicar-Test-Signature)."""
+
+    def __init__(self, signature: str):
+        self.signature = signature
+        super().__init__(f"The malware scanner (ClamAV) flagged this file as {signature}, so it was not stored. The attempt is recorded on the case.")
+
+
 def clean_name(name: str) -> str:
     name = os.path.basename(name.replace("\\", "/"))
     name = re.sub(r"[\x00-\x1f\x7f<>:\"|?*]", "", name).strip(" .")
@@ -107,8 +115,9 @@ def scan(data: bytes) -> str:
     text = reply.decode("utf-8", "replace").strip("\0 \n")
     if text.endswith("OK"):
         return "clean"
-    if "FOUND" in text:
-        raise Rejected("The malware scanner flagged this file, so it was not stored.")
+    if text.endswith("FOUND"):
+        sig = text.rsplit(":", 1)[-1].replace("FOUND", "").strip() or "an unnamed signature"  # clamd answers "stream: Eicar-Test-Signature FOUND"
+        raise Infected(re.sub(r"[^\w.\-!/ ]", "", sig)[:80])
     raise Rejected("The malware scanner returned an unexpected answer, so the file was not accepted.")
 
 

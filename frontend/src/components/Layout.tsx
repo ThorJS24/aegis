@@ -1,6 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {BookMarked, Bug, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
+import {BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -33,7 +33,9 @@ export const NAV = [
   { group: "Watch and respond", hint: "alerts, incidents, exposure", items: [
     { to: "/siem", label: "SIEM", icon: Radar, keywords: "alerts events detection mitre models link checker simulator" },
     { to: "/incidents", label: "Incidents", icon: Siren, keywords: "breach cert-in timer" },
+    { to: "/cases", label: "Cases", icon: FolderOpen, keywords: "case workspace malware incident lab objectives files clamav virustotal report export" },
     { to: "/detections", label: "Detection rules", icon: Crosshair, keywords: "mitre attack sigma custom rules coverage tactics techniques" },
+    { to: "/malware", label: "Malware case", icon: Bug, keywords: "wannacry ransomware virustotal malware analysis static clamav removal eternalblue smb commands terminal" },
     { to: "/email", label: "Email security", icon: Mail, keywords: "spf dkim dmarc spoofing phishing domain dns mta-sts" },
     { to: "/network", label: "Network map", icon: Network, keywords: "topology segmentation firewall dmz zones flat network ids" },
     { to: "/vulns", label: "Vulnerabilities", icon: Bug, keywords: "cve nvd software patch cvss" },

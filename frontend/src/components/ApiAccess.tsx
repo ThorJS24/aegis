@@ -46,7 +46,7 @@ function Tokens({ me }: { me: Me }) {
     <Card>
       <CardHeader title="API tokens" sub="Let a script or another system read Aegis (or, with an analyst token, write to it). Tokens act as you, are capped below administrator, expire, and can be revoked at any time."
         action={<Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setOpen(true)}>New token</Button>} />
-      {!data ? <div className="p-5 pt-0"><Skeleton className="h-16" /></div> : data.length === 0 ? <Empty icon={<KeyRound size={20} />} title="No tokens" hint="Create one for a dashboard or a nightly script. Use the Prometheus endpoint /api/prom with a viewer token to chart Aegis in Grafana." /> : (
+      {!data ? <div className="p-5 pt-0"><Skeleton className="h-16" /></div> : data.length === 0 ? <Empty icon={<KeyRound size={20} />} title="No tokens yet" hint="Create one for a dashboard or a nightly script. Use the Prometheus endpoint /api/prom with a viewer token to chart Aegis in Grafana." /> : (
         <ul className="divide-y divide-line border-t border-line">
           {data.map((t) => (
             <li key={t.id} className="px-5 py-3 flex flex-wrap items-center gap-3">
@@ -111,7 +111,7 @@ function Webhooks() {
     <Card>
       <CardHeader title="Outbound webhooks" sub="Push events to another system as they happen. Every delivery is signed so the receiver can prove it came from Aegis."
         action={<Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setOpen(true)}>Add webhook</Button>} />
-      {!data ? <div className="p-5 pt-0"><Skeleton className="h-16" /></div> : data.hooks.length === 0 ? <Empty icon={<Webhook size={20} />} title="No webhooks" hint="Send new alerts to a ticketing system or chat channel, or tasks to your tracker." /> : (
+      {!data ? <div className="p-5 pt-0"><Skeleton className="h-16" /></div> : data.hooks.length === 0 ? <Empty icon={<Webhook size={20} />} title="No webhooks yet" hint="Send new alerts to a ticketing system or chat channel, or tasks to your tracker." /> : (
         <ul className="divide-y divide-line border-t border-line">
           {data.hooks.map((h) => (
             <li key={h.id} className="px-5 py-3 flex flex-wrap items-center gap-3">

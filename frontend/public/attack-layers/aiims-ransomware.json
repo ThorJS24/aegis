@@ -1,0 +1,27 @@
+{
+  "name": "AIIMS New Delhi — Nov 2022 (Aegis case study)",
+  "versions": { "attack": "16", "navigator": "5.1.0", "layer": "4.5" },
+  "domain": "enterprise-attack",
+  "description": "Techniques in the AIIMS New Delhi ransomware case study lesson. The entry technique (T1566) is modelled — the real report never confirmed the initial vector. T1003, T1021 and T1486 follow the government's own segmentation finding and the 16 Dec 2022 Parliament reply.",
+  "filters": { "platforms": ["Windows", "Linux"] },
+  "sorting": 0,
+  "layout": { "layout": "side", "showID": true, "showName": true },
+  "hideDisabled": false,
+  "techniques": [
+    { "techniqueID": "T1566", "color": "#e8c547", "comment": "Entry onto a staff endpoint (modelled — not officially confirmed)", "enabled": true },
+    { "techniqueID": "T1003", "color": "#f48240", "comment": "Mock LSASS-style credential dump on the staff endpoint", "enabled": true },
+    { "techniqueID": "T1021", "color": "#f48240", "comment": "Lateral movement across the flat network with one reused credential", "enabled": true },
+    { "techniqueID": "T1486", "color": "#f0575e", "comment": "Five servers encrypted — about 1.3 TB, per the 16 Dec 2022 Parliament reply", "enabled": true }
+  ],
+  "gradient": { "colors": ["#e8c54780", "#f0575eff"], "minValue": 0, "maxValue": 100 },
+  "legendItems": [],
+  "metadata": [
+    { "name": "Source", "value": "Aegis Walkthrough — Case study: AIIMS New Delhi" },
+    { "name": "Confirmed facts", "value": "Segmentation finding, 5 servers, ~1.3 TB, untouched backup — per Rajya Sabha reply, 16 Dec 2022" }
+  ],
+  "links": [],
+  "showTacticRowBackground": true,
+  "tacticRowBackground": "#dddddd",
+  "selectTechniquesAcrossTactics": true,
+  "selectSubtechniquesWithParent": false
+}

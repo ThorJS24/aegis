@@ -119,7 +119,7 @@ function Exceptions({ me }: { me: Me }) {
   return (
     <Card>
       <CardHeader title="Policy exceptions" sub="A temporary, approved departure from a policy, with a compensating control. Every exception must end." action={me.role !== "viewer" && <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setForm({ ...emptyExc })}>Request exception</Button>} />
-      {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-28" /></div> : !data?.length ? <Empty title="No exceptions" hint="When a system cannot meet a policy yet, such as a lab running an old OS, record it here instead of ignoring it." /> : (
+      {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-28" /></div> : !data?.length ? <Empty title="No exceptions yet" hint="When a system cannot meet a policy yet, such as a lab running an old OS, record it here instead of ignoring it." /> : (
         <ul className="divide-y divide-line border-t border-line">
           {data.map((e) => (
             <li key={e.id} className="px-5 py-4 flex flex-wrap items-start gap-4">

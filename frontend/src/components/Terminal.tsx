@@ -1,9 +1,10 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
-import { Maximize2, Minimize2, Minus, Plus, WrapText } from "lucide-react";
+import { Keyboard, Maximize2, Minimize2, Minus, Plus, WrapText } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Ctx, Line, Profile } from "../lib/devices";
 import { banner, complete, newShell, promptOf, run, type Result, type Shell } from "../lib/shell";
+import { KeyBar } from "./KeyBar";
 import { cx } from "./ui";
 
 const KEY = (id: string) => `aegis-console-${id}`;
@@ -17,11 +18,11 @@ const loadView = (): View => { try { const v = JSON.parse(localStorage.getItem(V
 /** Colours a bash-style prompt (user@host:path$) the way a real terminal does; other prompts stay plain. */
 function Prompt({ text }: { text: string }) {
   const m = /^(.+?@.+?):(.*)([$#])$/.exec(text);
-  if (!m) return <span className="text-[#7a9bff]">{text}</span>;
-  return <><span className="text-[#46c58f]">{m[1]}</span><span className="text-[#cfd6e4]">:</span><span className="text-[#7a9bff]">{m[2]}</span><span className="text-[#cfd6e4]">{m[3]}</span></>;
+  if (!m) return <span className="text-[var(--term-accent)]">{text}</span>;
+  return <><span className="text-[var(--term-prompt)]">{m[1]}</span><span className="text-[var(--term-ink)]">:</span><span className="text-[var(--term-accent)]">{m[2]}</span><span className="text-[var(--term-ink)]">{m[3]}</span></>;
 }
 
-const iconBtn = "grid place-items-center size-6 rounded text-[#9aa3b8] hover:text-white hover:bg-[#242936] focus-visible:outline-2 focus-visible:outline-[#7a9bff]";
+const iconBtn = "grid place-items-center size-6 rounded text-[var(--term-dim)] hover:text-[var(--term-ink)] hover:bg-[var(--term-key-on)] focus-visible:outline-2 focus-visible:outline-[var(--term-accent)]";
 
 /**
  * A console for one simulated device. Commands are answered the way the real tools answer, with their timing (ping and scans stream,
@@ -41,6 +42,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   const [view, setView] = useState<View>(loadView);
   const [h, setH] = useState(height);
   const [open, setOpen] = useState(false);
+  const [keys, setKeys] = useState(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
   const [win, setWin] = useState({ x: 0, y: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const job = useRef<{ res: Result; printed: number } | null>(null);
@@ -157,34 +159,36 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   };
 
   const header = (
-    <div className={cx("flex items-center gap-1.5 px-3 h-8 bg-[#12151c] border-b border-[#242936] shrink-0", open && "cursor-move select-none")} onPointerDown={open ? drag : undefined}>
-      <span className="size-2.5 rounded-full bg-[#3a4152]" aria-hidden /><span className="size-2.5 rounded-full bg-[#3a4152]" aria-hidden /><span className="size-2.5 rounded-full bg-[#3a4152]" aria-hidden />
-      <span className="ml-2 text-[11px] text-[#7d869a] font-mono truncate min-w-0">{profile.hostname} · {profile.ip}</span>
+    <div className={cx("flex items-center gap-1.5 px-3 h-8 bg-[var(--term-bar)] border-b border-[var(--term-line)] shrink-0", open && "cursor-move select-none")} onPointerDown={open ? drag : undefined}>
+      <span className="size-2.5 rounded-full bg-[var(--term-line)]" aria-hidden /><span className="size-2.5 rounded-full bg-[var(--term-line)]" aria-hidden /><span className="size-2.5 rounded-full bg-[var(--term-line)]" aria-hidden />
+      <span className="ml-2 text-[11px] text-[var(--term-dim)] font-mono truncate min-w-0">{profile.hostname} · {profile.ip}</span>
       <span className="ml-auto flex items-center gap-0.5 shrink-0">
-        <span className="hidden sm:inline text-[10px] uppercase tracking-wide text-[#5d667a] mr-1.5">emulated</span>
+        <span className="hidden sm:inline text-[10px] uppercase tracking-wide text-[var(--term-dim)] mr-1.5">emulated</span>
         <button type="button" className={iconBtn} onClick={() => setSize((n) => n - 1)} aria-label="Smaller text" title="Smaller text (Ctrl -)"><Minus size={13} /></button>
-        <span className="text-[10px] text-[#7d869a] font-mono w-7 text-center tabular-nums" aria-hidden>{view.size}</span>
+        <span className="text-[10px] text-[var(--term-dim)] font-mono w-7 text-center tabular-nums" aria-hidden>{view.size}</span>
         <button type="button" className={iconBtn} onClick={() => setSize((n) => n + 1)} aria-label="Larger text" title="Larger text (Ctrl +, or Ctrl and the wheel)"><Plus size={13} /></button>
-        <button type="button" className={cx(iconBtn, view.wrap && "bg-[#242936] text-white")} onClick={() => setView((v) => ({ ...v, wrap: !v.wrap }))} aria-pressed={view.wrap} aria-label="Wrap long lines" title={view.wrap ? "Long lines wrap" : "Long lines scroll sideways"}><WrapText size={13} /></button>
+        <button type="button" className={cx(iconBtn, view.wrap && "bg-[var(--term-key-on)] text-[var(--term-ink)]")} onClick={() => setView((v) => ({ ...v, wrap: !v.wrap }))} aria-pressed={view.wrap} aria-label="Wrap long lines" title={view.wrap ? "Long lines wrap" : "Long lines scroll sideways"}><WrapText size={13} /></button>
+        <button type="button" className={cx(iconBtn, keys && "bg-[var(--term-key-on)] text-[var(--term-ink)]")} onClick={() => setKeys((k) => !k)} aria-pressed={keys} aria-label="Show the on-screen keys" title="On-screen keys (Tab, arrows, Ctrl+C, symbols)"><Keyboard size={13} /></button>
         <button type="button" className={iconBtn} onClick={() => setOpen((o) => !o)} aria-label={open ? "Dock the console" : "Open the console in a window"} title={open ? "Dock (Esc)" : "Open in a window"}>{open ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</button>
       </span>
     </div>
   );
   const log = (
     // biome-ignore lint/a11y/useKeyWithClickEvents: a click anywhere in the console moves focus to its input, which is reachable and operable from the keyboard
-    <div className={cx("term px-3 py-2 overflow-auto cursor-text focus-within:shadow-[inset_0_0_0_1px_#7a9bff55]", open && "flex-1 min-h-0")} style={{ ...(open ? {} : { height: h }), fontSize: view.size }} ref={box} onClick={() => input.current?.focus()} role="log" aria-label={`Console of ${ctx.node.label}`}>
+    <div className={cx("term px-3 py-2 overflow-auto cursor-text focus-within:shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--term-accent)_35%,transparent)]", open && "flex-1 min-h-0")} style={{ ...(open ? {} : { height: h }), fontSize: view.size }} ref={box} onClick={() => input.current?.focus()} role="log" aria-label={`Console of ${ctx.node.label}`}>
       {rows.map((r, i) => (
-        <div key={i} className={cx(view.wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre", "prompt" in r ? "text-[#e9ebf1]" : (r as Line).tone)}>
+        <div key={i} className={cx(view.wrap ? "whitespace-pre-wrap break-all" : "whitespace-pre", "prompt" in r ? "text-[var(--term-ink)]" : (r as Line).tone)}>
           {"prompt" in r ? <>{r.prompt && <><Prompt text={r.prompt} /> </>}{r.t}</> : r.t || " "}
         </div>
       ))}
       <div className={cx("flex items-center gap-2", busy && "h-0 overflow-hidden")}>
         <span className="shrink-0 whitespace-pre"><Prompt text={prompt} /></span>
         <input ref={input} value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={onKey} spellCheck={false} autoCapitalize="off" autoComplete="off" aria-label="Console command"
-          style={{ outline: "none", boxShadow: "none", fontSize: view.size }} className="flex-1 min-w-[8ch] bg-transparent border-0 text-[#e9ebf1] font-mono caret-[#7a9bff]" />
+          style={{ outline: "none", boxShadow: "none", fontSize: view.size }} className="flex-1 min-w-[8ch] bg-transparent border-0 text-[var(--term-ink)] font-mono caret-[var(--term-accent)]" />
       </div>
     </div>
   );
+  const keybar = keys && <KeyBar input={input} />;
   const tries = suggest.length > 0 && (
     <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 bg-surface2 border-t border-line shrink-0">
       <span className="text-[11px] text-muted self-center mr-1">Try</span>
@@ -202,9 +206,9 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
         </div>
         {createPortal(
           <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-            <div className="flex flex-col rounded-lg border border-[#2c3345] shadow-2xl overflow-hidden bg-[#0a0c10]" role="dialog" aria-label={`Console of ${ctx.node.label}`}
+            <div className="flex flex-col rounded-lg border border-[var(--term-line)] shadow-2xl overflow-hidden bg-[var(--term-bg)]" role="dialog" aria-label={`Console of ${ctx.node.label}`}
               style={{ width: "min(1100px, 94vw)", height: "min(640px, 86vh)", minWidth: 320, minHeight: 220, maxWidth: "98vw", maxHeight: "96vh", resize: "both", transform: `translate(${win.x}px, ${win.y}px)` }}>
-              {header}{log}{tries}
+              {header}{log}{keybar}{tries}
             </div>
           </div>, document.body)}
       </>
@@ -212,10 +216,10 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   }
   return (
     <div className="rounded-lg overflow-hidden border border-line">
-      {header}{log}{tries}
+      {header}{log}{keybar}{tries}
       {/* biome-ignore lint/a11y/useSemanticElements: a draggable splitter has no native element; role=separator with an orientation is the standard pattern */}
       <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize the console" title="Drag to resize" onPointerDown={grow} onDoubleClick={() => setH(height)}
-        className="h-2 cursor-row-resize bg-[#12151c] border-t border-[#242936] grid place-items-center touch-none"><span className="block w-8 h-0.5 rounded bg-[#3a4152]" /></div>
+        className="h-2 cursor-row-resize bg-[var(--term-bar)] border-t border-[var(--term-line)] grid place-items-center touch-none"><span className="block w-8 h-0.5 rounded bg-[var(--term-line)]" /></div>
     </div>
   );
 }

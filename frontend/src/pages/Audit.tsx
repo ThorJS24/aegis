@@ -71,7 +71,7 @@ export default function Audit({ me }: { me: Me }) {
             <Select value={severity} onChange={(e) => setSeverity(e.target.value)} className="h-8 w-auto text-xs" aria-label="Severity"><option value="">All severities</option>{data?.severities.map((s) => <option key={s} value={s}>{s}</option>)}</Select>
           </div>} />
         {isLoading ? <div className="p-5 pt-0 space-y-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-9" />)}</div> : (
-          <div className="border-t border-line"><DataTable columns={cols} data={data?.rows ?? []} pageSize={20} searchPlaceholder="Search the log" exportName="audit-log" empty={{ title: "No entries" }} />
+          <div className="border-t border-line"><DataTable columns={cols} data={data?.rows ?? []} pageSize={20} searchPlaceholder="Search the log" exportName="audit-log" empty={{ title: "No entries yet" }} />
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-line text-xs text-muted">
               <span className="num" role="status">Loaded {data?.rows.length ?? 0} of {data?.total ?? 0} entries, newest first. Search and export cover the loaded entries.</span>
               {log.hasNextPage && <Button size="sm" loading={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>Load {PAGE} older</Button>}

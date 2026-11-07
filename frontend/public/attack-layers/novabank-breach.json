@@ -1,0 +1,27 @@
+{
+  "name": "NovaBank India — DSA portal breach (Aegis case study)",
+  "versions": { "attack": "16", "navigator": "5.1.0", "layer": "4.5" },
+  "domain": "enterprise-attack",
+  "description": "Techniques in the NovaBank India breach lesson, modelled on the Sept–Oct 2026 Korean bank intrusions (anchor: Shinhan Bank). Broken Object-Level Authorization and missing rate limits are OWASP API Security Top 10 findings (API1, API4), not ATT&CK techniques, so only the steps with a real ATT&CK mapping are shown here.",
+  "filters": { "platforms": ["PRE", "Windows", "Linux", "SaaS"] },
+  "sorting": 0,
+  "layout": { "layout": "side", "showID": true, "showName": true },
+  "hideDisabled": false,
+  "techniques": [
+    { "techniqueID": "T1589", "color": "#e8c547", "comment": "Recon on the partner portal: how the agent-status API is built", "enabled": true },
+    { "techniqueID": "T1190", "color": "#f0575e", "comment": "SQL injection against the /search endpoint — classic exploit of a public-facing application", "enabled": true },
+    { "techniqueID": "T1213", "color": "#f48240", "comment": "Bulk record pulls from the loan origination database via both the enumeration loop and the SQLi payload", "enabled": true }
+  ],
+  "gradient": { "colors": ["#e8c54780", "#f0575eff"], "minValue": 0, "maxValue": 100 },
+  "legendItems": [],
+  "metadata": [
+    { "name": "Source", "value": "Aegis Walkthrough — Case study: NovaBank India" },
+    { "name": "Anchor incident", "value": "Shinhan Bank, ~25,000 records, 15h26m to detect — The Herald Business" },
+    { "name": "Not ATT&CK-mapped", "value": "BOLA/IDOR enumeration = OWASP API1; missing rate limit = OWASP API4" }
+  ],
+  "links": [],
+  "showTacticRowBackground": true,
+  "tacticRowBackground": "#dddddd",
+  "selectTechniquesAcrossTactics": true,
+  "selectSubtechniquesWithParent": false
+}

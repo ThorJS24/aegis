@@ -2545,6 +2545,36 @@ class T28LiveFeatures(Base):
         self.assertLessEqual(me["session_ends"], time.time() + config.SESSION_ABSOLUTE + 5)  # counted from when this session began, not from now
         self.assertEqual(me["session_ends"], self.client.get("/api/auth/me").json()["session_ends"])  # stable between calls
 
+    def test_rejections_say_why_and_a_refused_address_leaves_a_trace(self):
+        self.enrol_mfa()
+        from app import audit  # noqa: F401
+
+        # a passkey the server has never seen: a specific message, and an audit entry
+        with TestClient(app) as anon:
+            opts = anon.post("/api/auth/passkeys/login/options", headers={**H, "host": "localhost:8000"}).json()
+            r = anon.post("/api/auth/passkeys/login/verify", headers={**H, "host": "localhost:8000"}, json={"token": opts["token"], "credential": {"id": "AAAA", "rawId": "AAAA", "type": "public-key", "response": {}}})
+            self.assertEqual(r.status_code, 401)
+            self.assertIn("does not have", r.json()["detail"])
+            # opened at an address passkeys cannot be bound to (for example by IP): refused AND recorded
+            r2 = anon.post("/api/auth/passkeys/login/options", headers={**H, "host": "127.0.0.1:8000"})
+            self.assertEqual(r2.status_code, 400)
+        events = [(e["event"], e["detail"]) for e in self.client.get("/api/audit?limit=40").json()["rows"]]
+        self.assertIn(("auth.passkey_address_refused", "opened at 127.0.0.1"), events)
+        self.assertIn("auth.passkey_unknown", [e for e, _ in events])
+        # a wrong two-step code: tells the person how many tries remain and what usually causes it
+        with TestClient(app) as c:
+            c.post("/api/auth/login", headers=H, json={"username": "boss", "password": PW})
+            bad = c.post("/api/auth/mfa", headers=H, json={"code": "000000"})
+            self.assertEqual(bad.status_code, 401)
+            self.assertIn("Invalid or expired code", bad.json()["detail"])
+            self.assertRegex(bad.json()["detail"], r"\d attempts? left")
+            self.assertIn("date and time", bad.json()["detail"])
+            self.assertIn("recovery code", bad.json()["detail"])
+        conn = db.connect()
+        conn.execute("UPDATE users SET failed=0 WHERE username='boss'")
+        conn.commit()
+        conn.close()
+
     def test_presence_shows_who_else_has_a_record_open_and_expires(self):
         self.enrol_mfa()
         c2, h2 = self._second_user("watcher.wendy")
@@ -2697,6 +2727,238 @@ class T28LiveFeatures(Base):
         conn = db.connect()
         self.assertTrue(any(e["kind"] == "story" for e in live.since(conn, 0, 500)))
         conn.close()
+
+
+class T29Cases(Base):
+    """Case workspaces: the lab's events reach the SIEM, the rule fires, an incident opens, ClamAV results and lookups hang off the case."""
+
+    def _case(self, kind="wannacry"):
+        self.enrol_mfa()
+        r = self.client.post("/api/cases", headers=self.h, json={"kind": kind})
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()["id"]
+
+    def test_starting_a_case_fires_the_ransomware_rule_and_opens_an_incident_with_the_legal_clock(self):
+        cid = self._case()
+        ws = self.client.get(f"/api/cases/{cid}").json()
+        self.assertIsNone(ws["incident"])
+        r = self.client.post(f"/api/cases/{cid}/start", headers=self.h)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(r.json()["rule"], "mass_rename")
+        ws = self.client.get(f"/api/cases/{cid}").json()
+        inc = ws["incident"]
+        self.assertTrue(inc["certin_deadline"], "ransomware is on the CERT-In list, so the 6-hour clock runs")
+        self.assertIn("mass_rename", [a["rule"] for a in inc["alerts"]])
+        self.assertIn("smb_worm", [a["rule"] for a in db.rows(db.connect(), "SELECT rule FROM alerts WHERE sim=1")])
+        self.assertEqual(self.client.post(f"/api/cases/{cid}/start", headers=self.h).status_code, 409)  # only once
+        # the incident page carries the same case
+        detail = self.client.get(f"/api/incidents/{inc['id']}").json()
+        self.assertEqual(detail["case"]["id"], cid)
+
+    def test_other_case_types_raise_their_own_alerts(self):
+        for kind, rule in (("emotet", "persistence"), ("mirai", "telnet_scan")):
+            cid = self._case(kind)
+            self.assertEqual(self.client.post(f"/api/cases/{cid}/start", headers=self.h).json()["rule"], rule)
+            self.assertIsNotNone(self.client.get(f"/api/cases/{cid}").json()["incident"])
+
+    def test_two_cases_do_not_fold_into_one_incident(self):
+        a, b = self._case("emotet"), self._case("emotet")
+        self.client.post(f"/api/cases/{a}/start", headers=self.h)
+        self.client.post(f"/api/cases/{b}/start", headers=self.h)
+        ia, ib = (self.client.get(f"/api/cases/{x}").json()["incident"]["id"] for x in (a, b))
+        self.assertNotEqual(ia, ib)
+
+    def test_lab_actions_and_objectives_reach_the_incident_timeline(self):
+        cid = self._case("emotet")
+        self.client.post(f"/api/cases/{cid}/start", headers=self.h)
+        world = {"win": {"adapter": False}}
+        r = self.client.post(f"/api/cases/{cid}/lab", headers=self.h, json={"sh": "ps", "command": "Disable-NetAdapter -Name Ethernet", "world": world, "done": {"isolate": "Take the host off the network"}})
+        self.assertEqual(r.status_code, 200, r.text)
+        ws = self.client.get(f"/api/cases/{cid}").json()
+        self.assertEqual(ws["lab"], world)
+        self.assertIn("isolate", ws["objectives"])
+        texts = [t["text"] for t in ws["timeline"]]
+        self.assertTrue(any("Disable-NetAdapter" in t for t in texts))
+        self.assertTrue(any("Objective met: Take the host off the network" in t for t in texts))
+        inc = self.client.get(f"/api/incidents/{ws['incident']['id']}").json()
+        self.assertTrue(any("Objective met" in e["msg"] for e in inc["timeline"]))
+        # a step undone in the lab drops its tick
+        self.client.post(f"/api/cases/{cid}/lab", headers=self.h, json={"sh": "ps", "command": "Enable-NetAdapter -Name Ethernet", "world": {"win": {"adapter": True}}, "done": {}})
+        self.assertEqual(self.client.get(f"/api/cases/{cid}").json()["objectives"], {})
+        # a scanner detection in the lab raises its own alert
+        self.client.post(f"/api/cases/{cid}/lab", headers=self.h, json={"sh": "bash", "command": "clamscan x", "detections": [{"signature": "Lab.Simulated.Emotet", "sha256": "ab" * 32}]})
+        self.assertIn("av_detection", [a["rule"] for a in db.rows(db.connect(), "SELECT rule FROM alerts")])
+        # reset clears the ticks and saved state
+        self.client.post(f"/api/cases/{cid}/lab/reset", headers=self.h)
+        self.assertIsNone(self.client.get(f"/api/cases/{cid}").json()["lab"])
+
+    def test_the_lab_may_save_text_that_looks_like_an_attack_without_tripping_the_shield(self):
+        cid = self._case("other")
+        for cmd in ("sc stop mssecsvc2.0 && sc delete mssecsvc2.0", "net use * /delete /y", "cat /etc/passwd | grep root; ls ../../x", "DROP TABLE users; --"):
+            r = self.client.post(f"/api/cases/{cid}/lab", headers=self.h, json={"sh": "cmd", "command": cmd})
+            self.assertEqual(r.status_code, 200, (cmd, r.text))
+
+    def test_a_viewer_can_read_a_case_but_not_change_it(self):
+        cid = self._case("other")
+        self.assertEqual(self.client.post("/api/users", headers=self.h, json={"username": "cvera", "password": PW, "role": "viewer"}).status_code, 200)
+        conn = db.connect()
+        conn.execute("UPDATE users SET must_change=0 WHERE username='cvera'")
+        conn.commit()
+        conn.close()
+        v = TestClient(app)
+        self.assertEqual(v.post("/api/auth/login", json={"username": "cvera", "password": PW}).status_code, 200)
+        self.assertEqual(v.get(f"/api/cases/{cid}").status_code, 200)
+        vh = {**H, "x-csrf-token": v.get("/api/auth/me").json()["csrf"]}
+        self.assertEqual(v.post(f"/api/cases/{cid}/start", headers=vh).status_code, 403)
+        self.assertEqual(v.post("/api/cases", headers=vh, json={"kind": "other"}).status_code, 403)
+        self.assertEqual(v.get("/api/intel/hash/" + "a" * 64).status_code, 403)
+
+    def test_a_clamav_hit_is_recorded_on_the_case_and_raises_an_alert(self):
+        import socketserver
+        import threading
+
+        class Clamd(socketserver.BaseRequestHandler):
+            def handle(self):
+                self.request.recv(10)
+                while True:
+                    n = int.from_bytes(self.request.recv(4), "big")
+                    if n == 0:
+                        break
+                    got = 0
+                    while got < n:
+                        got += len(self.request.recv(n - got))
+                self.request.sendall(b"stream: Eicar-Test-Signature FOUND\0")
+
+        srv = socketserver.TCPServer(("127.0.0.1", 0), Clamd)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        os.environ["CLAMAV_HOST"], os.environ["CLAMAV_PORT"] = "127.0.0.1", str(srv.server_address[1])
+        try:
+            cid = self._case("wannacry")
+            self.client.post(f"/api/cases/{cid}/start", headers=self.h)
+            iid = self.client.get(f"/api/cases/{cid}").json()["incident"]["id"]
+            from app.demo_samples import EICAR
+
+            r = self.client.post(f"/api/incidents/{iid}/attachments", params={"name": "eicar-test.txt"}, headers={**self.h, "content-type": "application/octet-stream"}, content=EICAR.encode())
+            self.assertEqual(r.status_code, 422)
+            self.assertIn("Eicar-Test-Signature", r.json()["detail"])
+            ws = self.client.get(f"/api/cases/{cid}").json()
+            self.assertEqual([(b["name"], b["signature"]) for b in ws["blocked"]], [("eicar-test.txt", "Eicar-Test-Signature")])
+            self.assertEqual(ws["incident"]["files"], [])  # nothing was stored
+            self.assertTrue(any(t["kind"] == "upload" for t in ws["timeline"]))
+            self.assertIn("av_detection", [a["rule"] for a in db.rows(db.connect(), "SELECT rule FROM alerts")])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            os.environ.pop("CLAMAV_HOST", None)
+            os.environ.pop("CLAMAV_PORT", None)
+
+
+class T30HashLookup(Base):
+    """Server-side VirusTotal lookups: the key stays on the server, answers are cached and live calls are rate limited."""
+
+    SHA = "24d004a104d4d54034dbcffc2a4b19a11f39008a575aa614ea04703480b1022c"
+    BODY = {"data": {"attributes": {"sha256": SHA, "last_analysis_stats": {"malicious": 60, "suspicious": 1, "undetected": 5, "harmless": 0, "type-unsupported": 3},
+                                    "last_analysis_results": {"EngineA": {"category": "malicious", "result": "Ransom.WannaCry"}, "EngineB": {"category": "undetected", "result": None}},
+                                    "popular_threat_classification": {"suggested_threat_label": "ransomware.wannacry", "popular_threat_name": [{"value": "wannacry", "count": 40}]},
+                                    "type_description": "Win32 EXE", "size": 3723264, "first_submission_date": 1494460000, "tags": ["peexe"]}}}
+
+    def setUp(self):
+        from app import intel
+
+        self.intel, self.calls = intel, []
+        self._fetch, self._per_min = intel._fetch, intel.PER_MINUTE
+        conn = db.connect()
+        for t in ("hash_lookups", "lookup_calls"):
+            conn.execute(f"DELETE FROM {t}")
+        conn.commit()
+        conn.close()
+
+        def fake(h, key):
+            self.calls.append((h, key))
+            return (404, {}) if h.startswith("00") else (200, self.BODY)
+
+        intel._fetch = fake
+
+    def tearDown(self):
+        self.intel._fetch, self.intel.PER_MINUTE = self._fetch, self._per_min
+        os.environ.pop("VIRUSTOTAL_API_KEY", None)
+        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": ""})
+
+    def test_without_a_key_the_page_is_told_to_fall_back(self):
+        self.enrol_mfa()
+        r = self.client.get(f"/api/intel/hash/{self.SHA}")
+        self.assertEqual((r.status_code, r.json()["configured"]), (200, False))
+        self.assertEqual(self.calls, [])
+
+    def test_the_key_is_stored_sealed_and_never_returned(self):
+        self.enrol_mfa()
+        key = "ab" * 32
+        self.assertEqual(self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "short"}).status_code, 422)
+        st = self.client.put("/api/intel/settings", headers=self.h, json={"api_key": key}).json()
+        self.assertTrue(st["configured"])
+        self.assertNotIn(key, json.dumps(st))
+        raw = db.connect().execute("SELECT value FROM settings WHERE key='intel_vt'").fetchone()[0]
+        self.assertNotIn(key, raw)
+        self.assertNotIn(key, json.dumps(self.client.get("/api/intel/status").json()))
+        self.client.get(f"/api/intel/hash/{self.SHA}")
+        self.assertEqual(self.calls[0][1], key)  # the call carries it, nothing else does
+
+    def test_a_lookup_is_summarised_cached_and_rate_limited(self):
+        self.enrol_mfa()
+        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "cd" * 32})
+        r = self.client.get(f"/api/intel/hash/{self.SHA.upper()}").json()
+        self.assertEqual((r["found"], r["detections"], r["engines"], r["cached"]), (True, 61, 66, False))  # type-unsupported engines are not counted
+        self.assertEqual(r["vendors"], [{"engine": "EngineA", "result": "Ransom.WannaCry"}])
+        self.assertEqual(r["label"], "ransomware.wannacry")
+        again = self.client.get(f"/api/intel/hash/{self.SHA}").json()
+        self.assertTrue(again["cached"])
+        self.assertEqual(len(self.calls), 1)  # the second view cost no allowance
+        self.assertEqual(self.client.get(f"/api/intel/hash/{'00' * 32}").json()["found"], False)
+        self.intel.PER_MINUTE = 2
+        r = self.client.get(f"/api/intel/hash/{'11' * 32}")
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(len(self.calls), 2)  # refused before calling out
+        self.assertEqual(self.client.get(f"/api/intel/hash/{self.SHA}").status_code, 200)  # a cached hash is still answered
+
+    def test_only_hashes_are_accepted(self):
+        self.enrol_mfa()
+        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "cd" * 32})
+        for bad in ("..%2F..%2Fetc%2Fpasswd", "g" * 64, "a" * 63, "http%3A%2F%2Fevil"):
+            self.assertIn(self.client.get(f"/api/intel/hash/{bad}").status_code, (403, 404, 422), bad)  # the shield stops the traversal before the route sees it
+        self.assertEqual(self.calls, [])
+
+    def test_upstream_refusals_become_clear_errors(self):
+        self.enrol_mfa()
+        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "cd" * 32})
+        self.intel._fetch = lambda h, k: (401, {})
+        r = self.client.get(f"/api/intel/hash/{'22' * 32}")
+        self.assertEqual(r.status_code, 502)
+        self.assertIn("rejected the API key", r.json()["detail"])
+
+
+class T31EndpointRules(unittest.TestCase):
+    """The detection rules behind the case lab, driven directly so thresholds are pinned."""
+
+    def _run(self, events):
+        d = siem.Detector()
+        out = []
+        for n, e in enumerate(events, 1):
+            ev = {"id": n, "ts": e.get("ts", 1000.0 + n * 0.05), "source": e["source"], "kind": e["kind"], "severity": e["severity"], "actor": e["actor"], "ip": e["ip"], "msg": e["msg"], "data": e["data"], "sim": 1}
+            out += d.process(ev)
+        return [a["rule"] for a in out]
+
+    def test_mass_rename_needs_more_than_five_hundred_distinct_files_in_a_minute(self):
+        from app import demo_samples
+
+        self.assertEqual(self._run(demo_samples.scenario("wannacry", 1)).count("mass_rename"), 1)
+        renames = [e for e in demo_samples.scenario("wannacry", 1) if e["kind"] == "file.rename"]
+        self.assertNotIn("mass_rename", self._run(renames[:450]))
+        same = [dict(e, data={**e["data"], "file": "D:\\one.txt"}) for e in renames]
+        self.assertNotIn("mass_rename", self._run(same))  # one file renamed again and again is not mass encryption
+
+    def test_a_quiet_host_does_not_trip_it(self):
+        quiet = [dict(source="endpoint", kind="file.rename", severity=1, actor="WS-FRONTDESK-02", ip="10.0.0.9", msg="x", data={"host": "WS-FRONTDESK-02", "file": f"n{i}.docx"}, ts=1000.0 + i * 5) for i in range(12)]
+        self.assertEqual(self._run(quiet), [])
 
 
 if __name__ == "__main__":

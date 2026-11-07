@@ -1,0 +1,128 @@
+{
+  "type": "bundle",
+  "id": "bundle--7a1e4c2a-3f6b-4d9e-8a1c-2b5d7e9f0a1b",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--9c3e5a7b-1d2f-4e6a-9b8c-0d1e2f3a4b5c",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "name": "Aegis Walkthrough (educational)",
+      "identity_class": "organization",
+      "description": "Synthetic authoring identity for a teaching artifact. Not a real organisation or CTI feed."
+    },
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--1f2e3d4c-5b6a-4798-8e9f-0a1b2c3d4e5f",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--9c3e5a7b-1d2f-4e6a-9b8c-0d1e2f3a4b5c",
+      "name": "Phishing (entry, modelled)",
+      "description": "Officially unconfirmed entry vector; modelled on a typical eHospital deployment's admin access pattern.",
+      "external_references": [{ "source_name": "mitre-attack", "external_id": "T1566", "url": "https://attack.mitre.org/techniques/T1566/" }]
+    },
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--2a3b4c5d-6e7f-4809-9f0a-1b2c3d4e5f6a",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--9c3e5a7b-1d2f-4e6a-9b8c-0d1e2f3a4b5c",
+      "name": "OS Credential Dumping",
+      "description": "Mock LSASS-style credential dump on the staff endpoint (synthetic artifact, not real Mimikatz).",
+      "external_references": [{ "source_name": "mitre-attack", "external_id": "T1003", "url": "https://attack.mitre.org/techniques/T1003/" }]
+    },
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--3b4c5d6e-7f80-491a-8b1c-2d3e4f5a6b7c",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--9c3e5a7b-1d2f-4e6a-9b8c-0d1e2f3a4b5c",
+      "name": "Remote Services (lateral movement)",
+      "description": "The dumped credential worked on every host on the flat network segment -- the report's R2 finding.",
+      "external_references": [{ "source_name": "mitre-attack", "external_id": "T1021", "url": "https://attack.mitre.org/techniques/T1021/" }]
+    },
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--4c5d6e7f-8091-4a2b-9c2d-3e4f5a6b7c8d",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--9c3e5a7b-1d2f-4e6a-9b8c-0d1e2f3a4b5c",
+      "name": "Data Encrypted for Impact",
+      "description": "Five servers encrypted, ~1.3 TB, matching the government's 16 Dec 2022 Parliament reply.",
+      "external_references": [{ "source_name": "mitre-attack", "external_id": "T1486", "url": "https://attack.mitre.org/techniques/T1486/" }]
+    },
+    {
+      "type": "indicator",
+      "spec_version": "2.1",
+      "id": "indicator--5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--9c3e5a7b-1d2f-4e6a-9b8c-0d1e2f3a4b5c",
+      "name": "Phishing sender IP (synthetic)",
+      "description": "Fabricated for this teaching scenario -- not a real observed address.",
+      "pattern": "[ipv4-addr:value = '185.220.101.47']",
+      "pattern_type": "stix",
+      "valid_from": "2022-11-23T06:51:04Z"
+    },
+    {
+      "type": "indicator",
+      "spec_version": "2.1",
+      "id": "indicator--6e7f8091-a2b3-4c4d-9e5f-6a7b8c9d0e1f",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--9c3e5a7b-1d2f-4e6a-9b8c-0d1e2f3a4b5c",
+      "name": "Encrypted-file extension (synthetic)",
+      "description": "The ransom extension used in this teaching scenario, loosely styled on the real incident; not a confirmed sample.",
+      "pattern": "[file:extension = 'locked88']",
+      "pattern_type": "stix",
+      "valid_from": "2022-11-23T07:04:18Z"
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--7f8091a2-b3c4-4d5e-af6a-7b8c9d0e1f2a",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "relationship_type": "indicates",
+      "source_ref": "indicator--5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e",
+      "target_ref": "attack-pattern--1f2e3d4c-5b6a-4798-8e9f-0a1b2c3d4e5f"
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--8091a2b3-c4d5-4e6f-b07a-8c9d0e1f2a3b",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "relationship_type": "indicates",
+      "source_ref": "indicator--6e7f8091-a2b3-4c4d-9e5f-6a7b8c9d0e1f",
+      "target_ref": "attack-pattern--4c5d6e7f-8091-4a2b-9c2d-3e4f5a6b7c8d"
+    },
+    {
+      "type": "report",
+      "spec_version": "2.1",
+      "id": "report--9091a2b3-c4d5-4e6f-b07a-8c9d0e1f2a3c",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--9c3e5a7b-1d2f-4e6a-9b8c-0d1e2f3a4b5c",
+      "name": "Case study: AIIMS New Delhi (Aegis Walkthrough)",
+      "description": "Synthetic STIX 2.1 bundle for the Aegis Walkthrough lesson 'Case study: AIIMS New Delhi'. Sequence: T1566 (modelled entry) -> T1003 -> T1021 -> T1486. Confirmed facts (per the 16 Dec 2022 Rajya Sabha reply): improper network segmentation, 5 servers encrypted, ~1.3 TB, the backup untouched. The entry technique and the two indicators above are modelled/synthetic, not confirmed observables -- this is a teaching artifact, not an incident report.",
+      "published": "2026-11-06T00:00:00.000Z",
+      "report_types": ["attack-pattern"],
+      "object_refs": [
+        "attack-pattern--1f2e3d4c-5b6a-4798-8e9f-0a1b2c3d4e5f",
+        "attack-pattern--2a3b4c5d-6e7f-4809-9f0a-1b2c3d4e5f6a",
+        "attack-pattern--3b4c5d6e-7f80-491a-8b1c-2d3e4f5a6b7c",
+        "attack-pattern--4c5d6e7f-8091-4a2b-9c2d-3e4f5a6b7c8d",
+        "indicator--5d6e7f80-91a2-4b3c-8d4e-5f6a7b8c9d0e",
+        "indicator--6e7f8091-a2b3-4c4d-9e5f-6a7b8c9d0e1f",
+        "relationship--7f8091a2-b3c4-4d5e-af6a-7b8c9d0e1f2a",
+        "relationship--8091a2b3-c4d5-4e6f-b07a-8c9d0e1f2a3b"
+      ]
+    }
+  ]
+}

@@ -53,7 +53,7 @@ export default function Sources({ me, embedded }: { me: Me; embedded?: boolean }
       <Card>
         <CardHeader title="Registered devices" sub="Secrets are shown once and stored encrypted (AES-256-GCM)" icon={<Cpu size={16} />} />
         {isLoading ? <div className="p-5 pt-0 space-y-3"><Skeleton className="h-10" /><Skeleton className="h-10" /></div> : !devices?.length ? (
-          <Empty icon={<Cpu size={20} />} title="No devices registered" hint="Register a device to get an ID and signing secret, then send signed readings to the ingest API." />
+          <Empty icon={<Cpu size={20} />} title="No devices yet" hint="Register a device to get an ID and signing secret, then send signed readings to the ingest API." />
         ) : (
           <div className="overflow-x-auto border-t border-line">
             <table className="w-full text-sm">

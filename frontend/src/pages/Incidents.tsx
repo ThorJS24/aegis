@@ -30,7 +30,7 @@ export default function Incidents({ me }: { me: Me }) {
       <div className="grid lg:grid-cols-[320px_minmax(0,1fr)] gap-4 items-start">
         <div className="space-y-2 lg:sticky lg:top-24">
           {isLoading ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-20" />) : !list?.length ? (
-            <Card><Empty icon={<Siren size={20} />} title="No incidents" hint="Run the phishing or brute-force scenario in the SIEM to open one." action={<Link to="/siem"><Button size="sm">Go to SIEM</Button></Link>} /></Card>
+            <Card><Empty icon={<Siren size={20} />} title="No incidents yet" hint="Run the phishing or brute-force scenario in the SIEM to open one." action={<Link to="/siem"><Button size="sm">Go to SIEM</Button></Link>} /></Card>
           ) : list.map((i) => (
             <button type="button" key={i.id} onClick={() => nav(`/incidents/${i.id}`)} aria-pressed={selected === i.id}
               className={cx("w-full text-left p-4 rounded-xl border transition-colors", selected === i.id ? "border-brand bg-surface ring-1 ring-brand" : "border-line bg-surface hover:bg-surface2")}>

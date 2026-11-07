@@ -13,3 +13,4 @@ e2e-output/
 *.pdf
 *.tsbuildinfo
 tests/visual/baseline/*.diff.png
+demo-samples/

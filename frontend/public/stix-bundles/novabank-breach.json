@@ -1,0 +1,116 @@
+{
+  "type": "bundle",
+  "id": "bundle--a1b2c3d4-e5f6-4708-9a1b-2c3d4e5f6a7b",
+  "objects": [
+    {
+      "type": "identity",
+      "spec_version": "2.1",
+      "id": "identity--b2c3d4e5-f6a7-4819-ab2c-3d4e5f6a7b8c",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "name": "Aegis Walkthrough (educational)",
+      "identity_class": "organization",
+      "description": "Synthetic authoring identity for a teaching artifact. Not a real organisation or CTI feed."
+    },
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--c3d4e5f6-a7b8-492a-bc3d-4e5f6a7b8c9d",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--b2c3d4e5-f6a7-4819-ab2c-3d4e5f6a7b8c",
+      "name": "Gather Victim Identity Information (recon)",
+      "description": "Studying the agent-status API's structure before the enumeration loop begins, the same first step reported for Shinhan.",
+      "external_references": [{ "source_name": "mitre-attack", "external_id": "T1589", "url": "https://attack.mitre.org/techniques/T1589/" }]
+    },
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--d4e5f6a7-b8c9-4a3b-ad4e-5f6a7b8c9d0e",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--b2c3d4e5-f6a7-4819-ab2c-3d4e5f6a7b8c",
+      "name": "Exploit Public-Facing Application (SQL injection)",
+      "description": "The /search endpoint builds its query by string concatenation; one payload returns every row in the table.",
+      "external_references": [{ "source_name": "mitre-attack", "external_id": "T1190", "url": "https://attack.mitre.org/techniques/T1190/" }]
+    },
+    {
+      "type": "attack-pattern",
+      "spec_version": "2.1",
+      "id": "attack-pattern--e5f6a7b8-c9d0-4b4c-be5f-6a7b8c9d0e1f",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--b2c3d4e5-f6a7-4819-ab2c-3d4e5f6a7b8c",
+      "name": "Data from Information Repositories",
+      "description": "Bulk record pulls from the loan origination database, via both the enumeration loop and the SQLi payload.",
+      "external_references": [{ "source_name": "mitre-attack", "external_id": "T1213", "url": "https://attack.mitre.org/techniques/T1213/" }]
+    },
+    {
+      "type": "indicator",
+      "spec_version": "2.1",
+      "id": "indicator--f6a7b8c9-d0e1-4c5d-9f6a-7b8c9d0e1f2a",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--b2c3d4e5-f6a7-4819-ab2c-3d4e5f6a7b8c",
+      "name": "Attacker source IP (synthetic)",
+      "description": "Fabricated for this teaching scenario -- not a real observed address.",
+      "pattern": "[ipv4-addr:value = '185.220.101.47']",
+      "pattern_type": "stix",
+      "valid_from": "2026-09-14T02:11:07Z"
+    },
+    {
+      "type": "indicator",
+      "spec_version": "2.1",
+      "id": "indicator--a7b8c9d0-e1f2-4d6e-af7b-8c9d0e1f2a3b",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--b2c3d4e5-f6a7-4819-ab2c-3d4e5f6a7b8c",
+      "name": "Impersonated agent identifier (synthetic)",
+      "description": "The X-Agent-Id the attacker self-declared, accepted with no verification -- the broken-auth root cause.",
+      "pattern": "[user-account:user_id = 'dsa-agent-07']",
+      "pattern_type": "stix",
+      "valid_from": "2026-09-14T02:11:07Z"
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--b8c9d0e1-f2a3-4e7f-b08c-9d0e1f2a3b4c",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "relationship_type": "indicates",
+      "source_ref": "indicator--f6a7b8c9-d0e1-4c5d-9f6a-7b8c9d0e1f2a",
+      "target_ref": "attack-pattern--c3d4e5f6-a7b8-492a-bc3d-4e5f6a7b8c9d"
+    },
+    {
+      "type": "relationship",
+      "spec_version": "2.1",
+      "id": "relationship--c9d0e1f2-a3b4-4f80-9c0d-1e2f3a4b5c6d",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "relationship_type": "indicates",
+      "source_ref": "indicator--a7b8c9d0-e1f2-4d6e-af7b-8c9d0e1f2a3b",
+      "target_ref": "attack-pattern--e5f6a7b8-c9d0-4b4c-be5f-6a7b8c9d0e1f"
+    },
+    {
+      "type": "report",
+      "spec_version": "2.1",
+      "id": "report--d0e1f2a3-b4c5-4091-ad0e-1f2a3b4c5d6e",
+      "created": "2026-11-06T00:00:00.000Z",
+      "modified": "2026-11-06T00:00:00.000Z",
+      "created_by_ref": "identity--b2c3d4e5-f6a7-4819-ab2c-3d4e5f6a7b8c",
+      "name": "Case study: NovaBank India (Aegis Walkthrough)",
+      "description": "Synthetic STIX 2.1 bundle for the Aegis Walkthrough lesson 'Case study: NovaBank India', modelled on the Sept-Oct 2026 Korean bank intrusions (anchor: Shinhan Bank, ~25,000 records, 15h26m to detect). BOLA/IDOR and missing rate limits are OWASP API Top 10 findings (API1, API4), not ATT&CK techniques, so only the steps with a genuine ATT&CK mapping appear here as attack-pattern objects. All indicators are fabricated for this teaching scenario, not real observables.",
+      "published": "2026-11-06T00:00:00.000Z",
+      "report_types": ["attack-pattern"],
+      "object_refs": [
+        "attack-pattern--c3d4e5f6-a7b8-492a-bc3d-4e5f6a7b8c9d",
+        "attack-pattern--d4e5f6a7-b8c9-4a3b-ad4e-5f6a7b8c9d0e",
+        "attack-pattern--e5f6a7b8-c9d0-4b4c-be5f-6a7b8c9d0e1f",
+        "indicator--f6a7b8c9-d0e1-4c5d-9f6a-7b8c9d0e1f2a",
+        "indicator--a7b8c9d0-e1f2-4d6e-af7b-8c9d0e1f2a3b",
+        "relationship--b8c9d0e1-f2a3-4e7f-b08c-9d0e1f2a3b4c",
+        "relationship--c9d0e1f2-a3b4-4f80-9c0d-1e2f3a4b5c6d"
+      ]
+    }
+  ]
+}

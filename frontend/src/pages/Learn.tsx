@@ -1,10 +1,10 @@
-import { Check, Compass, Layers, Monitor, Network, Play, Radar, StickyNote } from "lucide-react";
+import { Check, Compass, Download, ExternalLink, Layers, Monitor, Network, Play, Radar, StickyNote } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { LessonPlayer } from "../components/LessonPlayer";
 import { Badge, Button, Card, cx, PageHeader } from "../components/ui";
 import { PARTS, partSeconds, presenter } from "../lib/presenter";
-import { LESSONS } from "../lib/lessons";
+import { buildCoverageLayer, LESSONS } from "../lib/lessons";
 import { TOURS, tourStore } from "../lib/tours";
 import type { Me } from "../lib/types";
 
@@ -27,6 +27,14 @@ export default function Learn({ me }: { me: Me }) {
   };
   // biome-ignore lint/correctness/useExhaustiveDependencies: sp is a trigger: the effect re-runs when it changes and does not read the value
   const done = useMemo(() => new Set(tourStore.finished()), [sp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const coverage = useMemo(() => buildCoverageLayer(LESSONS), []);
+  const downloadCoverage = () => {
+    const blob = new Blob([JSON.stringify(coverage, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "aegis-walkthrough-coverage.json"; a.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     const t = sp.get("tour");
@@ -74,6 +82,23 @@ export default function Learn({ me }: { me: Me }) {
 
       <section aria-labelledby="lessons-h" className="space-y-4">
         <div className="flex items-baseline justify-between gap-4"><h2 id="lessons-h" className="text-sm font-semibold">Attack lessons</h2><span className="text-xs text-muted">{LESSONS.length} lessons, {LESSONS.filter((l) => l.scenario).length} with a live simulator scenario</span></div>
+
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3">
+              <span className="size-9 rounded-lg bg-surface2 grid place-items-center text-muted shrink-0"><Radar size={18} /></span>
+              <div>
+                <div className="font-semibold text-sm">ATT&amp;CK coverage, across every lesson</div>
+                <p className="text-xs text-muted mt-0.5 leading-relaxed max-w-prose">{coverage.techniques.length} distinct techniques across all {LESSONS.length} lessons, not just one at a time — the view every real breach-and-attack-simulation platform leads with. Teaching coverage, not validated detection: each lesson's own page says which of its techniques have a live Aegis rule.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="ghost" size="sm" icon={<Download size={13} />} onClick={downloadCoverage}>Download layer</Button>
+              <a href="https://mitre-attack.github.io/attack-navigator/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-brand hover:underline px-2">Open Navigator<ExternalLink size={11} /></a>
+            </div>
+          </div>
+        </Card>
+
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2" role="tablist" aria-label="Attack lessons">
           {LESSONS.map((l, i) => (
             <button type="button" key={l.id} role="tab" aria-selected={l.id === lesson.id} onClick={() => setSp({ lesson: l.id }, { replace: true })}

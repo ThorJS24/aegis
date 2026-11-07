@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from . import config, db, logging_setup, shield, siem
 from .bus import bus
 from .routes_auth import router as auth_router
+from .routes_cases import router as cases_router
 from .routes_framework import router as framework_router
 from .routes_data import router as data_router
 from .routes_grc import router as grc_router
@@ -55,6 +56,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Aegis", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(cases_router)
 app.include_router(framework_router)
 app.include_router(more_router)
 app.include_router(grc_router)

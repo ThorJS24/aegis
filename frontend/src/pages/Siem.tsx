@@ -13,7 +13,7 @@ import { useLive } from "../lib/state";
 import type { Alert, AlertDetail, Me, SiemEvent } from "../lib/types";
 
 const TACTICS = ["Reconnaissance", "Resource Development", "Initial Access", "Execution", "Persistence", "Privilege Escalation", "Defense Evasion", "Credential Access", "Discovery", "Lateral Movement", "Collection", "Command and Control", "Exfiltration", "Impact"];
-const SRC_LABEL: Record<string, string> = { web: "Web", iot: "IoT", mail: "Mail", cloud: "Cloud", network: "Network", payments: "Payments", auth: "Auth", app: "Aegis" };
+const SRC_LABEL: Record<string, string> = { web: "Web", iot: "IoT", mail: "Mail", cloud: "Cloud", network: "Network", payments: "Payments", auth: "Auth", app: "Aegis", endpoint: "Endpoint" };
 const RANGES: [string, number][] = [["15 min", 0.25], ["1 hour", 1], ["24 hours", 24], ["7 days", 168]];
 
 function useMedia(q: string) {

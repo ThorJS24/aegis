@@ -67,9 +67,20 @@ RULES = {
                          action="Rate-limit the checkout, require 3-D Secure, block the card token."),
     "spoofed_mail": dict(title="Spoofed / look-alike inbound mail", sev=2, tactic="Initial Access", tech="T1566", risk="RSK-EML-02", certin=False, pd=False,
                          action="Quarantine the message; check DMARC alignment."),
+    # endpoint rules, fed by the malware case lab (and by any EDR agent that sends the same event kinds)
+    "mass_rename": dict(title="Mass file renames on one host (ransomware behaviour)", sev=4, tactic="Impact", tech="T1486", risk="RSK-CLD-04", certin=True, pd=False,
+                        action="Isolate the host from the network now but keep it powered on, preserve memory and disk, then follow the ransomware procedure."),
+    "smb_worm": dict(title="One host scanning many others on SMB (worm spread)", sev=3, tactic="Lateral Movement", tech="T1210", risk="RSK-NET-01", certin=False, pd=False,
+                     action="Block TCP 445 between segments, isolate the scanning host and check the others for the MS17-010 update."),
+    "persistence": dict(title="New autostart entry or service from a user-writable path", sev=3, tactic="Persistence", tech="T1547", risk="RSK-EML-03", certin=False, pd=False,
+                        action="Look at what the entry runs, hash it, and remove it once a copy is kept for evidence."),
+    "telnet_scan": dict(title="One device scanning many addresses on Telnet (botnet behaviour)", sev=3, tactic="Discovery", tech="T1046", risk="RSK-IOT-01", certin=False, pd=False,
+                        action="Move the device to an isolated segment, change its default password and turn Telnet off."),
+    "av_detection": dict(title="Antivirus flagged an uploaded file", sev=3, tactic="Execution", tech="T1204", risk="RSK-EML-03", certin=False, pd=False,
+                         action="Keep the file out of the evidence store, note its hash, and check who else received it."),
 }
 
-SOURCES = ["web", "iot", "mail", "cloud", "network", "payments", "auth", "app"]
+SOURCES = ["web", "iot", "mail", "cloud", "network", "payments", "auth", "app", "endpoint"]
 WEB_ATTACKS = ("http.sqli", "http.xss", "http.traversal", "http.cmdi", "http.scanner")
 
 
@@ -90,6 +101,8 @@ class Detector:
         self.ports = defaultdict(deque)
         self.http = deque()
         self.mlw = defaultdict(deque)
+        self.ren = defaultdict(lambda: deque(maxlen=5000))
+        self.sweep = defaultdict(deque)
 
     def _win(self, key, ts, span, ev):
         q = self.w[key]
@@ -171,6 +184,29 @@ class Detector:
                     conf = sum(p for _, _, _, p in q) / len(q)
                     add(self._fire(f"ml_{fam}", ip, ev, [i for _, i, _, _ in q],
                                    f"Model flagged {len(q)} connections from {ip} as {fam.upper()} (mean confidence {conf:.0%}) in 60 s."))
+        elif k == "file.rename":
+            host = d.get("host") or actor
+            q = self.ren[host]
+            q.append((ts, ev["id"], d.get("file", "")))
+            while q and ts - q[0][0] > 60:
+                q.popleft()
+            if len(q) >= 500:
+                names = {n for _, _, n in q}
+                if len(names) > 500:  # the Sigma rule in the portal: more than 500 distinct file names renamed on one host within a minute
+                    add(self._fire("mass_rename", host, ev, [i for _, i, _ in list(q)[-12:]], f"{len(names)} files renamed on {host} within 60 s (for example to {d.get('new', 'a new extension')})."))
+        elif k in ("net.smb_scan", "net.telnet_scan"):
+            q = self.sweep[(k, ip)]
+            q.append((ts, d.get("dst", ""), ev["id"]))
+            while q and ts - q[0][0] > 30:
+                q.popleft()
+            n = len({x for _, x, _ in q})
+            if n >= 15:
+                port = "445" if k == "net.smb_scan" else "23/2323"
+                add(self._fire("smb_worm" if k == "net.smb_scan" else "telnet_scan", ip, ev, [i for _, _, i in list(q)[-12:]], f"{ip} tried {n} different addresses on TCP {port} within 30 s."))
+        elif k == "host.persistence":
+            add(self._fire("persistence", actor, ev, [ev["id"]], f"{actor}: {d.get('what', 'a new autostart entry')} runs {d.get('path', 'a program from a user-writable folder')}."))
+        elif k == "av.detected":
+            add(self._fire("av_detection", d.get("sha256", actor)[:16], ev, [ev["id"]], f"Antivirus flagged {d.get('name', 'a file')} as {d.get('signature', 'malware')} (sha256 {d.get('sha256', '?')[:16]})."))
         elif k == "http.request":
             self.http.append((ts, ip, ev["id"]))
             while self.http and ts - self.http[0][0] > 10:

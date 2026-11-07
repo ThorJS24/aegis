@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import audit, backup, crypto, db, drift, legal_review, lifecycle, security, uploads
+from . import audit, backup, crypto, db, drift, legal_review, lifecycle, security, siem, uploads
 from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api", tags=["data"])
@@ -30,6 +30,16 @@ def _who(user) -> str:
 
 
 # ============================================================ incident attachments
+def record_infected(conn, request, user, incident_id: int, name: str, data: bytes, e) -> None:
+    """The scanner refused a file: keep the fact (name, hash, signature) but never the bytes, tell the SIEM, and write the audit trail."""
+    digest = hashlib.sha256(data).hexdigest()
+    conn.execute("INSERT INTO blocked_uploads (incident_id,name,size,sha256,signature,ts,by) VALUES (?,?,?,?,?,?,?)", (incident_id, name, len(data), digest, e.signature, time.time(), _who(user)))
+    conn.commit()
+    siem.ingest("endpoint", "av.detected", 3, _who(user), ip_of(request), f"ClamAV flagged an upload to incident {incident_id}: {name} ({e.signature})",
+                {"name": name, "signature": e.signature, "sha256": digest, "incident": incident_id})
+    _log(request, user, conn, "data.upload_blocked_malware", f"incident {incident_id}: {name} {e.signature} sha256={digest[:16]}", "high")
+
+
 @router.post("/incidents/{incident_id}/attachments")
 async def add_attachment(incident_id: int, request: Request, name: str, note: str = "", user=Depends(require("analyst"))):
     """Attach a file to an incident case (raw body, same checks as evidence uploads: allow-listed type, content check, optional ClamAV, encrypted at rest)."""
@@ -46,6 +56,9 @@ async def add_attachment(incident_id: int, request: Request, name: str, note: st
             ext = uploads.extension(clean)
             uploads.check_content(ext, data)
             verdict = uploads.scan(data)
+        except uploads.Infected as e:
+            record_infected(conn, request, user, incident_id, clean, data, e)
+            raise HTTPException(422, str(e))
         except uploads.Rejected as e:
             _log(request, user, conn, "data.upload_rejected", f"incident {incident_id}: {str(e)[:120]}", "medium")
             raise HTTPException(422, str(e))

@@ -114,7 +114,7 @@ export function Playbooks({ me }: { me: Me }) {
     <div className="space-y-4">
       <Card>
         <CardHeader title="Playbooks" sub="Automatic first response when an alert matches. Limited to four safe actions, never against private addresses, and capped at 20 runs an hour each." action={me.role === "admin" && <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setF({ ...blank })}>New playbook</Button>} />
-        {data.playbooks.length === 0 ? <Empty title="No playbooks" hint="For example: when a port scan is detected, block the address for 15 minutes and open a task." /> : (
+        {data.playbooks.length === 0 ? <Empty title="No playbooks yet" hint="For example: when a port scan is detected, block the address for 15 minutes and open a task." /> : (
           <ul className="divide-y divide-line border-t border-line">
             {data.playbooks.map((p) => (
               <li key={p.id} className="px-5 py-3.5 flex flex-wrap items-center gap-3">

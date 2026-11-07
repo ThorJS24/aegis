@@ -189,3 +189,21 @@ export interface SchedulesResponse { schedules: Schedule[]; log: { id: number; s
 export interface AiStatus { enabled: boolean; model: string; guard: boolean; configured: boolean; models: string[]; provider: string }
 export interface AiSource { id: string; title: string; text: string; source: string; verify: boolean; score?: number }
 export interface AiAnswer { mode: "grounded" | "fallback" | "ungrounded" | "blocked" | "not_covered" | "no_match"; covered: boolean; answer: string; citations: string[]; sources: AiSource[]; redactions: number; notice: string; verify?: boolean; model: string }
+
+export interface CaseSummary { id: number; kind: string; title: string; status: "open" | "closed"; incident_id: number | null; created: number; by: string; incident_status: string | null; severity: number | null; objectives_done: number }
+export interface TimelineItem { ts: number; kind: string; text: string; source?: string; sh?: string; by?: string }
+export interface BlockedUpload { id: number; name: string; size: number; sha256: string; signature: string; ts: number; by: string }
+export interface CaseIncident {
+  id: number; title: string; severity: number; status: "open" | "contained" | "closed"; ts_open: number; certin_deadline: number | null; dpdp_deadline: number | null;
+  certin_reported: number | null; dpdp_reported: number | null; personal_data: number; assignee: string; rev: number;
+  alerts: { id: number; ts: number; rule: string; title: string; severity: number; tactic: string; technique: string; summary: string }[]; files: IncidentFile[];
+}
+export interface CaseWorkspace {
+  id: number; kind: string; title: string; status: "open" | "closed"; host: string; created: number; by: string; notes: string;
+  lab: Record<string, unknown> | null; objectives: Record<string, { ts: number; label: string }>; incident: CaseIncident | null; blocked: BlockedUpload[]; timeline: TimelineItem[];
+}
+export interface HashLookup {
+  configured: boolean; hash: string; link: string; found?: boolean; cached?: boolean; fetched?: number; detections?: number; engines?: number; label?: string | null; names?: string[];
+  type?: string | null; size?: number | null; first_seen?: number | null; last_analysis?: number | null; tags?: string[]; vendors?: { engine: string; result: string }[]; vendors_total?: number; sha256?: string | null;
+}
+export interface IntelStatus { configured: boolean; from_environment: boolean; provider: string; per_minute: number; per_day: number }

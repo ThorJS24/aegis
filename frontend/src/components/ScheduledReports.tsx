@@ -32,7 +32,7 @@ export function ScheduledReports() {
         action={<Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setF({ ...blank })}>New schedule</Button>} />
       {data && !data.smtp_configured && <div className="mx-5 mb-3 rounded-xl border border-high/40 bg-high/5 px-4 py-3 text-sm">No mail server is set up yet, so nothing can be sent. Add one under <Link to="/settings" className="text-brand underline underline-offset-2">Settings, Notifications</Link>.</div>}
       {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-20" /></div> : !data?.schedules.length ? (
-        <Empty icon={<Mail size={20} />} title="No schedules" hint="Send the board or your auditor a fresh report every week or month without anyone remembering to." />
+        <Empty icon={<Mail size={20} />} title="No schedules yet" hint="Send the board or your auditor a fresh report every week or month without anyone remembering to." />
       ) : (
         <ul className="divide-y divide-line border-t border-line">
           {data.schedules.map((s) => (

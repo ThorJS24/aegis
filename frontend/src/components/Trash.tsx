@@ -24,7 +24,7 @@ export function Trash({ me }: { me: Me }) {
   return (
     <Card>
       <CardHeader title="Recently deleted" sub={`Deleted tasks, vendors, assets, evidence, incidents and accounts stay here for ${data?.keep_days ?? 30} days, then are removed for good. Their history is kept while they wait and goes with them when they are removed for good.`} />
-      {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-24" /></div> : !data?.items.length ? <Empty title="Nothing in the trash" hint="When someone deletes a task, vendor or asset it waits here first." /> : (
+      {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-24" /></div> : !data?.items.length ? <Empty title="No deleted items yet" hint="When someone deletes a task, vendor or asset it waits here first." /> : (
         <ul className="divide-y divide-line border-t border-line">
           {data.items.map((it) => (
             <li key={`${it.kind}-${it.id}`} className="px-5 py-3 flex flex-wrap items-center gap-3">

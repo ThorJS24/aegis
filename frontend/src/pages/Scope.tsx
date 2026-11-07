@@ -14,7 +14,7 @@ const NOT = [
   ["It is not antivirus or endpoint protection.", "It reads logs and events other systems send. It does not scan files or stop processes on a machine."],
   ["It is not a replacement for a large-scale SIEM.", "Run the capacity benchmark in Settings to see the write speed of this machine. The full pipeline (detection, enrichment, live push) is slower than that raw number."],
   ["The machine-learning models are small teaching models.", "They show their false-alarm rate and what a positive result is worth at realistic base rates, and a human decides. They were not tuned on your traffic."],
-  ["The network map and device consoles are simulations.", "Vendors, firmware and addresses are fictional and derived from the map you draw. Nothing runs and nothing is scanned."],
+  ["The network map, device consoles and the malware-case lab terminal are simulations.", "Vendors, firmware and addresses are fictional and derived from the map you draw. The lab terminal answers from a small model of one Windows and one Ubuntu machine that keeps its state while the page is open. Nothing runs on a real machine and nothing is scanned."],
   ["It does not give legal advice or certification.", "The legal clocks, penalties and drafts cite their sources and a last-checked date, and a lawyer should confirm them. Framework levels are self-assessments; a certificate comes from an auditor."],
   ["Audit anchoring raises the bar; it does not make forgery impossible.", "An attacker who controls the server, the anchor destination and the signing key can still forge history."],
   ["Backups cover SQLite installs.", "On PostgreSQL, back the database up with pg_dump and keep the uploads folder and key files with it."],

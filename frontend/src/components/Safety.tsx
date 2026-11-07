@@ -6,7 +6,13 @@ import { Button } from "./ui";
 export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: string }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) { return { error }; }
-  componentDidCatch(error: Error, info: ErrorInfo) { console.error("page crashed", error, info.componentStack); }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    // After a new build the open page asks for files that no longer exist. One automatic reload fetches the new ones, instead of showing an error.
+    if (/dynamically imported module|Importing a module script failed|Loading chunk|Failed to fetch dynamically/i.test(String(error?.message))) {
+      try { const last = Number(sessionStorage.getItem("aegis-chunk-reload") ?? 0); if (Date.now() - last > 15000) { sessionStorage.setItem("aegis-chunk-reload", String(Date.now())); window.location.reload(); return; } } catch { /* storage unavailable */ }
+    }
+    console.error("page crashed", error, info.componentStack);
+  }
   componentDidUpdate(prev: { resetKey?: string }) { if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null }); }  // moving to another page clears it
   render() {
     if (!this.state.error) return this.props.children;

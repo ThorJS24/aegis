@@ -28,6 +28,7 @@ def rp(request: Request) -> tuple:
     host = request.headers.get("host", "").lower()
     name = host.rsplit(":", 1)[0] if not host.startswith("[") else host
     if name not in ({"localhost"} | config.ALLOWED_HOSTS):
+        audit.log("auth.passkey_address_refused", "low", f"opened at {name[:60]}", "anonymous", ip_of(request))  # otherwise this failure leaves no trace at all
         raise HTTPException(400, "Passkeys work only when Aegis is opened at an approved address such as http://localhost:8000. An administrator can add the address with SECUREAPP_ALLOWED_HOSTS.")
     scheme = "https" if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https" else "http"
     return name, f"{scheme}://{host}"
@@ -127,7 +128,7 @@ def login_verify(body: LoginIn, request: Request, response: Response, conn=Depen
     pk = db.one(conn, "SELECT * FROM passkeys WHERE cred_id=?", (str(body.credential.get("id", "")),))
     if not pk:
         audit.log("auth.passkey_unknown", "medium", "unknown credential", "system", ip, conn=conn)
-        raise fail
+        raise HTTPException(401, "This device offered a passkey for Aegis that this server does not have. It may have been created on another copy of Aegis, or removed here. Sign in with your password and code, then add the passkey again.")
     user = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (pk["user_id"],))
     if not user or user["locked_until"] > time.time():
         raise fail

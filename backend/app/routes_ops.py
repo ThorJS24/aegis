@@ -194,6 +194,14 @@ def incident(incident_id: int, user=Depends(require("viewer")), conn=Depends(db.
     if ids:
         marks = ",".join("?" * len(ids))
         r["timeline"] = db.rows(conn, f"SELECT id, ts, source, kind, severity, actor, ip, msg FROM events WHERE id IN ({marks}) ORDER BY ts", ids)
+    r["blocked"] = db.rows(conn, "SELECT id, name, size, sha256, signature, ts, by FROM blocked_uploads WHERE incident_id=? ORDER BY id", (incident_id,))
+    case = db.one(conn, "SELECT id, title FROM cases WHERE incident_id=? AND deleted IS NULL ORDER BY id LIMIT 1", (incident_id,))
+    r["case"] = case
+    if case:  # what the analyst did in the case lab, and uploads ClamAV refused, belong on the same timeline
+        r["timeline"] += [{"id": -a["id"], "ts": a["ts"], "source": "case", "kind": f"case.{a['kind']}", "severity": 0, "actor": a["by"], "ip": None, "msg": a["text"]}
+                          for a in db.rows(conn, "SELECT id, ts, kind, text, by FROM case_actions WHERE case_id=? AND kind IN ('command','objective','siem') ORDER BY id", (case["id"],))]
+    r["timeline"] += [{"id": -1_000_000 - b["id"], "ts": b["ts"], "source": "case", "kind": "case.upload", "severity": 3, "actor": b["by"], "ip": None, "msg": f"Upload blocked by ClamAV: {b['name']} ({b['signature']})"} for b in r["blocked"]]
+    r["timeline"].sort(key=lambda t: t["ts"])
     return r
 
 

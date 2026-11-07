@@ -1,0 +1,35 @@
+title: Distinct record lookups per partner agent exceeding baseline (Shinhan-style enumeration)
+id: c4d7f3a2-9e1b-4c6a-8f5d-2b7a1e9c3d6f
+status: experimental
+description: >
+  Detects a partner/DSA agent querying an unusually high number of distinct
+  application references in a short window relative to their own rolling baseline,
+  or accumulating repeated denials -- the enumeration signature behind the
+  Sept-Oct 2026 Korean bank intrusions (anchor: Shinhan Bank, ~25,000 records,
+  15h26m to detect). Modelled in the Aegis Walkthrough case study "Case study:
+  NovaBank India" (report §7.2); not a live rule in this app.
+references:
+  - https://attack.mitre.org/techniques/T1190/
+  - https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/
+  - https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/
+author: Aegis Walkthrough (educational, not a production rule)
+date: 2026/11/06
+modified: 2026/11/06
+tags:
+  - attack.initial_access
+  - attack.t1190
+logsource:
+  category: application
+  product: partner_api
+  definition: "Requires the partner/DSA API gateway to log agent_id, application_ref and http_status per request."
+detection:
+  selection:
+    http_status: 200
+  timeframe: 5m
+  condition: >
+    selection | count(distinct application_ref) by agent_id > (3 * agent_baseline_p99)
+    or sum(http_status == 403) by agent_id >= 5
+falsepositives:
+  - A high-volume agent whose own 30-day baseline is unusually high
+  - A bulk reconciliation job run under a service account
+level: high

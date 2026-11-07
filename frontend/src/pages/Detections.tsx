@@ -7,7 +7,7 @@ import { LogImport, Playbooks, RuleQuality, ThreatIntel } from "../components/Si
 import { useAttack, useRules } from "../lib/queries";
 import type { Me } from "../lib/types";
 
-const SOURCES = ["", "web", "iot", "mail", "cloud", "network", "payments", "auth", "app"];
+const SOURCES = ["", "web", "iot", "mail", "cloud", "network", "payments", "auth", "app", "endpoint"];
 const blank = { name: "", source: "", kind: "", contains: "", threshold: 5, window: 60, group_by: "ip" as "ip" | "actor", severity: 2, tactic: "", technique: "", enabled: true };
 type Form = typeof blank;
 type TestResult = { events_scanned: number; events_matched: number; would_fire: number; examples: { ts: number; entity: string; count: number }[] };
@@ -67,7 +67,7 @@ function Rules({ me }: { me: Me }) {
     <div className="space-y-4">
       <Card>
         <CardHeader title="Your rules" sub="A rule fires when enough matching events from the same address or user happen inside the time window." action={me.role === "admin" && <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setF({ ...blank })}>New rule</Button>} />
-        {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-20" /></div> : !data?.rules.length ? <Empty title="No custom rules" hint={`The ${data?.builtin.length ?? 0} built-in rules are listed under ATT&CK coverage. Custom rules raise alerts of up to high severity but never open a regulatory incident on their own.`} /> : (
+        {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-20" /></div> : !data?.rules.length ? <Empty title="No custom rules yet" hint={`The ${data?.builtin.length ?? 0} built-in rules are listed under ATT&CK coverage. Custom rules raise alerts of up to high severity but never open a regulatory incident on their own.`} /> : (
           <ul className="divide-y divide-line border-t border-line">
             {data.rules.map((r) => (
               <li key={r.id} className="px-5 py-3.5 flex flex-wrap items-center gap-4">

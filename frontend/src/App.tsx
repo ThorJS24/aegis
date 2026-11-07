@@ -23,6 +23,8 @@ const Awareness = lazy(() => import("./pages/Awareness"));
 const Checklists = lazy(() => import("./pages/Checklists"));
 const EmailCheck = lazy(() => import("./pages/EmailCheck"));
 const Detections = lazy(() => import("./pages/Detections"));
+const Malware = lazy(() => import("./pages/Malware"));
+const Cases = lazy(() => import("./pages/Cases"));
 const Inbox = lazy(() => import("./pages/Inbox"));
 const Summary = lazy(() => import("./pages/Summary"));
 const Assets = lazy(() => import("./pages/Assets"));
@@ -109,6 +111,9 @@ function AuthedApp() {
             <Route path="vulns" element={<Vulns me={me.data} />} />
             <Route path="email" element={<EmailCheck me={me.data} />} />
             <Route path="detections" element={<Detections me={me.data} />} />
+            <Route path="malware" element={<Malware />} />
+            <Route path="cases" element={<Cases me={me.data} />} />
+            <Route path="cases/:id" element={<Cases me={me.data} />} />
             <Route path="inbox" element={<Inbox />} />
             <Route path="siem" element={<Siem me={me.data} />} />
             <Route path="incidents" element={<Incidents me={me.data} />} />

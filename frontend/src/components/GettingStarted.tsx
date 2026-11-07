@@ -45,10 +45,10 @@ export function GettingStarted({ me, overview }: { me: Me; overview: Overview })
         <button type="button" aria-label="Hide getting started" title="Hide" onClick={() => { setHidden(true); try { localStorage.setItem(KEY, "off"); } catch { /* ignore */ } }} className="size-8 grid place-items-center rounded-lg text-muted hover:bg-surface2"><X size={15} /></button>
       </div>
       <Bar value={(done / steps.length) * 100} className="mt-3" height={5} />
-      <ol className="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1">
+      <ol className="mt-4 -mx-2 grid sm:grid-cols-2 gap-x-4 gap-y-1">
         {steps.map((s) => (
           <li key={s.id}>
-            <Link to={s.to} className="flex items-start gap-3 rounded-lg px-2 py-2 -mx-2 hover:bg-surface2">
+            <Link to={s.to} className="flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-surface2">
               <span aria-hidden className={cx("mt-0.5 size-5 rounded-full grid place-items-center shrink-0 border", s.done ? "bg-low border-low text-white" : "border-line")}>{s.done && <Check size={12} strokeWidth={3} />}</span>
               <span className="min-w-0 flex-1"><span className={cx("block text-sm", s.done && "line-through text-muted")}>{s.title}<span className="sr-only">{s.done ? " (done)" : " (to do)"}</span></span>{!s.done && <span className="block text-xs text-muted mt-0.5">{s.why}</span>}</span>
               {!s.done && <ArrowRight size={14} className="mt-1 text-muted shrink-0" />}

@@ -92,7 +92,7 @@ export default function Vulns({ me }: { me: Me }) {
       <Card>
         <CardHeader title="Findings" sub="Sorted by priority = CVSS score weighted by asset criticality. Click a row for details." />
         <div className="border-t border-line"><DataTable columns={fCols} data={fx?.findings ?? []} onRowClick={setDetail} searchPlaceholder="Search CVE, software, asset" exportName="vulnerability-findings" initialSort={[{ id: "priority", desc: true }]} pageSize={12}
-          initialHidden={{ published: false }} empty={{ title: "No findings", hint: "Scan a product to see its known vulnerabilities. A product with no CVEs for that exact version shows nothing here." }} /></div>
+          initialHidden={{ published: false }} empty={{ title: "No findings yet", hint: "Scan a product to see its known vulnerabilities. A product with no CVEs for that exact version shows nothing here." }} /></div>
       </Card>
       <p className="text-xs text-muted">Source: NVD CVE API 2.0 (nvd.nist.gov), listed as reference R2 in the course syllabus. Matching is by CPE name, so an uncommon or custom build may not match. A finding means the version is affected by a published CVE, not that it has been exploited here.</p>
 

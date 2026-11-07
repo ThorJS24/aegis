@@ -45,6 +45,12 @@ export async function getPasskey(o: GetOptions): Promise<unknown> {
   };
 }
 
+/** Tell the browser (where supported) that a credential it holds is unknown to the server, so it can remove it from its list. */
+export function forgetPasskey(credentialId: string, rpId: string) {
+  const pk = window.PublicKeyCredential as unknown as { signalUnknownCredential?: (o: { rpId: string; credentialId: string }) => Promise<void> };
+  pk?.signalUnknownCredential?.({ rpId, credentialId }).catch(() => {});
+}
+
 /** Turn the browser's terse errors into something a person can act on. */
 export function passkeyMessage(e: unknown): string {
   const n = (e as DOMException)?.name;

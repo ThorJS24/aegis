@@ -1,0 +1,34 @@
+title: Mass file-change rate across hosts (ransomware-style)
+id: 8f2a6e1c-4b9d-4a7e-9c3a-1d6e8f0b2c4a
+status: experimental
+description: >
+  Detects an unusually high file-write rate, concentrated extension renames, across
+  multiple hosts in a short window -- consistent with ransomware encrypting files in
+  bulk. Modelled on the AIIMS New Delhi, November 2022 incident (Aegis Walkthrough
+  case study "Case study: AIIMS New Delhi"). Aegis has no built-in rule for this; this
+  is the custom rule the lesson itself says would catch it, written as a real
+  analyst would write one, for the first hour the report's own §6.3 checklist asks for.
+references:
+  - https://attack.mitre.org/techniques/T1486/
+  # the ~1.3 TB / 5-server figure is from the government's Rajya Sabha reply, 16 Dec 2022 (no public URL on file)
+author: Aegis Walkthrough (educational, not a production rule)
+date: 2026/11/06
+modified: 2026/11/06
+tags:
+  - attack.impact
+  - attack.t1486
+logsource:
+  category: file_event
+  product: windows
+  definition: "Requires file-write auditing or an EDR agent reporting FileModify/FileRename events per host."
+detection:
+  selection:
+    EventType:
+      - FileModify
+      - FileRename
+  timeframe: 1m
+  condition: selection | count(FileName) by ComputerName > 500
+falsepositives:
+  - Scheduled bulk backup, reindexing or migration jobs
+  - Antivirus full-disk rescans
+level: critical

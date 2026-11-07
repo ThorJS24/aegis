@@ -1,6 +1,7 @@
 # Aegis with PostgreSQL and Redis, so more than one worker can run.
 #   docker compose up --build            -> http://localhost:8000
 #   docker compose --profile mail up     -> adds Mailpit (SMTP on :1025, inbox on http://localhost:8025) for trying scheduled reports
+#   docker compose --profile scan up     -> adds ClamAV; put CLAMAV_HOST=clamav in .env so every upload is scanned (the first start downloads signatures and takes a few minutes)
 # Put a TLS-terminating reverse proxy in front for real use and set FORWARDED_ALLOW_IPS to its address.
 services:
   db:
@@ -39,8 +40,17 @@ services:
       WORKERS: ${WORKERS:-2}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
       SECUREAPP_SIM: ${SECUREAPP_SIM:-1}
+      CLAMAV_HOST: ${CLAMAV_HOST:-}   # clamav when the scan profile is on; empty means uploads are checked by content but not scanned
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}   # optional; can also be set in Settings, where it is stored sealed
     ports: ["${PORT:-8000}:8000"]
     volumes: [appdata:/data]   # signing/encryption keys and uploaded evidence; keep this volume backed up and private
+    restart: unless-stopped
+
+  clamav:
+    image: clamav/clamav:1.4
+    profiles: [scan]
+    # clamd listens on 3310 inside the compose network only; nothing is published. The image's own health check turns healthy once signatures are loaded.
+    volumes: [clamdb:/var/lib/clamav]
     restart: unless-stopped
 
   mail:
@@ -51,3 +61,4 @@ services:
 volumes:
   pgdata:
   appdata:
+  clamdb:

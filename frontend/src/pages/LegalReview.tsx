@@ -75,7 +75,7 @@ export default function LegalReview({ me }: { me: Me }) {
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search items" aria-label="Search items" className="h-8 text-xs flex-1 min-w-40" />
             {admin && <Button size="sm" variant="ghost" onClick={() => setSel(Object.fromEntries(shown.map((i) => [key(i), true])))}>Select all shown</Button>}
           </div>
-          {isLoading ? <div className="p-5"><Skeleton className="h-48" /></div> : shown.length === 0 ? <Empty title="Nothing here" hint="Change the filter, or every item has a verdict." /> : (
+          {isLoading ? <div className="p-5"><Skeleton className="h-48" /></div> : shown.length === 0 ? <Empty title="No matches" hint="Change the filter, or every item has a verdict." /> : (
             <ul className="divide-y divide-line border-t border-line">
               {shown.map((i) => (
                 <li key={key(i)} className="px-5 py-4 flex gap-3">

@@ -7,7 +7,7 @@ import { Logo } from "../components/Brand";
 import { Passkeys } from "../components/Passkeys";
 import { Button, cx, Input, Label, Toggle, useToast, GroupLabel } from "../components/ui";
 import { ApiError, get, post, setCsrf } from "../lib/api";
-import { type GetOptions, getPasskey, passkeyMessage, passkeysSupported } from "../lib/webauthn";
+import { type GetOptions, forgetPasskey, getPasskey, passkeyMessage, passkeysSupported } from "../lib/webauthn";
 import type { Me } from "../lib/types";
 
 export function Shell({ children, wide }: { children: ReactNode; wide?: boolean }) {
@@ -70,7 +70,12 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
     try {
       const o = await post<{ token: string; options: GetOptions }>("/api/auth/passkeys/login/options");
       const credential = await getPasskey(o.options);
-      const r = await post<{ user: Me }>("/api/auth/passkeys/login/verify", { token: o.token, credential });
+      let r: { user: Me };
+      try { r = await post<{ user: Me }>("/api/auth/passkeys/login/verify", { token: o.token, credential }); }
+      catch (e) {  // the server does not know this passkey: ask the browser to forget it so it stops being offered
+        if (/does not have/.test((e as Error).message)) forgetPasskey(String((credential as { id?: string }).id ?? ""), window.location.hostname);
+        throw e;
+      }
       setCsrf(r.user.csrf); onAuthed(r.user);
     } catch (err) { setError(passkeyMessage(err)); } finally { setBusy(false); }
   };

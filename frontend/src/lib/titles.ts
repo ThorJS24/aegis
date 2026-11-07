@@ -4,7 +4,7 @@ const TITLES: [string, string][] = [
   ["/framework/compliance", "Legal compliance"], ["/framework/checklists", "Checklists"], ["/framework/policies", "Policies"], ["/framework/treatment", "Risk treatment"],
   ["/framework/awareness", "Awareness"], ["/framework/procedures", "Procedures"], ["/framework/roadmap", "Roadmap"], ["/framework/tasks", "Remediation board"],
   ["/framework/continuity", "Continuity"], ["/framework/metrics", "Metrics"], ["/framework/selfchecks", "Self-checks"], ["/framework/summary", "Executive summary"],
-  ["/legal/review", "Counsel review"], ["/legal", "Legal advisor"], ["/siem", "SIEM"], ["/incidents", "Incidents"], ["/detections", "Detections"], ["/inbox", "Inbox"],
+  ["/legal/review", "Counsel review"], ["/legal", "Legal advisor"], ["/siem", "SIEM"], ["/incidents", "Incidents"], ["/detections", "Detections"], ["/malware", "Malware case"], ["/cases", "Cases"],["/inbox", "Inbox"],
   ["/assets", "Assets and sources"], ["/vulns", "Vulnerabilities"], ["/network", "Network map"], ["/email", "E-mail checker"], ["/privacy", "Privacy"],
   ["/registers", "Registers"], ["/audit", "Audit and forensics"], ["/settings", "Settings"], ["/learn/print", "Lesson handout"], ["/learn", "Walkthrough"], ["/architecture", "Tech stack"], ["/scope", "Scope and limits"], ["/design", "Design system"],
 ];
