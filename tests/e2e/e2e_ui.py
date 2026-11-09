@@ -403,9 +403,15 @@ def layout_section(page, ctx, browser, base, out, args, settle, shot):
     with page.expect_download() as dl:
         page.get_by_role("button", name="Report (.md)").click()
     check("the report downloads as a markdown file", dl.value.suggested_filename.endswith(".md"))
-    with page.expect_download() as dl:
-        page.get_by_role("button", name="Signed package (.zip)").click()
-    check("the signed package downloads as a zip", dl.value.suggested_filename.endswith("-signed.zip"))
+    if args.browser == "firefox":
+        # Playwright's Firefox turns any fetched attachment (the app's own PDF report too) into an empty 204, so the download cannot be watched from the page there; check the endpoint itself
+        csrf = page.request.get(base + "/api/auth/me").json()["csrf"]
+        r = page.request.post(base + f"/api/cases/{case_id}/report/sign", data={"markdown": chr(10).join(["# Case report", "", "checked from the browser test"])}, headers={"x-requested-with": "aegis", "x-csrf-token": csrf})
+        check("the signed package is served as a zip (Firefox: endpoint checked directly)", r.status == 200 and r.body()[:2] == b"PK" and "-signed.zip" in r.headers.get("content-disposition", ""))
+    else:
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="Signed package (.zip)").click()
+        check("the signed package downloads as a zip", dl.value.suggested_filename.endswith("-signed.zip"))
     page.goto(base + "/cases"); page.wait_for_load_state("networkidle"); time.sleep(0.6)
     check("the case list shows the case with its progress", page.get_by_text("1 of 9 objectives").first.is_visible())
 

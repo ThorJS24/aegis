@@ -17,3 +17,6 @@ demo-samples/
 
 # API keys pasted by the owner
 api-keys.env
+
+# my local toolchain (virtualenv, browsers, temp, test output): kept in the project folder so nothing lands on C:
+.dev/
