@@ -102,7 +102,7 @@ export function CommandConsole({ commands, caseId, layout = "stack", title, sess
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (busy) { if (e.key === "c" && e.ctrlKey) { e.preventDefault(); pending.current?.(); } else if (e.key !== "Tab") e.preventDefault(); return; }
     if (search) {
-      if (e.key === "Escape" || (e.key === "g" && e.ctrlKey)) { e.preventDefault(); setValue(search.saved); setSearch(null); }
+      if (e.key === "Escape" || (e.ctrlKey && (e.key === "g" || e.key === "c"))) { e.preventDefault(); setValue(search.saved); setSearch(null); }
       else if (e.key === "Enter") { e.preventDefault(); setValue(found ?? search.saved); setSearch(null); }
       else if (e.key === "r" && e.ctrlKey) { e.preventDefault(); setSearch({ ...search, skip: search.skip + 1 }); }
       else if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Tab") e.preventDefault();

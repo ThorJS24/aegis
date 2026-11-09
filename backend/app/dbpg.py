@@ -59,7 +59,7 @@ def _learn(stmt: str) -> None:
         cols.append(name)
         if "PRIMARY KEY" in part.upper():
             pks.append(name)
-        if re.match(r"\w+ SERIAL PRIMARY KEY", part):
+        if re.match(r"id SERIAL PRIMARY KEY", part):  # only a column called id is returned as lastrowid (audit_anchors keys on seq, which the caller supplies)
             _SERIAL.add(table)
     _COLS[table], _PK[table] = cols, pks
 

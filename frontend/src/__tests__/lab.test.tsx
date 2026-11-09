@@ -99,6 +99,21 @@ describe("the console", () => {
     await userEvent.type(search, "{Enter}");
     expect(screen.getByLabelText("Terminal command")).toHaveValue("Get-Service mssecsvc2.0");
   });
+  it("cancels a history search with Ctrl+C or Escape and keeps what was typed", async () => {
+    view();
+    const box = screen.getByLabelText("Terminal command");
+    await userEvent.type(box, "Get-Ser");
+    await userEvent.type(box, "{Control>}r{/Control}");
+    await userEvent.type(screen.getByLabelText("Search the command history"), "{Control>}c{/Control}");
+    expect(screen.getByLabelText("Terminal command")).toHaveValue("Get-Ser");
+  });
+  it("has an Enter key on the on-screen keys, so a command runs with the phone's keyboard closed", async () => {
+    view();
+    await userEvent.click(screen.getByRole("button", { name: "Show the on-screen keys" }));
+    await userEvent.type(screen.getByLabelText("Terminal command"), "Get-Service mssecsvc2.0");
+    await userEvent.click(screen.getByRole("button", { name: "Enter, run the command" }));
+    await waitFor(() => expect(screen.getByRole("log", { name: "Lab terminal" })).toHaveTextContent("Running mssecsvc2.0"));
+  });
   it("offers on-screen keys that work without the keyboard", async () => {
     view();
     await userEvent.click(screen.getByRole("button", { name: "Show the on-screen keys" }));

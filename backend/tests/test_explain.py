@@ -164,9 +164,11 @@ class Explain(unittest.TestCase):
         self.assertTrue(all("response_fields" in e for e in eps.values()))  # most routes return plain dicts, so the UI infers the shape from a real response
 
     def test_live_gauges_count_requests(self):
+        shield.flush_gauges()  # with Redis the counters are shared once a second by a background thread; share them now rather than wait
         a = self.c.get("/api/explain/live").json()
         for _ in range(5):
             self.c.get("/api/meta")
+        shield.flush_gauges()
         b = self.c.get("/api/explain/live").json()
         self.assertGreaterEqual(b["shield"]["requests"] - a["shield"]["requests"], 5)
         self.assertIn("queue", b)

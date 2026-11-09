@@ -567,7 +567,9 @@ def journey(page, ctx, browser, base, out: Path, args):
     check("hold-out and out-of-distribution results are shown", page.get_by_text("Independent sanity check").first.is_visible())
     check("model drift is reported with its limits stated", page.get_by_text("Model drift").first.is_visible() and page.get_by_text("so their drift reflects that choice").first.is_visible())
     box = page.get_by_label("Link to check")
-    box.fill("https://www.google.com/search?q=cats"); page.get_by_role("button", name="Check", exact=True).click(); time.sleep(1)
+    box.fill("https://www.google.com/search?q=cats"); page.get_by_role("button", name="Check", exact=True).click()
+    try: page.get_by_text("Looks legitimate").first.wait_for(timeout=10000)  # waits for the answer rather than guessing how long it takes under load
+    except Exception: pass
     check("link checker: google is legitimate", page.get_by_text("Looks legitimate").first.is_visible())
     box.fill("http://paypal.com.account-verify.secure-login-center.xyz/signin"); page.get_by_role("button", name="Check", exact=True).click(); time.sleep(1)
     check("link checker: look-alike host is flagged with reasons", page.get_by_text("Likely phishing").first.is_visible() and page.get_by_text("subdomain levels").first.is_visible())
