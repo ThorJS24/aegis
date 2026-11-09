@@ -1,7 +1,8 @@
-import { Copy, Keyboard, Maximize2, Minimize2, Play, RotateCcw, Trash2 } from "lucide-react";
+import { Copy, Keyboard, Maximize2, Minimize2, Monitor, Moon, Play, RotateCcw, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { change, reset as resetSession, type Row, useSession } from "../lib/labStore";
+import { useTermScheme } from "../lib/termScheme";
 import { completeLab, type Detection, execLab, promptFor, type Out, type World } from "../lib/labshell";
 import { type Cmd, MACHINES, PHASES, type Phase, type Sh } from "../lib/malwareCase";
 import { Badge, Button, cx, Segmented, useToast } from "./ui";
@@ -27,6 +28,7 @@ export function CommandConsole({ commands, caseId, layout = "stack", title, sess
   commands: Cmd[]; caseId: string; layout?: "split" | "stack"; title?: string; sessionKey?: string; seed?: World | null; onRan?: (r: Ran) => void; onReset?: () => void;
 }) {
   const toast = useToast();
+  const scheme = useTermScheme();
   const key = sessionKey ?? `ref:${caseId}`;
   const sess = useSession(key, caseId, seed);
   const [sh, setSh] = useState<Sh>("ps");
@@ -124,9 +126,10 @@ export function CommandConsole({ commands, caseId, layout = "stack", title, sess
 
   const prompt = promptFor(sess.world, sh);
   const terminal = (
-    <div className={cx("rounded-lg overflow-hidden border border-[var(--term-line)] bg-[var(--term-bg)] min-w-0 flex flex-col", open && "h-full")}>
+    <div className={cx("rounded-lg overflow-hidden border border-[var(--term-line)] bg-[var(--term-bg)] min-w-0 flex flex-col", scheme.cls, open && "h-full")}>
       <div className="flex items-center gap-1.5 px-3 h-8 bg-[var(--term-bar)] border-b border-[var(--term-line)] shrink-0">
         <span className="text-[11px] text-[var(--term-dim)] font-mono truncate mr-auto">{title ? `${title} · ${host}` : host}</span>
+        <button type="button" onClick={scheme.next} aria-label={`Terminal colours: ${scheme.label}. Change`} title={`Terminal colours: ${scheme.label}. Click to change: match the site, light, dark`} className={btn}>{scheme.pref === "light" ? <Sun size={13} /> : scheme.pref === "dark" ? <Moon size={13} /> : <Monitor size={13} />}</button>
         <button type="button" onClick={() => setKeys((k) => !k)} aria-pressed={keys} aria-label="Show the on-screen keys" title="On-screen keys (Tab, arrows, Ctrl+C, symbols)" className={cx(btn, keys && "bg-[var(--term-key-on)] text-[var(--term-ink)]")}><Keyboard size={13} /></button>
         <button type="button" onClick={clear} aria-label="Clear the console" title="Clear (Ctrl+L)" className={btn}><Trash2 size={13} /></button>
         <button type="button" onClick={reset} aria-label="Reset the lab to its starting state" title="Reset the lab" className={btn}><RotateCcw size={13} /></button>
@@ -185,7 +188,7 @@ export function CommandConsole({ commands, caseId, layout = "stack", title, sess
           </div>
           {createPortal(
             <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-              <div role="dialog" aria-label="Lab terminal" className="flex flex-col gap-2 rounded-lg border border-[var(--term-line)] shadow-2xl bg-[var(--term-bg)] p-2" style={{ width: "min(1000px, 94vw)", height: "min(620px, 86vh)", resize: "both", overflow: "auto" }}>
+              <div role="dialog" aria-label="Lab terminal" className={cx("flex flex-col gap-2 rounded-lg border border-[var(--term-line)] shadow-2xl bg-[var(--term-bg)] p-2", scheme.cls)} style={{ width: "min(1000px, 94vw)", height: "min(620px, 86vh)", resize: "both", overflow: "auto" }}>
                 <div className="flex items-center gap-2 px-1">{controls}</div>
                 <div className="flex-1 min-h-0">{terminal}</div>
               </div>

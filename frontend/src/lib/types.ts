@@ -212,7 +212,7 @@ export interface Service {
   id: string; name: string; summary: string; provides: string[]; used_in: string[]; limits: string; get_key_url: string; env: string;
   configured: boolean; source: "stored" | "environment" | null; also_in_environment: boolean; key_hint: string | null; health: "working" | "failing" | "untested" | "not_set";
   usage: { minute_used: number; minute_limit: number; day_used: number; day_limit: number | null; day_left: number | null };
-  provider_quota: { limit: number; used: number; left: number; period: string; from: string; at: number } | null;
+  provider_quota: { limit: number; used: number; left: number; period: string; from: string } | null; facts: string[]; reported_at: number | null;
   last: { ts: number; ok: number; ms: number; kind: string; detail: string } | null; last_test: { ts: number; ok: number; detail: string } | null;
 }
 export interface OtherSources {

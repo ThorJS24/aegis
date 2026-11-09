@@ -64,6 +64,10 @@
   color-scheme: dark;
 }
 
+/* A terminal can be forced light or dark whatever the site theme is (see lib/termScheme.ts); the same colours as above, each pair checked for 4.5:1. */
+.term-scheme-light { --term-bg: #fafbfd; --term-bar: #eef0f5; --term-line: #cfd5e0; --term-ink: #171b26; --term-dim: #566074; --term-ok: #0b6b3f; --term-warn: #7a5200; --term-crit: #b3261e; --term-accent: #2748b8; --term-prompt: #0b6b3f; --term-key: #ffffff; --term-key-on: #dfe4ef; color-scheme: light; }
+.term-scheme-dark { --term-bg: #0a0c10; --term-bar: #12151c; --term-line: #242936; --term-ink: #d6dcea; --term-dim: #8f98ad; --term-ok: #46c58f; --term-warn: #e3b341; --term-crit: #ff8a8a; --term-accent: #7a9bff; --term-prompt: #46c58f; --term-key: #181c25; --term-key-on: #2a3040; color-scheme: dark; }
+
 html, body, #root { height: 100%; }
 
 /* Presentation mode: everything sized in rem grows with the root size, the few pixel sizes are raised by hand, and the greys get darker or lighter so

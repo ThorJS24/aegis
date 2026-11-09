@@ -167,13 +167,14 @@ def status(conn, admin: bool = False) -> list:
         last = db.one(conn, "SELECT ts, ok, ms, kind, detail FROM integration_calls WHERE provider=? AND ok IS NOT NULL ORDER BY id DESC LIMIT 1", (pid,))
         tested = db.one(conn, "SELECT ts, ok, detail FROM integration_calls WHERE provider=? AND kind='test' AND ok IS NOT NULL ORDER BY id DESC LIMIT 1", (pid,))
         q = conn.execute("SELECT value FROM settings WHERE key=?", (_quota_key(pid),)).fetchone()
+        qd = json.loads(q["value"]) if q else {}
         health = "not_set" if not key else "untested" if not last else "working" if last["ok"] else "failing"
         out.append({
             "id": pid, "name": s["name"], "summary": s["summary"], "provides": s["provides"], "used_in": s["used_in"], "limits": s["limits"], "get_key_url": s["url"], "env": s["env"],
             "configured": bool(key), "source": source or None, "also_in_environment": bool(source == "stored" and os.environ.get(s["env"])),
             "key_hint": ("..." + key[-4:]) if (admin and key) else None, "health": health,
             "usage": {"minute_used": used_min, "minute_limit": per_min, "day_used": used_day, "day_limit": per_day, "day_left": (per_day - used_day) if per_day else None},
-            "provider_quota": json.loads(q["value"]) if q else None,
+            "provider_quota": qd.get("quota"), "facts": qd.get("facts") or [], "reported_at": qd.get("at"),
             "last": last, "last_test": tested,
         })
     return out
@@ -233,9 +234,10 @@ def _need_key(conn, provider: str) -> str:
 
 
 # ---------------------------------------------------------------- test (ping) for each service
-def _save_quota(conn, provider: str, quota: dict | None) -> None:
-    if quota:
-        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (_quota_key(provider), json.dumps({**quota, "at": time.time()})))
+def _save_quota(conn, provider: str, quota: dict | None, facts: list | None = None) -> None:
+    """What the service itself told us last time: its own quota figure and any account details worth showing."""
+    if quota or facts:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (_quota_key(provider), json.dumps({"quota": quota, "facts": facts or [], "at": time.time()})))
         conn.commit()
 
 
@@ -243,13 +245,18 @@ def test(conn, provider: str) -> dict:
     """Ask the service the cheapest question it can answer with this key. Returns {ok, detail, ms, quota}."""
     key = _need_key(conn, provider)
     s = _spec(provider)
-    quota = None
+    quota, facts = None, []
     if provider == "virustotal":
         cid, ms, code, hdrs, body = _call(conn, provider, "test", "GET", f"/api/v3/users/{urllib.parse.quote(key, safe='')}/overall_quotas", {"x-apikey": key})
         ok = code == 200 and isinstance(body, dict)
         d = ((body.get("data") or {}).get("api_requests_daily") or {}).get("user") if ok else None
         if d and "allowed" in d:
             quota = {"limit": d["allowed"], "used": d.get("used", 0), "left": d["allowed"] - d.get("used", 0), "period": "today", "from": "VirusTotal"}
+        if ok:
+            for label, k in (("This hour", "api_requests_hourly"), ("This month", "api_requests_monthly")):
+                x = ((body.get("data") or {}).get(k) or {}).get("user")
+                if x and "allowed" in x:
+                    facts.append(f"{label}: {x.get('used', 0)} of {x['allowed']} lookups used")
         detail = ("The key works." + (f" VirusTotal reports {quota['used']} of {quota['limit']} daily lookups used." if quota else "")) if ok else ""
     elif provider == "abuseipdb":
         cid, ms, code, hdrs, body = _call(conn, provider, "test", "GET", "/api/v2/check?" + urllib.parse.urlencode({"ipAddress": "8.8.8.8", "maxAgeInDays": 30}), {"Key": key})
@@ -270,12 +277,14 @@ def test(conn, provider: str) -> dict:
     else:  # otx
         cid, ms, code, hdrs, body = _call(conn, provider, "test", "GET", "/api/v1/user/me", {"X-OTX-API-KEY": key})
         ok = code == 200 and isinstance(body, dict)
+        if ok:
+            facts = [f"Signed in as {body.get('username', 'an OTX user')}"] + [f"{lab}: {body[k]}" for lab, k in (("Member since", "member_since"), ("Pulses you published", "pulse_count"), ("Followers", "follower_count")) if body.get(k) not in (None, "", 0)]
         detail = f"The key works. Signed in as {body.get('username', 'an OTX user')}." if ok else ""
     if not ok and not detail:
         err = _refuse(code, s["name"])
         detail = str(err) if err else f"{s['name']} gave an answer Aegis did not expect ({code})."
     if ok:
-        _save_quota(conn, provider, quota)
+        _save_quota(conn, provider, quota, facts)
     end_call(conn, cid, ok, ms, detail)
     return {"ok": ok, "detail": detail, "ms": ms, "quota": quota}
 

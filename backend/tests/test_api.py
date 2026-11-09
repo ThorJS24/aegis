@@ -3091,8 +3091,8 @@ class T32Integrations(Base):
         keys = {"virustotal": "a" * 64, "abusech": "b" * 48, "nvd": "12345678-1234-1234-1234-123456789abc", "abuseipdb": "d" * 80, "otx": "e" * 64}
         for p, k in keys.items():
             self.client.put(f"/api/integrations/{p}", headers=self.h, json={"api_key": k})
-        self.replies = {"virustotal": (200, {}, {"data": {"api_requests_daily": {"user": {"allowed": 500, "used": 7}}}}), "abusech": (200, {}, {"query_status": "hash_not_found"}),
-                        "nvd": (200, {}, {"totalResults": 1}), "abuseipdb": (200, {}, {"data": {}}), "otx": (200, {}, {"username": "analyst1"})}
+        self.replies = {"virustotal": (200, {}, {"data": {"api_requests_daily": {"user": {"allowed": 500, "used": 7}}, "api_requests_hourly": {"user": {"allowed": 100, "used": 2}}, "api_requests_monthly": {"user": {"allowed": 15500, "used": 90}}}}), "abusech": (200, {}, {"query_status": "hash_not_found"}),
+                        "nvd": (200, {}, {"totalResults": 1}), "abuseipdb": (200, {}, {"data": {}}), "otx": (200, {}, {"username": "analyst1", "member_since": "2024-01-02", "pulse_count": 3})}
         for p in keys:
             r = self.client.post(f"/api/integrations/{p}/test", headers=self.h).json()
             self.assertTrue(r["ok"], (p, r))
@@ -3102,6 +3102,8 @@ class T32Integrations(Base):
         self.assertEqual(by["nvd"][3]["apiKey"], keys["nvd"])
         self.assertEqual(by["otx"][3]["X-OTX-API-KEY"], keys["otx"])
         self.assertEqual(self._svc("virustotal")["provider_quota"]["left"], 493)
+        self.assertEqual(self._svc("virustotal")["facts"], ["This hour: 2 of 100 lookups used", "This month: 90 of 15500 lookups used"])
+        self.assertEqual(self._svc("otx")["facts"], ["Signed in as analyst1", "Member since: 2024-01-02", "Pulses you published: 3"])
         self.replies["abusech"] = (403, {}, {"query_status": "unknown_auth_key"})
         r = self.client.post("/api/integrations/abusech/test", headers=self.h).json()
         self.assertEqual((r["ok"], "unknown_auth_key" in r["detail"]), (False, True))

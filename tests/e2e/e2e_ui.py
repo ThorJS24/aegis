@@ -414,6 +414,10 @@ def layout_section(page, ctx, browser, base, out, args, settle, shot):
         ictx = browser.new_context(viewport={"width": w, "height": h}, storage_state=ctx.storage_state(), reduced_motion="reduce")
         ip = ictx.new_page()
         ip.goto(base + "/settings"); ip.wait_for_load_state("networkidle"); ip.get_by_role("tab", name="Integrations").click(); time.sleep(1.0)
+        check(f"integrations ({w} wide): five services, each folded to one line, none open", ip.get_by_role("button", name="Expand all").count() == 1 and ip.get_by_text("What it gives Aegis").count() == 0)
+        folded_audit = ip.evaluate(LAYOUT_AUDIT_JS)
+        check(f"integrations ({w} wide): the folded list fits", not folded_audit, "; ".join(folded_audit[:4]))
+        ip.get_by_role("button", name="Expand all").click(); time.sleep(0.4)
         check(f"integrations ({w} wide): every service says what it does and that it has no key yet", ip.get_by_text("What it gives Aegis").count() == 5 and ip.get_by_text("No key", exact=True).count() >= 1)
         check(f"integrations ({w} wide): nothing to test until a key is added", all(b.is_disabled() for b in ip.get_by_role("button", name="Test connection").all()))
         bad_audit = ip.evaluate(LAYOUT_AUDIT_JS)
@@ -585,7 +589,9 @@ def journey(page, ctx, browser, base, out: Path, args):
     try: page.get_by_text("Looks legitimate").first.wait_for(timeout=10000)  # waits for the answer rather than guessing how long it takes under load
     except Exception: pass
     check("link checker: google is legitimate", page.get_by_text("Looks legitimate").first.is_visible())
-    box.fill("http://paypal.com.account-verify.secure-login-center.xyz/signin"); page.get_by_role("button", name="Check", exact=True).click(); time.sleep(1)
+    box.fill("http://paypal.com.account-verify.secure-login-center.xyz/signin"); page.get_by_role("button", name="Check", exact=True).click()
+    try: page.get_by_text("Likely phishing").first.wait_for(timeout=10000)
+    except Exception: pass
     check("link checker: look-alike host is flagged with reasons", page.get_by_text("Likely phishing").first.is_visible() and page.get_by_text("subdomain levels").first.is_visible())
     shot("06-models", True)
 
@@ -1034,9 +1040,9 @@ def journey(page, ctx, browser, base, out: Path, args):
             if theme == "light":
                 page.get_by_label("Toggle theme").click(); time.sleep(0.4)
             if theme == "dark":
-                page.goto(base + "/settings"); settle(); page.get_by_role("tab", name="Integrations").click(); time.sleep(0.8)
+                page.goto(base + "/settings"); settle(); page.get_by_role("tab", name="Integrations").click(); time.sleep(0.8); page.get_by_role("button", name="Expand all").click(); time.sleep(0.3)
             else:
-                page.goto(base + "/settings"); settle(); page.get_by_role("tab", name="Integrations").click(); time.sleep(0.8)
+                page.goto(base + "/settings"); settle(); page.get_by_role("tab", name="Integrations").click(); time.sleep(0.8); page.get_by_role("button", name="Expand all").click(); time.sleep(0.3)
             page.evaluate(axe)
             v = page.evaluate(run)
             check(f"axe {theme}: settings integrations", not v, json.dumps(v))

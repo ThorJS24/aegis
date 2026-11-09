@@ -114,6 +114,23 @@ describe("the console", () => {
     await userEvent.click(screen.getByRole("button", { name: "Enter, run the command" }));
     await waitFor(() => expect(screen.getByRole("log", { name: "Lab terminal" })).toHaveTextContent("Running mssecsvc2.0"));
   });
+  it("lets you choose the terminal's colours apart from the site theme, and remembers it", async () => {
+    localStorage.removeItem("aegis-term-scheme");
+    const first = view();
+    const root = () => screen.getByRole("log", { name: "Lab terminal" }).parentElement as HTMLElement;
+    expect(root().className).not.toMatch(/term-scheme/);
+    await userEvent.click(screen.getByRole("button", { name: /Terminal colours: matches the site/ }));
+    expect(root().className).toMatch(/term-scheme-light/);
+    await userEvent.click(screen.getByRole("button", { name: /Terminal colours: always light/ }));
+    expect(root().className).toMatch(/term-scheme-dark/);
+    expect(localStorage.getItem("aegis-term-scheme")).toBe("dark");
+    first.unmount();
+    view();
+    expect(root().className).toMatch(/term-scheme-dark/);
+    await userEvent.click(screen.getByRole("button", { name: /Terminal colours: always dark/ }));
+    expect(root().className).not.toMatch(/term-scheme/);
+    expect(localStorage.getItem("aegis-term-scheme")).toBe("auto");
+  });
   it("offers on-screen keys that work without the keyboard", async () => {
     view();
     await userEvent.click(screen.getByRole("button", { name: "Show the on-screen keys" }));

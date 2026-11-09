@@ -1,9 +1,10 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
-import { Keyboard, Maximize2, Minimize2, Minus, Plus, WrapText } from "lucide-react";
+import { Keyboard, Maximize2, Minimize2, Minus, Monitor, Moon, Plus, Sun, WrapText } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Ctx, Line, Profile } from "../lib/devices";
 import { banner, complete, newShell, promptOf, run, type Result, type Shell } from "../lib/shell";
+import { useTermScheme } from "../lib/termScheme";
 import { KeyBar } from "./KeyBar";
 import { cx } from "./ui";
 
@@ -42,6 +43,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
   const [view, setView] = useState<View>(loadView);
   const [h, setH] = useState(height);
   const [open, setOpen] = useState(false);
+  const scheme = useTermScheme();
   const [keys, setKeys] = useState(() => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);
   const [win, setWin] = useState({ x: 0, y: 0 });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -168,6 +170,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
         <span className="text-[10px] text-[var(--term-dim)] font-mono w-7 text-center tabular-nums" aria-hidden>{view.size}</span>
         <button type="button" className={iconBtn} onClick={() => setSize((n) => n + 1)} aria-label="Larger text" title="Larger text (Ctrl +, or Ctrl and the wheel)"><Plus size={13} /></button>
         <button type="button" className={cx(iconBtn, view.wrap && "bg-[var(--term-key-on)] text-[var(--term-ink)]")} onClick={() => setView((v) => ({ ...v, wrap: !v.wrap }))} aria-pressed={view.wrap} aria-label="Wrap long lines" title={view.wrap ? "Long lines wrap" : "Long lines scroll sideways"}><WrapText size={13} /></button>
+        <button type="button" className={iconBtn} onClick={scheme.next} aria-label={`Terminal colours: ${scheme.label}. Change`} title={`Terminal colours: ${scheme.label}. Click to change: match the site, light, dark`}>{scheme.pref === "light" ? <Sun size={13} /> : scheme.pref === "dark" ? <Moon size={13} /> : <Monitor size={13} />}</button>
         <button type="button" className={cx(iconBtn, keys && "bg-[var(--term-key-on)] text-[var(--term-ink)]")} onClick={() => setKeys((k) => !k)} aria-pressed={keys} aria-label="Show the on-screen keys" title="On-screen keys (Tab, arrows, Ctrl+C, symbols)"><Keyboard size={13} /></button>
         <button type="button" className={iconBtn} onClick={() => setOpen((o) => !o)} aria-label={open ? "Dock the console" : "Open the console in a window"} title={open ? "Dock (Esc)" : "Open in a window"}>{open ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</button>
       </span>
@@ -206,7 +209,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
         </div>
         {createPortal(
           <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-            <div className="flex flex-col rounded-lg border border-[var(--term-line)] shadow-2xl overflow-hidden bg-[var(--term-bg)]" role="dialog" aria-label={`Console of ${ctx.node.label}`}
+            <div className={cx("flex flex-col rounded-lg border border-[var(--term-line)] shadow-2xl overflow-hidden bg-[var(--term-bg)]", scheme.cls)} role="dialog" aria-label={`Console of ${ctx.node.label}`}
               style={{ width: "min(1100px, 94vw)", height: "min(640px, 86vh)", minWidth: 320, minHeight: 220, maxWidth: "98vw", maxHeight: "96vh", resize: "both", transform: `translate(${win.x}px, ${win.y}px)` }}>
               {header}{log}{keybar}{tries}
             </div>
@@ -215,7 +218,7 @@ export function Terminal({ ctx, profile, suggest = [], height = 300 }: { ctx: Ct
     );
   }
   return (
-    <div className="rounded-lg overflow-hidden border border-line">
+    <div className={cx("rounded-lg overflow-hidden border border-line", scheme.cls)}>
       {header}{log}{keybar}{tries}
       {/* biome-ignore lint/a11y/useSemanticElements: a draggable splitter has no native element; role=separator with an orientation is the standard pattern */}
       <div role="separator" aria-orientation="horizontal" aria-label="Drag to resize the console" title="Drag to resize" onPointerDown={grow} onDoubleClick={() => setH(height)}
