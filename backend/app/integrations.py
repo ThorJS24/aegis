@@ -266,7 +266,7 @@ def test(conn, provider: str) -> dict:
         cid, ms, code, hdrs, body = _call(conn, provider, "test", "POST", "/api/v1/", {"Auth-Key": key, "content-type": "application/x-www-form-urlencoded"}, urllib.parse.urlencode({"query": "get_info", "hash": WANNACRY}).encode())
         qs = body.get("query_status") if isinstance(body, dict) else None
         ok = code == 200 and qs in ("ok", "hash_not_found")
-        detail = "The key works." if ok else f"abuse.ch answered {qs or code}."
+        detail = "The key works." if ok else (f"abuse.ch answered {qs or code}." + (" It does not recognise this key. Aegis sent it exactly as abuse.ch documents. Check on auth.abuse.ch that the key has not been revoked or expired, and that it is the Auth-Key (not another credential); generating a new one fixes it." if qs == "unknown_auth_key" else ""))
     else:  # otx
         cid, ms, code, hdrs, body = _call(conn, provider, "test", "GET", "/api/v1/user/me", {"X-OTX-API-KEY": key})
         ok = code == 200 and isinstance(body, dict)
