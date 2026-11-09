@@ -6,6 +6,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "backend"))
 
+
+def _load_key_file() -> None:
+    """api-keys.env (git-ignored) holds optional API keys as KEY=value lines. A key already in the environment wins; empty values are skipped."""
+    f = ROOT / "api-keys.env"
+    if not f.is_file():
+        return
+    for line in f.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = (x.strip() for x in line.split("=", 1))
+        if k and v and k not in os.environ:
+            os.environ[k] = v.strip("\"'")
+
+
+_load_key_file()
+
 import uvicorn  # noqa: E402
 
 if __name__ == "__main__":

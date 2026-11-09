@@ -14,3 +14,6 @@ e2e-output/
 *.tsbuildinfo
 tests/visual/baseline/*.diff.png
 demo-samples/
+
+# API keys pasted by the owner
+api-keys.env
