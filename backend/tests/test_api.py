@@ -2898,12 +2898,12 @@ class T30HashLookup(Base):
                                     "type_description": "Win32 EXE", "size": 3723264, "first_submission_date": 1494460000, "tags": ["peexe"]}}}
 
     def setUp(self):
-        from app import intel
+        from app import integrations, intel
 
-        self.intel, self.calls = intel, []
-        self._fetch, self._per_min = intel._fetch, intel.PER_MINUTE
+        self.intel, self.integrations, self.calls = intel, integrations, []
+        self._fetch, self._per_min = intel._fetch, integrations.PROVIDERS["virustotal"]["per_minute"]
         conn = db.connect()
-        for t in ("hash_lookups", "lookup_calls"):
+        for t in ("hash_lookups", "integration_calls"):
             conn.execute(f"DELETE FROM {t}")
         conn.commit()
         conn.close()
@@ -2915,9 +2915,12 @@ class T30HashLookup(Base):
         intel._fetch = fake
 
     def tearDown(self):
-        self.intel._fetch, self.intel.PER_MINUTE = self._fetch, self._per_min
+        self.intel._fetch, self.integrations.PROVIDERS["virustotal"]["per_minute"] = self._fetch, self._per_min
         os.environ.pop("VIRUSTOTAL_API_KEY", None)
-        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": ""})
+        self.client.delete("/api/integrations/virustotal", headers=self.h)
+
+    def _vt(self):
+        return next(s for s in self.client.get("/api/integrations").json()["services"] if s["id"] == "virustotal")
 
     def test_without_a_key_the_page_is_told_to_fall_back(self):
         self.enrol_mfa()
@@ -2928,19 +2931,19 @@ class T30HashLookup(Base):
     def test_the_key_is_stored_sealed_and_never_returned(self):
         self.enrol_mfa()
         key = "ab" * 32
-        self.assertEqual(self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "short"}).status_code, 422)
-        st = self.client.put("/api/intel/settings", headers=self.h, json={"api_key": key}).json()
-        self.assertTrue(st["configured"])
+        self.assertEqual(self.client.put("/api/integrations/virustotal", headers=self.h, json={"api_key": "short"}).status_code, 422)
+        st = self.client.put("/api/integrations/virustotal", headers=self.h, json={"api_key": key}).json()
         self.assertNotIn(key, json.dumps(st))
-        raw = db.connect().execute("SELECT value FROM settings WHERE key='intel_vt'").fetchone()[0]
+        self.assertTrue(self._vt()["configured"])
+        raw = db.connect().execute("SELECT value FROM settings WHERE key='intel_virustotal'").fetchone()[0]
         self.assertNotIn(key, raw)
-        self.assertNotIn(key, json.dumps(self.client.get("/api/intel/status").json()))
+        self.assertNotIn(key, json.dumps(self.client.get("/api/integrations").json()))
         self.client.get(f"/api/intel/hash/{self.SHA}")
         self.assertEqual(self.calls[0][1], key)  # the call carries it, nothing else does
 
     def test_a_lookup_is_summarised_cached_and_rate_limited(self):
         self.enrol_mfa()
-        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "cd" * 32})
+        self.client.put("/api/integrations/virustotal", headers=self.h, json={"api_key": "cd" * 32})
         r = self.client.get(f"/api/intel/hash/{self.SHA.upper()}").json()
         self.assertEqual((r["found"], r["detections"], r["engines"], r["cached"]), (True, 61, 66, False))  # type-unsupported engines are not counted
         self.assertEqual(r["vendors"], [{"engine": "EngineA", "result": "Ransom.WannaCry"}])
@@ -2949,16 +2952,17 @@ class T30HashLookup(Base):
         self.assertTrue(again["cached"])
         self.assertEqual(len(self.calls), 1)  # the second view cost no allowance
         self.assertEqual(self.client.get(f"/api/intel/hash/{'00' * 32}").json()["found"], False)
-        self.intel.PER_MINUTE = 2
+        self.integrations.PROVIDERS["virustotal"]["per_minute"] = 2
         r = self.client.get(f"/api/intel/hash/{'11' * 32}")
         self.assertEqual(r.status_code, 429)
         self.assertEqual(len(self.calls), 2)  # refused before calling out
         self.assertEqual(self.client.get(f"/api/intel/hash/{self.SHA}").status_code, 200)  # a cached hash is still answered
+        self.assertEqual(self._vt()["usage"]["day_used"], 2)
 
     def test_a_report_can_read_what_the_server_already_knows_without_calling_out(self):
         self.enrol_mfa()
-        self.assertEqual(self.client.get(f"/api/intel/cached/{self.SHA}").json(), {"found": None})
-        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "cd" * 32})
+        self.assertEqual(self.client.get(f"/api/intel/cached/{self.SHA}").json()["found"], None)
+        self.client.put("/api/integrations/virustotal", headers=self.h, json={"api_key": "cd" * 32})
         self.client.get(f"/api/intel/hash/{self.SHA}")
         n = len(self.calls)
         got = self.client.get(f"/api/intel/cached/{self.SHA}").json()
@@ -2967,18 +2971,198 @@ class T30HashLookup(Base):
 
     def test_only_hashes_are_accepted(self):
         self.enrol_mfa()
-        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "cd" * 32})
+        self.client.put("/api/integrations/virustotal", headers=self.h, json={"api_key": "cd" * 32})
         for bad in ("..%2F..%2Fetc%2Fpasswd", "g" * 64, "a" * 63, "http%3A%2F%2Fevil"):
             self.assertIn(self.client.get(f"/api/intel/hash/{bad}").status_code, (403, 404, 422), bad)  # the shield stops the traversal before the route sees it
         self.assertEqual(self.calls, [])
 
     def test_upstream_refusals_become_clear_errors(self):
         self.enrol_mfa()
-        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "cd" * 32})
+        self.client.put("/api/integrations/virustotal", headers=self.h, json={"api_key": "cd" * 32})
         self.intel._fetch = lambda h, k: (401, {})
         r = self.client.get(f"/api/intel/hash/{'22' * 32}")
         self.assertEqual(r.status_code, 502)
         self.assertIn("rejected the API key", r.json()["detail"])
+        self.assertEqual(self._vt()["health"], "failing")
+
+
+class T32Integrations(Base):
+    """The Integrations page: add, replace and remove keys, test each service, see usage and health, and the lookups built on them."""
+
+    SHA = T30HashLookup.SHA
+
+    def setUp(self):
+        from app import integrations
+
+        self.i, self.sent = integrations, []
+        self._http = integrations._http
+        conn = db.connect()
+        for t in ("hash_lookups", "integration_calls"):
+            conn.execute(f"DELETE FROM {t}")
+        conn.commit()
+        conn.close()
+        self.replies = {}
+
+        def fake(provider, method, path, headers, data=None):
+            self.sent.append((provider, method, path, dict(headers), data))
+            return self.replies.get(provider, (200, {}, {}))
+
+        integrations._http = fake
+        self.enrol_mfa()
+
+    def tearDown(self):
+        self.i._http = self._http
+        for p in self.i.PROVIDERS:
+            os.environ.pop(self.i.PROVIDERS[p]["env"], None)
+            self.client.delete(f"/api/integrations/{p}", headers=self.h)
+
+    def _svc(self, pid):
+        return next(s for s in self.client.get("/api/integrations").json()["services"] if s["id"] == pid)
+
+    def test_every_service_says_what_it_does_and_where_it_is_used(self):
+        svcs = self.client.get("/api/integrations").json()["services"]
+        self.assertEqual({s["id"] for s in svcs}, {"virustotal", "abusech", "nvd", "abuseipdb", "otx"})
+        for s in svcs:
+            self.assertTrue(s["summary"] and s["provides"] and s["used_in"] and s["limits"] and s["get_key_url"].startswith("https://"), s["id"])
+            self.assertEqual((s["configured"], s["health"]), (False, "not_set"))
+
+    def test_add_replace_and_remove_a_key_with_only_its_last_four_characters_shown(self):
+        k1, k2 = "a" * 79 + "1", "b" * 79 + "2"
+        self.assertEqual(self.client.put("/api/integrations/abuseipdb", headers=self.h, json={"api_key": "nope"}).status_code, 422)
+        self.client.put("/api/integrations/abuseipdb", headers=self.h, json={"api_key": k1})
+        s = self._svc("abuseipdb")
+        self.assertEqual((s["configured"], s["source"], s["key_hint"], s["health"]), (True, "stored", "...a" * 0 + "..." + k1[-4:], "untested"))
+        self.client.put("/api/integrations/abuseipdb", headers=self.h, json={"api_key": k2})
+        self.assertEqual(self._svc("abuseipdb")["key_hint"], "..." + k2[-4:])
+        self.assertNotIn(k2, json.dumps(self.client.get("/api/integrations").json()))
+        self.assertEqual(self.client.delete("/api/integrations/abuseipdb", headers=self.h).status_code, 200)
+        self.assertFalse(self._svc("abuseipdb")["configured"])
+        self.assertEqual(self.client.delete("/api/integrations/abuseipdb", headers=self.h).status_code, 409)  # nothing left to remove
+        self.assertEqual(self.client.put("/api/integrations/nosuch", headers=self.h, json={"api_key": "x" * 30}).status_code, 404)
+        events = [e["event"] for e in self.client.get("/api/audit?limit=30").json()["rows"]]
+        self.assertIn("settings.integration_key", events)
+
+    def test_a_saved_key_wins_over_the_environment_and_removing_it_falls_back(self):
+        os.environ["OTX_API_KEY"] = "e" * 64
+        s = self._svc("otx")
+        self.assertEqual((s["configured"], s["source"]), (True, "environment"))
+        self.assertEqual(self.client.delete("/api/integrations/otx", headers=self.h).status_code, 409)  # the file or environment owns it
+        self.client.put("/api/integrations/otx", headers=self.h, json={"api_key": "s" * 64})
+        s = self._svc("otx")
+        self.assertEqual((s["source"], s["also_in_environment"]), ("stored", True))
+        self.assertEqual(self.i.api_key(db.connect(), "otx"), ("s" * 64, "stored"))
+        self.client.delete("/api/integrations/otx", headers=self.h)
+        self.assertEqual(self.i.api_key(db.connect(), "otx"), ("e" * 64, "environment"))
+
+    def test_only_an_administrator_changes_keys_but_anyone_can_see_which_are_set(self):
+        self.assertEqual(self.client.post("/api/users", headers=self.h, json={"username": "ivan", "password": PW, "role": "viewer"}).status_code, 200)
+        conn = db.connect()
+        conn.execute("UPDATE users SET must_change=0 WHERE username='ivan'")
+        conn.commit()
+        conn.close()
+        a = TestClient(app)
+        self.assertEqual(a.post("/api/auth/login", json={"username": "ivan", "password": PW}).status_code, 200)
+        ah = {**H, "x-csrf-token": a.get("/api/auth/me").json()["csrf"]}
+        self.assertEqual(a.get("/api/integrations").status_code, 200)
+        self.assertIsNone(a.get("/api/integrations").json()["services"][0]["key_hint"])
+        self.assertEqual(a.put("/api/integrations/nvd", headers=ah, json={"api_key": "1" * 36}).status_code, 403)
+        self.assertEqual(a.delete("/api/integrations/nvd", headers=ah).status_code, 403)
+        self.assertEqual(a.post("/api/integrations/nvd/test", headers=ah).status_code, 403)
+
+    def test_the_connection_test_reports_what_the_service_said_and_its_own_quota(self):
+        key = "c" * 80
+        self.client.put("/api/integrations/abuseipdb", headers=self.h, json={"api_key": key})
+        self.replies["abuseipdb"] = (200, {"x-ratelimit-limit": "1000", "x-ratelimit-remaining": "987"}, {"data": {"abuseConfidenceScore": 0}})
+        r = self.client.post("/api/integrations/abuseipdb/test", headers=self.h).json()
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["quota"], {"limit": 1000, "used": 13, "left": 987, "period": "today", "from": "AbuseIPDB"})
+        self.assertEqual(self.sent[-1][3]["Key"], key)
+        s = self._svc("abuseipdb")
+        self.assertEqual((s["health"], s["provider_quota"]["left"], s["usage"]["day_used"], s["usage"]["day_left"]), ("working", 987, 1, 999))
+        self.assertIn("987 of 1000", s["last"]["detail"])
+        self.replies["abuseipdb"] = (401, {}, {})
+        r = self.client.post("/api/integrations/abuseipdb/test", headers=self.h).json()
+        self.assertFalse(r["ok"])
+        self.assertIn("rejected the API key", r["detail"])
+        self.assertEqual(self._svc("abuseipdb")["health"], "failing")
+        self.assertEqual(self.client.post("/api/integrations/otx/test", headers=self.h).status_code, 409)  # no key to test
+
+    def test_each_service_is_pinged_in_its_own_way(self):
+        keys = {"virustotal": "a" * 64, "abusech": "b" * 48, "nvd": "12345678-1234-1234-1234-123456789abc", "abuseipdb": "d" * 80, "otx": "e" * 64}
+        for p, k in keys.items():
+            self.client.put(f"/api/integrations/{p}", headers=self.h, json={"api_key": k})
+        self.replies = {"virustotal": (200, {}, {"data": {"api_requests_daily": {"user": {"allowed": 500, "used": 7}}}}), "abusech": (200, {}, {"query_status": "hash_not_found"}),
+                        "nvd": (200, {}, {"totalResults": 1}), "abuseipdb": (200, {}, {"data": {}}), "otx": (200, {}, {"username": "analyst1"})}
+        for p in keys:
+            r = self.client.post(f"/api/integrations/{p}/test", headers=self.h).json()
+            self.assertTrue(r["ok"], (p, r))
+        by = {s[0]: s for s in self.sent}
+        self.assertEqual(by["virustotal"][3]["x-apikey"], keys["virustotal"])
+        self.assertEqual(by["abusech"][3]["Auth-Key"], keys["abusech"])
+        self.assertEqual(by["nvd"][3]["apiKey"], keys["nvd"])
+        self.assertEqual(by["otx"][3]["X-OTX-API-KEY"], keys["otx"])
+        self.assertEqual(self._svc("virustotal")["provider_quota"]["left"], 493)
+        self.replies["abusech"] = (403, {}, {"query_status": "unknown_auth_key"})
+        r = self.client.post("/api/integrations/abusech/test", headers=self.h).json()
+        self.assertEqual((r["ok"], "unknown_auth_key" in r["detail"]), (False, True))
+
+    def test_calls_are_refused_before_they_are_made_once_the_allowance_is_spent(self):
+        self.client.put("/api/integrations/abuseipdb", headers=self.h, json={"api_key": "d" * 80})
+        self.i.PROVIDERS["abuseipdb"]["per_minute"], old = 2, self.i.PROVIDERS["abuseipdb"]["per_minute"]
+        try:
+            self.replies["abuseipdb"] = (200, {}, {"data": {"abuseConfidenceScore": 5, "totalReports": 1}})
+            self.assertEqual(self.client.get("/api/intel/ip/8.8.8.8").status_code, 200)
+            self.assertEqual(self.client.get("/api/intel/ip/8.8.4.4").status_code, 200)
+            n = len(self.sent)
+            r = self.client.get("/api/intel/ip/1.1.1.1")
+            self.assertEqual(r.status_code, 429)
+            self.assertEqual(len(self.sent), n)
+        finally:
+            self.i.PROVIDERS["abuseipdb"]["per_minute"] = old
+
+    def test_ip_reputation_is_summarised_cached_and_never_sent_for_private_addresses(self):
+        self.client.put("/api/integrations/abuseipdb", headers=self.h, json={"api_key": "d" * 80})
+        self.replies["abuseipdb"] = (200, {}, {"data": {"abuseConfidenceScore": 100, "totalReports": 457, "countryCode": "DE", "isp": "Example", "isTor": True}})
+        r = self.client.get("/api/intel/ip/185.220.101.1").json()
+        self.assertEqual((r["score"], r["reports"], r["country"], r["tor"], r["cached"]), (100, 457, "DE", True, False))
+        self.assertTrue(self.client.get("/api/intel/ip/185.220.101.1").json()["cached"])
+        n = len(self.sent)
+        for private in ("10.0.0.5", "192.168.1.1", "127.0.0.1", "169.254.1.1", "::1"):
+            self.assertEqual(self.client.get(f"/api/intel/ip/{private}").status_code, 422, private)
+        self.assertEqual(self.client.get("/api/intel/ip/not-an-ip").status_code, 422)
+        self.assertEqual(len(self.sent), n)
+
+    def test_the_other_hash_sources_are_looked_up_and_one_failure_does_not_hide_the_other(self):
+        self.client.put("/api/integrations/abusech", headers=self.h, json={"api_key": "b" * 48})
+        self.client.put("/api/integrations/otx", headers=self.h, json={"api_key": "e" * 64})
+        self.replies["abusech"] = (200, {}, {"query_status": "ok", "data": [{"signature": "WannaCry", "file_type": "exe", "first_seen": "2017-05-12", "tags": ["wannacry"], "sha256_hash": self.SHA}]})
+        self.replies["otx"] = (200, {}, {"pulse_info": {"count": 50, "pulses": [{"name": "WannaCry Indicators", "tags": ["ransomware"]}]}})
+        r = self.client.get(f"/api/intel/more/{self.SHA}").json()
+        self.assertEqual((r["abusech"]["signature"], r["otx"]["pulses"]), ("WannaCry", 50))
+        self.assertEqual(r["otx"]["pulse_names"], ["WannaCry Indicators"])
+        cached = self.client.get(f"/api/intel/cached/{self.SHA}").json()["others"]
+        self.assertEqual((cached["abusech"]["signature"], cached["otx"]["pulses"]), ("WannaCry", 50))
+        self.i._http, n = self._http, len(self.sent)
+        self.i._http = lambda *a, **k: (_ for _ in ()).throw(AssertionError("must come from the cache"))
+        self.assertTrue(self.client.get(f"/api/intel/more/{self.SHA}").json()["otx"]["cached"])
+        self.i._http = lambda p, m, path, h, d=None: (403, {}, {"query_status": "unknown_auth_key"}) if p == "abusech" else (200, {}, {"pulse_info": {"count": 0, "pulses": []}})
+        other = "ab" * 32
+        r = self.client.get(f"/api/intel/more/{other}").json()
+        self.assertIn("rejected the API key", r["abusech"]["error"])
+        self.assertEqual(r["otx"]["found"], False)
+
+    def test_keys_are_resealed_when_the_master_key_rotates(self):
+        from app import keys
+
+        names = {k for k, _, _ in keys.SETTING_TARGETS}
+        self.assertTrue({f"intel_{p}" for p in self.i.PROVIDERS} <= names)
+
+    def test_the_nvd_scanner_uses_the_key_and_spaces_calls_less(self):
+        from app import vulns
+
+        self.client.put("/api/integrations/nvd", headers=self.h, json={"api_key": "12345678-1234-1234-1234-123456789abc"})
+        self.assertEqual(self.i.key_anywhere("nvd"), "12345678-1234-1234-1234-123456789abc")
+        self.assertLess(vulns.MIN_GAP_KEYED, vulns.MIN_GAP)
 
 
 class T31EndpointRules(unittest.TestCase):

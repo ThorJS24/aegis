@@ -50,7 +50,7 @@ def main() -> int:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     data = tempfile.mkdtemp(prefix="aegis-vis-")
-    srv = subprocess.Popen([sys.executable, str(ROOT / "run.py")], env={**os.environ, "SECUREAPP_DATA": data, "PORT": str(port), "DATABASE_URL": "", "REDIS_URL": "", "SECUREAPP_SIM": "0"},
+    srv = subprocess.Popen([sys.executable, str(ROOT / "run.py")], env={**os.environ, "SECUREAPP_DATA": data, "PORT": str(port), "DATABASE_URL": "", "REDIS_URL": "", "SECUREAPP_SIM": "0", "AEGIS_NO_KEY_FILE": "1"},
                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     failures, taken = [], 0

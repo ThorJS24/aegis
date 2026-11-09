@@ -1,72 +1,24 @@
-"""Hash lookups against VirusTotal, done by the server so the key never reaches a browser.
+"""VirusTotal hash lookups, done by the server so the key never reaches a browser. The key, the allowance and the call log are in integrations.py.
 
-- The key lives sealed (AES-256-GCM) in the settings table, or in VIRUSTOTAL_API_KEY. No endpoint ever returns it, and it is only sent to
-  www.virustotal.com (the host is fixed, redirects are not followed).
-- Only a hash leaves the server. No file is uploaded.
-- Answers are cached (a found hash for a day, an unknown one for an hour) and live calls are rate limited, because the free key allows
-  4 lookups a minute and 500 a day. A cached answer costs nothing, so repeat views and reports never spend the allowance.
+Only a hash leaves the server; no file is uploaded. Answers are cached (a found hash for a day, an unknown one for an hour) and a cached
+answer costs nothing, so repeat views and reports never spend the allowance.
 """
 import json
-import os
-import re
 import time
 import urllib.error
 import urllib.request
 
-from . import crypto, db
+from . import db, integrations
+from .integrations import LookupError_
 
 HOST = "https://www.virustotal.com/api/v3/files/"
-KEY = "intel_vt"
-HASH = re.compile(r"^(?:[0-9a-f]{32}|[0-9a-f]{40}|[0-9a-f]{64})$")
 TTL_FOUND, TTL_MISSING = 24 * 3600, 3600
-PER_MINUTE = int(os.environ.get("VIRUSTOTAL_PER_MINUTE", "4"))
-PER_DAY = int(os.environ.get("VIRUSTOTAL_PER_DAY", "500"))
-
-
-class LookupError_(Exception):
-    def __init__(self, message: str, status: int = 502):
-        super().__init__(message)
-        self.status = status
 
 
 def valid(h: str) -> str:
-    h = (h or "").strip().lower()
-    if not HASH.match(h):
-        raise LookupError_("That is not a 32, 40 or 64 digit hex hash.", 422)
-    return h
+    return integrations.valid_hash(h)
 
 
-# ---------------------------------------------------------------- the key
-def _stored(conn) -> str:
-    row = conn.execute("SELECT value FROM settings WHERE key=?", (KEY,)).fetchone()
-    return (json.loads(row["value"]) if row else {}).get("api_key", "")
-
-
-def _api_key(conn) -> str:
-    env = os.environ.get("VIRUSTOTAL_API_KEY", "").strip()
-    if env:
-        return env
-    sealed = _stored(conn)
-    return crypto.unseal(sealed, b"intel").decode() if sealed else ""
-
-
-def status(conn) -> dict:
-    env = bool(os.environ.get("VIRUSTOTAL_API_KEY", "").strip())
-    return {"configured": env or bool(_stored(conn)), "from_environment": env, "provider": "VirusTotal", "per_minute": PER_MINUTE, "per_day": PER_DAY}
-
-
-def set_key(conn, api_key: str) -> None:
-    k = api_key.strip()
-    if k and not re.fullmatch(r"[0-9a-fA-F]{64}", k):
-        raise ValueError("A VirusTotal API key is 64 hex characters. Copy it from your VirusTotal profile.")
-    if not k:
-        conn.execute("DELETE FROM settings WHERE key=?", (KEY,))
-    else:
-        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?,?)", (KEY, json.dumps({"api_key": crypto.seal(k.encode(), b"intel")})))
-    conn.commit()
-
-
-# ---------------------------------------------------------------- the call
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
         return None  # never follow a redirect with the key attached
@@ -106,23 +58,10 @@ def _summarise(h: str, body: dict) -> dict:
     }
 
 
-def _allowance(conn) -> None:
-    now = time.time()
-    conn.execute("DELETE FROM lookup_calls WHERE ts < ?", (now - 86400,))
-    minute = db.one(conn, "SELECT COUNT(*) AS n, MIN(ts) AS first FROM lookup_calls WHERE ts > ?", (now - 60,))
-    if minute["n"] >= PER_MINUTE:
-        raise LookupError_(f"The server has used its {PER_MINUTE} VirusTotal lookups for this minute. Try again in {int(60 - (now - minute['first'])) + 1} seconds; a hash already looked up is answered from the cache.", 429)
-    day = db.one(conn, "SELECT COUNT(*) AS n FROM lookup_calls")
-    if day["n"] >= PER_DAY:
-        raise LookupError_(f"The day's {PER_DAY} VirusTotal lookups are used. Cached answers still work; new hashes can be looked up tomorrow.", 429)
-    conn.execute("INSERT INTO lookup_calls (ts) VALUES (?)", (now,))
-    conn.commit()
-
-
 def lookup(conn, h: str, refresh: bool = False) -> dict:
     """The summary for one hash. {"configured": False} when there is no key, so the page can fall back to typed-in numbers."""
     h = valid(h)
-    key = _api_key(conn)
+    key, _ = integrations.api_key(conn, "virustotal")
     if not key:
         return {"configured": False, "hash": h, "link": "https://www.virustotal.com/gui/file/" + h}
     now = time.time()
@@ -131,14 +70,21 @@ def lookup(conn, h: str, refresh: bool = False) -> dict:
         out = json.loads(row["payload"])
         if now - row["ts"] < (TTL_FOUND if out.get("found") else TTL_MISSING):
             return {**out, "configured": True, "cached": True, "fetched": row["ts"]}
-    _allowance(conn)
-    code, body = _fetch(h, key)
+    cid = integrations.begin_call(conn, "virustotal", "lookup")
+    try:
+        code, body = _fetch(h, key)
+    except LookupError_ as e:
+        integrations.end_call(conn, cid, False, int((time.time() - now) * 1000), str(e))
+        raise
+    ms = int((time.time() - now) * 1000)
+    ok = code in (200, 404)
+    integrations.end_call(conn, cid, ok, ms, "ok" if code == 200 else "not found" if code == 404 else f"answered {code}")
     if code == 404:
         out = {"found": False, "hash": h, "link": "https://www.virustotal.com/gui/file/" + h}
     elif code == 200:
         out = _summarise(h, body)
     elif code in (401, 403):
-        raise LookupError_("VirusTotal rejected the API key. Check it in Settings.", 502)
+        raise LookupError_("VirusTotal rejected the API key. Replace it in Settings, Integrations.", 502)
     elif code == 429:
         raise LookupError_("VirusTotal says its own limit was reached. Try again in a minute.", 429)
     else:

@@ -54,7 +54,7 @@ def main() -> int:
     ap.add_argument("--debug", action="store_true", help="print what moved on pages that shift")
     a = ap.parse_args()
     port, data = free_port(), tempfile.mkdtemp(prefix="aegis-vitals-")
-    srv = subprocess.Popen([sys.executable, str(ROOT / "run.py")], env={**os.environ, "SECUREAPP_DATA": data, "PORT": str(port)}, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    srv = subprocess.Popen([sys.executable, str(ROOT / "run.py")], env={**os.environ, "SECUREAPP_DATA": data, "PORT": str(port), "AEGIS_NO_KEY_FILE": "1"}, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     rows, failed = [], []
     try:

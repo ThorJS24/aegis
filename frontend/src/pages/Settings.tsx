@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, KeyRound, Lock, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Tabs, Toggle, useToast, GroupLabel } from "../components/ui";
-import { AiSettings, VirusTotalSettings } from "../components/AiSettings";
+import { Integrations } from "../components/Integrations";
+import { AiSettings } from "../components/AiSettings";
 import { ApiAccess } from "../components/ApiAccess";
 import { Backups } from "../components/Backups";
 import { KeysCard } from "../components/KeysCard";
@@ -28,7 +29,7 @@ export default function SettingsPage({ me }: { me: Me }) {
   const tabs: { id: Tab; label: string }[] = [
     { id: "account", label: "Account" }, { id: "security", label: "Security posture" }, { id: "api", label: "API access" },
     ...(me.role !== "viewer" ? [{ id: "org" as const, label: "Organisation" }, { id: "trash" as const, label: "Recently deleted" }] : []),
-    ...(me.role === "admin" ? [{ id: "users" as const, label: "Users" }, { id: "notify" as const, label: "Notifications" }, { id: "sso" as const, label: "Single sign-on" }, { id: "ai" as const, label: "AI assistant" }, { id: "intel" as const, label: "Hash lookups" }, { id: "layout" as const, label: "Overview by role" }, { id: "health" as const, label: "System health" }, { id: "backup" as const, label: "Backup and restore" }, { id: "keys" as const, label: "Encryption keys" }, { id: "capacity" as const, label: "Capacity" }, { id: "status" as const, label: "Status page" }, { id: "data" as const, label: "Data and demo" }] : []),
+    ...(me.role === "admin" ? [{ id: "users" as const, label: "Users" }, { id: "notify" as const, label: "Notifications" }, { id: "sso" as const, label: "Single sign-on" }, { id: "ai" as const, label: "AI assistant" }, { id: "intel" as const, label: "Integrations" }, { id: "layout" as const, label: "Overview by role" }, { id: "health" as const, label: "System health" }, { id: "backup" as const, label: "Backup and restore" }, { id: "keys" as const, label: "Encryption keys" }, { id: "capacity" as const, label: "Capacity" }, { id: "status" as const, label: "Status page" }, { id: "data" as const, label: "Data and demo" }] : []),
   ];
   return (
     <div className="space-y-6">
@@ -41,7 +42,7 @@ export default function SettingsPage({ me }: { me: Me }) {
       {tab === "notify" && <Notifications />}
       {tab === "sso" && <SsoSettings />}
       {tab === "ai" && <AiSettings />}
-      {tab === "intel" && <VirusTotalSettings />}
+      {tab === "intel" && <Integrations />}
       {tab === "api" && <ApiAccess me={me} />}
       {tab === "health" && <SystemHealth />}
       {tab === "data" && <DataDemo />}

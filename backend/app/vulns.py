@@ -15,6 +15,7 @@ import urllib.request
 NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 CACHE_TTL = 24 * 3600
 MIN_GAP = 6.5  # seconds between live requests: stays under 5 per 30 s
+MIN_GAP_KEYED = 0.7  # with a key: under 50 per 30 s
 TOKEN = re.compile(r"^[a-z0-9][a-z0-9._+~-]{0,63}$")
 _gap_lock = threading.Lock()
 _last_call = [0.0]
@@ -35,14 +36,26 @@ def fetch_nvd(url: str) -> dict:
     if fixture:
         with open(fixture, encoding="utf-8") as f:
             return json.load(f)
+    from . import integrations
+
+    key = integrations.key_anywhere("nvd")  # a free NVD key raises the limit from 5 to 50 requests per 30 seconds, so calls can be closer together
     with _gap_lock:
-        wait = MIN_GAP - (time.time() - _last_call[0])
+        wait = (MIN_GAP_KEYED if key else MIN_GAP) - (time.time() - _last_call[0])
         if wait > 0:
             time.sleep(wait)
         _last_call[0] = time.time()
-    req = urllib.request.Request(url, headers={"User-Agent": "Aegis-security-framework/1.0"})
-    with urllib.request.urlopen(req, timeout=40) as r:
-        return json.loads(r.read())
+    req = urllib.request.Request(url, headers={"User-Agent": "Aegis-security-framework/1.0", **({"apiKey": key} if key else {})})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            data = json.loads(r.read())
+    except Exception as exc:
+        if key:
+            integrations.note("nvd", False, int((time.time() - t0) * 1000), f"{type(exc).__name__}: {exc}")
+        raise
+    if key:
+        integrations.note("nvd", True, int((time.time() - t0) * 1000), "scan")
+    return data
 
 
 def parse(payload: dict) -> list:

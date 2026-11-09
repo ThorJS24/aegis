@@ -3,7 +3,8 @@ import { ArrowLeft, Download, FolderOpen, Play, Printer, ShieldCheck, Siren, Tra
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { CommandConsole, type Ran } from "../components/CommandConsole";
-import { List, PublicRecord, VirusTotalPanel } from "../components/CaseParts";
+import { List, PublicRecord } from "../components/CaseParts";
+import { LookupPanel } from "../components/LookupPanel";
 import { IncidentFiles } from "../components/IncidentFiles";
 import { Objectives } from "../components/Objectives";
 import { QueryBoundary } from "../components/states";
@@ -202,7 +203,7 @@ function Loaded({ ws, me }: { ws: CaseWorkspace; me: Me }) {
       )}
       {tab === "files" && (inc ? <IncidentFiles id={inc.id} files={inc.files} blocked={ws.blocked} canAct={canAct} isAdmin={me.role === "admin"} closed={inc.status === "closed"} caseId={ws.id} />
         : <Card><Empty icon={<FolderOpen size={20} />} title="Start the incident first" hint="Files and scanner results attach to the incident." /></Card>)}
-      {tab === "intel" && <div className="space-y-6"><VirusTotalPanel c={c} /><PublicRecord c={c} /></div>}
+      {tab === "intel" && <div className="space-y-6"><LookupPanel c={c} /><PublicRecord c={c} /></div>}
       {tab === "ref" && <div className="grid lg:grid-cols-2 gap-6 items-start"><List title="How it gets in and spreads" items={c.chain} numbered /><List title="What it does" items={c.effects} /><List title="Removal and recovery" items={c.removal} /><List title="Tools used" items={c.tools} /></div>}
       {tab === "timeline" && (
         <Card>

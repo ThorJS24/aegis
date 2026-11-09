@@ -73,7 +73,7 @@ def main() -> int:
     base = f"http://localhost:{port}"
     keycloak_setup(base + "/api/auth/sso/callback")
     data = tempfile.mkdtemp(prefix="aegis-kc-")
-    srv = subprocess.Popen([sys.executable, str(ROOT / "run.py")], env={**os.environ, "SECUREAPP_DATA": data, "PORT": str(port), "DATABASE_URL": "", "REDIS_URL": "", "SECUREAPP_SIM": "0"},
+    srv = subprocess.Popen([sys.executable, str(ROOT / "run.py")], env={**os.environ, "SECUREAPP_DATA": data, "PORT": str(port), "AEGIS_NO_KEY_FILE": "1", "DATABASE_URL": "", "REDIS_URL": "", "SECUREAPP_SIM": "0"},
                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(60):

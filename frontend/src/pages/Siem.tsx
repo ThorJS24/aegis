@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { BaseRate } from "../components/BaseRate";
 import { DriftCard, LinkChecker, ModelsCard } from "../components/ModelsCard";
+import { IpReputation, isPublicIp } from "../components/IpReputation";
 import { Badge, bandTone, Button, Card, CardHeader, cx, Drawer, Empty, Input, PageHeader, Segmented, Select, Skeleton, Tabs, useToast } from "../components/ui";
 import { get, patch, post } from "../lib/api";
 import { ago, clock, sevBand, sevColor, sevName, utc } from "../lib/format";
@@ -205,6 +206,7 @@ function EventPanel({ ev }: { ev: SiemEvent }) {
       <dl className="grid grid-cols-2 gap-3 text-sm">
         {([["Source", SRC_LABEL[ev.source] ?? ev.source], ["Kind", ev.kind], ["Actor", ev.actor ?? "–"], ["Address", ev.ip ?? "–"]] as const).map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-mono text-xs mt-0.5 break-all">{v}</dd></div>)}
       </dl>
+      <IpReputation ip={ev.ip} />
       <div><div className="text-xs text-muted mb-1.5">Data</div><pre className="font-mono text-[12px] p-3 rounded-lg bg-surface2 border border-line overflow-x-auto whitespace-pre-wrap">{JSON.stringify(ev.data, null, 2)}</pre></div>
     </div>
   );
@@ -222,6 +224,7 @@ function AlertPanel({ id, canAct }: { id: number; canAct: boolean }) {
         <div className="text-xs text-muted mt-1">{a.tactic}{a.technique !== "-" ? ` · ${a.technique}` : ""}</div>
       </div>
       <p className="text-sm leading-relaxed">{a.summary}</p>
+      <IpReputation ip={a.events.find((e) => isPublicIp(e.ip))?.ip ?? a.entity} />
       <div className="rounded-lg border border-line p-4 text-sm"><div className="text-xs font-medium text-muted mb-1">Recommended response</div>{a.action}</div>
       {a.reportable && <div className="rounded-lg border border-high/40 bg-high/5 p-4 text-sm">This type of incident is likely reportable to CERT-In within 6 hours of detection.</div>}
       {a.risk && <div className="text-sm"><span className="text-muted">Linked risk: </span><Link to="/framework/risks" className="text-brand hover:underline">{a.risk.title}</Link></div>}

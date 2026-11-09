@@ -50,7 +50,7 @@ def free_port() -> int:
 
 
 def start_server(port: int, data: str) -> subprocess.Popen:
-    env = {**os.environ, "SECUREAPP_DATA": data, "PORT": str(port), "SECUREAPP_ALLOW_PRIVATE_WEBHOOKS": "1", "SECUREAPP_NVD_FIXTURE": str(ROOT / "tests" / "fixtures" / "nvd_apache_2.4.49.json")}
+    env = {**os.environ, "SECUREAPP_DATA": data, "PORT": str(port), "AEGIS_NO_KEY_FILE": "1", "SECUREAPP_ALLOW_PRIVATE_WEBHOOKS": "1", "SECUREAPP_NVD_FIXTURE": str(ROOT / "tests" / "fixtures" / "nvd_apache_2.4.49.json")}
     p = subprocess.Popen([sys.executable, str(ROOT / "run.py")], env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     import urllib.request
 
@@ -408,6 +408,20 @@ def layout_section(page, ctx, browser, base, out, args, settle, shot):
     check("the signed package downloads as a zip", dl.value.suggested_filename.endswith("-signed.zip"))
     page.goto(base + "/cases"); page.wait_for_load_state("networkidle"); time.sleep(0.6)
     check("the case list shows the case with its progress", page.get_by_text("1 of 9 objectives").first.is_visible())
+
+    print("Integrations")
+    for w, h in ((1280, 800), (390, 844)):
+        ictx = browser.new_context(viewport={"width": w, "height": h}, storage_state=ctx.storage_state(), reduced_motion="reduce")
+        ip = ictx.new_page()
+        ip.goto(base + "/settings"); ip.wait_for_load_state("networkidle"); ip.get_by_role("tab", name="Integrations").click(); time.sleep(1.0)
+        check(f"integrations ({w} wide): every service says what it does and that it has no key yet", ip.get_by_text("What it gives Aegis").count() == 5 and ip.get_by_text("No key", exact=True).count() >= 1)
+        check(f"integrations ({w} wide): nothing to test until a key is added", all(b.is_disabled() for b in ip.get_by_role("button", name="Test connection").all()))
+        bad_audit = ip.evaluate(LAYOUT_AUDIT_JS)
+        check(f"integrations ({w} wide): the page fits", not bad_audit, "; ".join(bad_audit[:4]))
+        if w == 1280:
+            box = ip.get_by_label("Add the NIST NVD key"); box.fill("not a key"); box.press("Enter"); time.sleep(0.8)
+            check("a key in the wrong shape is refused with the service's name", ip.locator("[data-sonner-toast]", has_text="does not look like a NIST NVD key").count() >= 1)
+        ictx.close()
 
     print("Empty and error states")
     page.route("**/api/incidents*", lambda r: r.abort())
@@ -1019,6 +1033,13 @@ def journey(page, ctx, browser, base, out: Path, args):
         for theme in ("dark", "light"):
             if theme == "light":
                 page.get_by_label("Toggle theme").click(); time.sleep(0.4)
+            if theme == "dark":
+                page.goto(base + "/settings"); settle(); page.get_by_role("tab", name="Integrations").click(); time.sleep(0.8)
+            else:
+                page.goto(base + "/settings"); settle(); page.get_by_role("tab", name="Integrations").click(); time.sleep(0.8)
+            page.evaluate(axe)
+            v = page.evaluate(run)
+            check(f"axe {theme}: settings integrations", not v, json.dumps(v))
             for name, path in [("cases", "/cases"), ("case-lab", f"/cases/{axe_case}"), ("case-files", f"/cases/{axe_case}?tab=files"), ("case-intel", f"/cases/{axe_case}?tab=intel"), ("case-timeline", f"/cases/{axe_case}?tab=timeline"), ("case-report", f"/cases/{axe_case}?view=report"), ("malware", "/malware"), ("overview", "/"), ("risks", "/framework/risks"), ("controls", "/framework/controls"), ("compliance", "/framework/compliance"), ("siem", "/siem"),
                                ("legal", "/legal"), ("incidents", "/incidents"), ("assets", "/assets"), ("audit", "/audit"), ("settings", "/settings"),
                                ("frameworks", "/framework/frameworks"), ("policies", "/framework/policies"), ("tasks", "/framework/tasks"), ("treatment", "/framework/treatment"),

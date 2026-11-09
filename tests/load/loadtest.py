@@ -47,6 +47,7 @@ def main():
         port = s.getsockname()[1]
     data = tempfile.mkdtemp(prefix="aegis-load-")
     env = {**os.environ, "SECUREAPP_DATA": data, "PORT": str(port), "SECUREAPP_RATE_LIMIT": "1000000", "SECUREAPP_TRUSTED_IPS": "127.0.0.1"}
+    env = {**env, "AEGIS_NO_KEY_FILE": "1"}
     srv = subprocess.Popen([sys.executable, str(ROOT / "run.py")], env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     base = f"http://127.0.0.1:{port}"
     try:

@@ -18,7 +18,7 @@ from . import audit, config, crypto, db, uploads
 HISTORY_KEY = "key_history"
 POLICY_KEY = "key_policy_days"
 DEFAULT_POLICY_DAYS = 365
-SETTING_TARGETS = [("ai", "api_key", b"ai"), ("notify", "smtp_password", b"smtp"), ("sso", "client_secret", b"sso")]
+SETTING_TARGETS = [("ai", "api_key", b"ai"), ("notify", "smtp_password", b"smtp"), ("sso", "client_secret", b"sso")] + [(f"intel_{p}", "api_key", b"intel") for p in ("virustotal", "abusech", "nvd", "abuseipdb", "otx")]
 
 
 class KeyError_(Exception):

@@ -154,7 +154,8 @@ CREATE TABLE IF NOT EXISTS blocked_uploads (
     id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL REFERENCES incidents(id) ON DELETE CASCADE, name TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, signature TEXT NOT NULL, ts REAL NOT NULL, by TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS idx_blocked_uploads ON blocked_uploads(incident_id);
 CREATE TABLE IF NOT EXISTS hash_lookups (hash TEXT PRIMARY KEY, ts REAL NOT NULL, payload TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS lookup_calls (id INTEGER PRIMARY KEY, ts REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS integration_calls (id INTEGER PRIMARY KEY, provider TEXT NOT NULL, ts REAL NOT NULL, ok INTEGER, ms INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT 'lookup', detail TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS idx_integration_calls ON integration_calls(provider, ts);
 CREATE TABLE IF NOT EXISTS record_history (
     id INTEGER PRIMARY KEY, kind TEXT NOT NULL, rec_id INTEGER NOT NULL, ts REAL NOT NULL, actor TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, changes TEXT NOT NULL DEFAULT '{}');
 CREATE INDEX IF NOT EXISTS idx_history_rec ON record_history(kind, rec_id, id);

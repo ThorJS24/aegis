@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 def _load_key_file() -> None:
     """api-keys.env (git-ignored) holds optional API keys as KEY=value lines. A key already in the environment wins; empty values are skipped."""
     f = ROOT / "api-keys.env"
-    if not f.is_file():
+    if os.environ.get("AEGIS_NO_KEY_FILE") == "1" or not f.is_file():  # the test harnesses set this, so a test server never uses (or spends) real keys
         return
     for line in f.read_text(encoding="utf-8").splitlines():
         line = line.strip()

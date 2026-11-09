@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/explain", tags=["explain"])
 DOMAINS = {
     "Identity": ["users", "sessions", "backup_codes", "passkeys", "sso_identities", "challenges", "api_tokens"],
     "Risk and controls": ["org", "answers", "risk_overrides", "treatments", "exceptions", "soa", "snapshots", "checks", "evidence", "tasks", "policies", "policy_acks", "continuity", "awareness"],
-    "Detection": ["events", "alerts", "incidents", "incident_comments", "incident_files", "cases", "case_actions", "blocked_uploads", "hash_lookups", "lookup_calls", "custom_rules", "playbooks", "playbook_runs", "intel_ips", "blocked_ips", "nonces", "model_drift", "selfchecks"],
+    "Detection": ["events", "alerts", "incidents", "incident_comments", "incident_files", "cases", "case_actions", "blocked_uploads", "hash_lookups", "integration_calls", "custom_rules", "playbooks", "playbook_runs", "intel_ips", "blocked_ips", "nonces", "model_drift", "selfchecks"],
     "Assets and network": ["assets", "devices", "network_nodes", "network_edges", "vendors", "software", "cve_cache", "vuln_status"],
     "Privacy and legal": ["ropa", "dsr", "legal_reviews"],
     "Platform": ["audit", "audit_state", "settings", "report_schedules", "report_log", "webhooks", "webhook_log", "files", "record_history", "live_events", "presence", "history"],

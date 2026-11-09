@@ -9,7 +9,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import audit, cases, crypto, db, demo_samples, intel, uploads
+from . import audit, cases, crypto, db, demo_samples, integrations, intel, uploads
 from .routes_data import _who, record_infected
 from .security import actor, ip_of, require
 
@@ -166,34 +166,62 @@ def sign_report(cid: int, body: ReportIn, request: Request, user=Depends(require
     return Response(buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="aegis-case-{cid}-signed.zip"', "Cache-Control": "no-store"})
 
 
-# ----------------------------------------------------------------------- hash lookups
-@router.get("/intel/status")
-def intel_status(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
-    return intel.status(conn)
+# ----------------------------------------------------------------------- integrations (free API keys) and the lookups built on them
+@router.get("/integrations")
+def integrations_status(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    """Every outside service: what it does, whether a key is set (and where from), how much of its allowance is spent, whether it answers."""
+    return {"services": integrations.status(conn, admin=user["role"] == "admin")}
 
 
 class KeyIn(BaseModel):
-    api_key: str = Field(default="", max_length=80)
+    api_key: str = Field(min_length=1, max_length=200)
 
 
-@router.put("/intel/settings")
-def intel_settings(body: KeyIn, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+@router.put("/integrations/{provider}")
+def integration_set(provider: str, body: KeyIn, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    if provider not in integrations.PROVIDERS:
+        raise HTTPException(404, "Unknown service.")
     try:
-        intel.set_key(conn, body.api_key)
+        integrations.set_key(conn, provider, body.api_key)
     except ValueError as e:
         raise HTTPException(422, str(e))
-    audit.log("settings.virustotal_key", "medium", "VirusTotal key " + ("set" if body.api_key.strip() else "removed"), actor(user), ip_of(request), conn=conn)
-    return intel.status(conn)
+    audit.log("settings.integration_key", "medium", f"{provider} key saved", actor(user), ip_of(request), conn=conn)
+    return {"services": integrations.status(conn, admin=True)}
+
+
+@router.delete("/integrations/{provider}")
+def integration_remove(provider: str, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    if provider not in integrations.PROVIDERS:
+        raise HTTPException(404, "Unknown service.")
+    try:
+        integrations.remove_key(conn, provider)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    audit.log("settings.integration_key", "medium", f"{provider} key removed", actor(user), ip_of(request), conn=conn)
+    return {"services": integrations.status(conn, admin=True)}
+
+
+@router.post("/integrations/{provider}/test")
+def integration_test(provider: str, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    """Ping the service with its key: the cheapest question it can answer. It counts against the service's allowance."""
+    if provider not in integrations.PROVIDERS:
+        raise HTTPException(404, "Unknown service.")
+    try:
+        out = integrations.test(conn, provider)
+    except integrations.LookupError_ as e:
+        raise HTTPException(e.status, str(e))
+    audit.log("settings.integration_test", "info", f"{provider}: {'ok' if out['ok'] else 'failed'}", actor(user), ip_of(request), conn=conn)
+    return out
 
 
 @router.get("/intel/cached/{h}")
 def intel_cached(h: str, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
-    """What the server already knows about a hash. Never calls out, so anyone who can read a case can read it into a report."""
+    """What the server already knows about a hash (VirusTotal at the top level, the other sources under `others`). Never calls out, so anyone who can read a case can read it into a report."""
     try:
         h = intel.valid(h)
     except intel.LookupError_ as e:
         raise HTTPException(e.status, str(e))
-    return intel.cached(conn, h) or {"found": None}
+    return {**(intel.cached(conn, h) or {"found": None}), "others": integrations.cached_all(conn, h)}
 
 
 @router.get("/intel/hash/{h}")
@@ -206,3 +234,33 @@ def intel_hash(h: str, request: Request, refresh: bool = False, user=Depends(req
     if out.get("configured") and not out.get("cached"):
         audit.log("intel.lookup", "info", f"VirusTotal lookup {h[:16]}", actor(user), ip_of(request), conn=conn)
     return out
+
+
+@router.get("/intel/more/{h}")
+def intel_more(h: str, refresh: bool = False, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+    """The same hash on the other configured sources (MalwareBazaar, OTX). One source failing does not hide the others."""
+    try:
+        h = integrations.valid_hash(h)
+    except integrations.LookupError_ as e:
+        raise HTTPException(e.status, str(e))
+    out = {}
+    for name, fn in (("abusech", integrations.malwarebazaar), ("otx", integrations.otx_hash)):
+        if not integrations.api_key(conn, name)[0]:
+            out[name] = {"configured": False}
+            continue
+        try:
+            out[name] = {"configured": True, **fn(conn, h, refresh)}
+        except integrations.LookupError_ as e:
+            out[name] = {"configured": True, "error": str(e), "status": e.status}
+    return out
+
+
+@router.get("/intel/ip/{ip}")
+def intel_ip(ip: str, refresh: bool = False, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+    """AbuseIPDB's view of a public address. Private and reserved addresses are refused before anything is sent."""
+    try:
+        return {"configured": True, **integrations.ip_reputation(conn, ip, refresh)}
+    except integrations.LookupError_ as e:
+        if e.status == 409:
+            return {"configured": False}
+        raise HTTPException(e.status, str(e))

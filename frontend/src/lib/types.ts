@@ -207,3 +207,16 @@ export interface HashLookup {
   type?: string | null; size?: number | null; first_seen?: number | null; last_analysis?: number | null; tags?: string[]; vendors?: { engine: string; result: string }[]; vendors_total?: number; sha256?: string | null;
 }
 export interface IntelStatus { configured: boolean; from_environment: boolean; provider: string; per_minute: number; per_day: number }
+
+export interface Service {
+  id: string; name: string; summary: string; provides: string[]; used_in: string[]; limits: string; get_key_url: string; env: string;
+  configured: boolean; source: "stored" | "environment" | null; also_in_environment: boolean; key_hint: string | null; health: "working" | "failing" | "untested" | "not_set";
+  usage: { minute_used: number; minute_limit: number; day_used: number; day_limit: number | null; day_left: number | null };
+  provider_quota: { limit: number; used: number; left: number; period: string; from: string; at: number } | null;
+  last: { ts: number; ok: number; ms: number; kind: string; detail: string } | null; last_test: { ts: number; ok: number; detail: string } | null;
+}
+export interface OtherSources {
+  abusech?: { configured: boolean; error?: string; found?: boolean; signature?: string | null; file_type?: string | null; file_name?: string | null; first_seen?: string | null; delivery?: string | null; tags?: string[]; link?: string; cached?: boolean };
+  otx?: { configured: boolean; error?: string; found?: boolean; pulses?: number; pulse_names?: string[]; tags?: string[]; link?: string; cached?: boolean };
+}
+export interface IpRep { configured: boolean; found?: boolean; ip?: string; score?: number; reports?: number; country?: string | null; isp?: string | null; usage?: string | null; tor?: boolean; last_reported?: string | null; link?: string; cached?: boolean }
