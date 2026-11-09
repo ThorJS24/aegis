@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Siren } from "lucide-react";
+import { Check, FolderOpen, Siren } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { IncidentFiles } from "../components/IncidentFiles";
@@ -125,6 +125,7 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
           <div className="flex items-center gap-3 flex-wrap"><Input aria-label="Assignee" defaultValue={inc.assignee} key={inc.id + inc.assignee} disabled={!canAct} placeholder="Assign to…" maxLength={40} className="h-8 w-36 text-xs" onBlur={(e) => e.target.value !== inc.assignee && upd.mutate({ assignee: e.target.value, rev: inc.rev })} />
           <HistoryButton name={`incident ${inc.id}`} onClick={() => setHist(true)} />
           {isAdmin && <Button size="sm" variant="ghost" onClick={() => setGone(true)}>Delete</Button>}
+          {inc.case && <Link to={`/cases/${inc.case.id}`}><Button size="sm" icon={<FolderOpen size={13} />}>Open the case</Button></Link>}
           <Link to={`/legal?incident=${inc.id}`}><Button size="sm">Legal guidance</Button></Link>
           <Segmented value={inc.status} onChange={(s) => canAct && upd.mutate({ status: s })} options={[{ value: "open", label: "Open" }, { value: "contained", label: "Contained" }, { value: "closed", label: "Closed" }]} className={canAct ? "" : "pointer-events-none opacity-70"} /></div>
         </div>
@@ -187,7 +188,7 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
           <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setGone(false)}>Cancel</Button><Button type="submit" variant="danger" loading={remove.isPending} disabled={why.trim().length < 5}>Delete incident</Button></div>
         </form>
       </Modal>
-      <IncidentFiles id={inc.id} files={inc.attachments ?? []} canAct={canAct} isAdmin={isAdmin} closed={inc.status === "closed"} />
+      <IncidentFiles id={inc.id} files={inc.attachments ?? []} canAct={canAct} isAdmin={isAdmin} closed={inc.status === "closed"} blocked={inc.blocked ?? []} caseId={inc.case?.id} />
       <Card className="p-6">
         <h3 className="font-semibold mb-4">Discussion</h3>
         {inc.comments.length === 0 ? <p className="text-sm text-muted mb-4">No comments yet.</p> : (

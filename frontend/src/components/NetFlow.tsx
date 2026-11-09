@@ -18,13 +18,13 @@ function NetNodeView({ data, selected }: NodeProps<NNode>) {
   return (
     <div className={cx("relative rounded-lg border bg-surface pl-2 pr-3 py-2 min-w-44 shadow-sm flex items-center gap-2.5", selected ? "border-brand" : "border-line", data.flagged && "ring-2 ring-crit")} style={{ borderLeft: `4px solid ${ZONE_COLOR[data.zone] ?? "var(--line)"}`, ...(ring ? { outline: `3px solid ${ring}`, outlineOffset: 2 } : {}) }}>
       {ring && <span className="absolute -top-2.5 right-2 px-1.5 h-4 rounded text-[10px] font-semibold text-[var(--on-brand)] grid place-items-center" style={{ background: ring }}>{PLAY_TEXT[data.play!]}</span>}
-      <Handle type="target" position={Position.Left} className="!bg-muted !size-2" style={{ transform: "translate(0, -50%)" }} />
+      <Handle type="target" position={Position.Left} className="!bg-muted !size-2" />
       <DeviceGlyph kind={data.kind} size={34} led={data.led} className="text-ink" />
       <div className="min-w-0">
         <div className="text-[13px] font-medium leading-tight">{data.label}</div>
         <div className="text-[11px] text-muted mt-0.5">{data.kindLabel} · {data.zoneLabel}</div>
       </div>
-      <Handle type="source" position={Position.Right} className="!bg-muted !size-2" style={{ transform: "translate(0, -50%)" }} />
+      <Handle type="source" position={Position.Right} className="!bg-muted !size-2" />
     </div>
   );
 }

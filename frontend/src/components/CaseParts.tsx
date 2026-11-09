@@ -84,7 +84,7 @@ export function VirusTotalPanel({ c, defaultHash }: { c: Case; defaultHash?: str
   return (
     <Card>
       <CardHeader title="VirusTotal" sub={live ? "Looked up by the server with its own key. Only the hash leaves; answers are cached for a day and lookups are rate limited." : "Paste any MD5, SHA-1 or SHA-256. The file itself is never needed."}
-        action={<a href={vtUrl(h.trim() || c.sha256 || "")} target="_blank" rel="noreferrer" className={`inline-flex items-center gap-1.5 text-sm text-brand hover:underline ${ok ? "" : "pointer-events-none opacity-50"}`}>Open in VirusTotal <ExternalLink size={14} aria-hidden /></a>} />
+        action={ok ? <a href={vtUrl(h.trim())} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-brand hover:underline">Open in VirusTotal <ExternalLink size={14} aria-hidden /></a> : undefined} />
       <div className="px-5 pb-4 flex flex-wrap items-center gap-3">
         <Input className="flex-1 min-w-60 font-mono text-xs" value={h} onChange={(e) => { setH(e.target.value); setRes(null); }} placeholder="a 32, 40 or 64 digit hash" aria-label="Hash to look up" spellCheck={false} />
         {live && can && <Button variant="primary" loading={look.isPending} disabled={!ok} onClick={() => look.mutate(false)}>Look up</Button>}

@@ -34,16 +34,16 @@ export default function Siem({ me }: { me: Me }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="SIEM" sub="Events from web, IoT, mail, cloud, network, payments and this application. Detection rules, attack-chain correlation and models trained on public datasets raise alerts mapped to MITRE ATT&CK."
+      <PageHeader title="SIEM" sub="Events from web, IoT, mail, cloud, network, payments, endpoints and this application. Detection rules, attack-chain correlation and models trained on public datasets raise alerts mapped to MITRE ATT&CK."
         actions={<Button variant="outline" icon={live.paused ? <Play size={14} /> : <Pause size={14} />} onClick={() => live.setPaused(!live.paused)}>{live.paused ? "Resume stream" : "Pause stream"}</Button>} />
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+      <div className="grid grid-cols-3 sm:grid-cols-5 xl:grid-cols-9 gap-2 sm:gap-3">
         {Object.keys(SRC_LABEL).map((s) => {
           const seen = stats?.last_seen[s], fresh = seen && Date.now() / 1000 - seen < 60;
           return (
-            <div key={s} className="card p-3">
+            <div key={s} className="card p-2.5 sm:p-3 min-w-0">
               <div className="flex items-center justify-between text-xs text-muted"><span>{SRC_LABEL[s]}</span><span className={cx("size-1.5 rounded-full", fresh ? "bg-low live-dot" : "bg-line")} /></div>
               <div className="text-xl font-semibold num mt-1">{stats?.by_source[s] ?? 0}</div>
-              <div className="text-xs text-muted">last 15 min</div>
+              <div className="text-xs text-muted truncate"><span className="sm:hidden">15 min</span><span className="max-sm:hidden">last 15 min</span></div>
             </div>
           );
         })}

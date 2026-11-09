@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Download, FolderOpen, Play, Printer, Siren } from "lucide-react";
+import { ArrowLeft, Download, FolderOpen, Play, Printer, ShieldCheck, Siren, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { CommandConsole, type Ran } from "../components/CommandConsole";
@@ -7,8 +7,8 @@ import { List, PublicRecord, VirusTotalPanel } from "../components/CaseParts";
 import { IncidentFiles } from "../components/IncidentFiles";
 import { Objectives } from "../components/Objectives";
 import { QueryBoundary } from "../components/states";
-import { Badge, bandTone, Bar, Button, Card, CardHeader, Empty, PageHeader, Segmented, Skeleton, Tabs, Textarea, useToast } from "../components/ui";
-import { get, patch, post } from "../lib/api";
+import { Badge, bandTone, Bar, Button, Card, CardHeader, Empty, Modal, PageHeader, Segmented, Skeleton, Tabs, Textarea, useToast } from "../components/ui";
+import { del, get, patch, post, saveAs } from "../lib/api";
 import { buildReport, type Report, toMarkdown } from "../lib/caseReport";
 import { countdown, dateTime, sevBand, utc } from "../lib/format";
 import { adopt } from "../lib/labStore";
@@ -17,6 +17,9 @@ import { type Case, caseById, CASES } from "../lib/malwareCase";
 import { met, objectivesFor } from "../lib/objectives";
 import { useNow } from "../lib/state";
 import type { CaseSummary, CaseWorkspace, HashLookup, Me } from "../lib/types";
+
+/** What the server already knows about the case's sample, so a report does not depend on a lookup made in this browser tab. */
+const useCachedVt = (sha?: string) => useQuery({ queryKey: ["vt-cached", sha], enabled: !!sha, staleTime: 30_000, queryFn: () => get<HashLookup & { found: boolean | null }>(`/api/intel/cached/${sha}`) }).data ?? null;
 
 const KIND_LABEL = Object.fromEntries(CASES.map((c) => [c.id, c.label]));
 
@@ -133,7 +136,13 @@ function Loaded({ ws, me }: { ws: CaseWorkspace; me: Me }) {
   };
   const onReset = () => { if (canAct) post(`/api/cases/${ws.id}/lab/reset`).then(() => qc.invalidateQueries({ queryKey: ["case", ws.id] })).catch((e) => toast((e as Error).message, "error")); };
 
-  const vt = qc.getQueryData<HashLookup>(["vt", c.sha256]) ?? null;
+  const vt = useCachedVt(c.sha256);
+  const [gone, setGone] = useState(false);
+  const sign = useMutation({
+    mutationFn: () => saveAs(`/api/cases/${ws.id}/report/sign`, { method: "POST", body: { markdown: toMarkdown(buildReport(ws, c, vt)) } }),
+    onSuccess: (name) => toast(`Signed and saved as ${name}`, "ok"), onError: (e) => toast((e as Error).message, "error"),
+  });
+  const remove = useMutation({ mutationFn: () => del(`/api/cases/${ws.id}`), onSuccess: () => { refresh(); toast("Case deleted", "ok"); nav("/cases"); }, onError: (e) => toast((e as Error).message, "error") });
   const doneN = Object.keys(ws.objectives).length;
   const download = () => {
     const report = buildReport(ws, c, vt);
@@ -150,6 +159,8 @@ function Loaded({ ws, me }: { ws: CaseWorkspace; me: Me }) {
         actions={<div className="flex flex-wrap items-center gap-2">
           <Button icon={<Download size={14} />} onClick={download}>Report (.md)</Button>
           <Button icon={<Printer size={14} />} onClick={() => nav(`/cases/${ws.id}?view=report`)}>Print or save as PDF</Button>
+          {canAct && <Button icon={<ShieldCheck size={14} />} loading={sign.isPending} onClick={() => sign.mutate()} title="A zip with the report, a signature from this server's key, the public key and how to verify it offline">Signed package (.zip)</Button>}
+          {me.role === "admin" && <Button variant="ghost" icon={<Trash2 size={14} />} onClick={() => setGone(true)}>Delete</Button>}
           {canAct && <Segmented value={ws.status} onChange={(s) => upd.mutate({ status: s })} options={[{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }]} />}
         </div>} />
 
@@ -160,7 +171,7 @@ function Loaded({ ws, me }: { ws: CaseWorkspace; me: Me }) {
           {canAct ? <Button variant="primary" icon={<Play size={14} />} loading={start.isPending} onClick={() => start.mutate()}>Start the incident</Button> : <span className="text-sm text-muted">An analyst can start it.</span>}
         </Card>
       ) : (
-        <Card className="p-5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-5">
+        <Card className="p-5 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-x-5 gap-y-4">
           <div><div className="text-xs text-muted">Incident</div>
             <div className="mt-0.5 flex items-center gap-2"><Badge tone={bandTone(sevBand(inc.severity))} className="capitalize">{sevBand(inc.severity)}</Badge><Badge className="capitalize">{inc.status}</Badge></div>
             <Link to={`/incidents/${inc.id}`} className="text-sm text-brand hover:underline inline-flex items-center gap-1 mt-1"><Siren size={13} aria-hidden />#{inc.id}, open the incident</Link></div>
@@ -171,6 +182,10 @@ function Loaded({ ws, me }: { ws: CaseWorkspace; me: Me }) {
         </Card>
       )}
 
+      <Modal open={gone} onClose={() => setGone(false)} title={`Delete ${ws.title}?`}>
+        <p className="text-sm text-muted leading-relaxed">The case, its lab state and its timeline are removed. The incident it opened, its alerts and any files stay where they are, because they are records in their own right. The deletion is written to the audit trail.</p>
+        <div className="flex justify-end gap-2 mt-4"><Button variant="ghost" onClick={() => setGone(false)}>Cancel</Button><Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>Delete case</Button></div>
+      </Modal>
       <Tabs<Tab> value={tab} onChange={(t) => setParams({ tab: t }, { replace: true })} tabs={[
         { id: "lab", label: "Lab" }, { id: "files", label: "Files", count: (inc?.files.length ?? 0) + ws.blocked.length || undefined }, { id: "intel", label: "Hash lookup" },
         { id: "ref", label: "Reference" }, { id: "timeline", label: "Timeline", count: ws.timeline.length }, { id: "notes", label: "Notes" },
@@ -218,13 +233,19 @@ function Loaded({ ws, me }: { ws: CaseWorkspace; me: Me }) {
 
 function ReportPage({ id }: { id: number }) {
   const q = useQuery({ queryKey: ["case", id], queryFn: () => get<CaseWorkspace>(`/api/cases/${id}`) });
-  const qc = useQueryClient();
   return (
     <QueryBoundary query={q} empty={{ title: "Case not found" }} skeleton={<Skeleton className="h-96" />}>
       {(ws) => {
         const c = caseById(ws.kind);
-        const r: Report = buildReport(ws, c, qc.getQueryData<HashLookup>(["vt", c.sha256]) ?? null);
-        return (
+        return <PrintableReport ws={ws} c={c} id={id} />;
+      }}
+    </QueryBoundary>
+  );
+}
+
+function PrintableReport({ ws, c, id }: { ws: CaseWorkspace; c: Case; id: number }) {
+  const r: Report = buildReport(ws, c, useCachedVt(c.sha256));
+  return (
           <article className="max-w-4xl space-y-6">
             <div className="flex items-center justify-between gap-3 no-print"><Link to={`/cases/${id}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink"><ArrowLeft size={14} aria-hidden />Back to the case</Link><Button icon={<Printer size={14} />} variant="primary" onClick={() => window.print()}>Print or save as PDF</Button></div>
             <header><h1 className="text-2xl font-semibold tracking-tight">{r.title}</h1><p className="text-sm text-muted mt-1">{r.sub}</p></header>
@@ -243,8 +264,5 @@ function ReportPage({ id }: { id: number }) {
               </section>
             ))}
           </article>
-        );
-      }}
-    </QueryBoundary>
   );
 }

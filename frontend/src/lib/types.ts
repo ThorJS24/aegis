@@ -59,7 +59,7 @@ export interface Incident {
   certin_reported: number | null; dpdp_reported: number | null; notes: string; progress?: number; rev?: number;
 }
 export interface IncidentDetail extends Incident {
-  checklist: ChecklistItem[]; alerts: Alert[]; timeline: SiemEvent[]; comments: Comment[]; attachments: IncidentFile[];
+  checklist: ChecklistItem[]; alerts: Alert[]; timeline: SiemEvent[]; comments: Comment[]; attachments: IncidentFile[]; case?: { id: number; title: string } | null; blocked?: BlockedUpload[];
 }
 export interface IncidentFile { id: number; name: string; size: number; sha256: string; scanned: string; note: string; added: number; by: string }
 export interface HistoryEntry { id: number; ts: number; actor: string; action: "created" | "updated" | "deleted" | "restored"; changes: Record<string, unknown> }

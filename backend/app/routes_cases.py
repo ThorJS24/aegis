@@ -1,15 +1,20 @@
 """Case workspaces and hash lookups. See cases.py and intel.py."""
+import hashlib
+import io
+import json
 import time
+import zipfile
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import audit, cases, db, demo_samples, intel, uploads
+from . import audit, cases, crypto, db, demo_samples, intel, uploads
 from .routes_data import _who, record_infected
 from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api", tags=["cases"])
+NL = chr(10)
 
 
 def _case(conn, cid: int) -> dict:
@@ -131,6 +136,36 @@ def scanner_test(cid: int, request: Request, user=Depends(require("analyst")), c
     return {"result": "clean"}
 
 
+class ReportIn(BaseModel):
+    markdown: str = Field(min_length=20, max_length=400_000)
+
+
+@router.post("/cases/{cid}/report/sign")
+def sign_report(cid: int, body: ReportIn, request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+    """Seal a case write-up: the server signs who asked, when, which case and the SHA-256 of the text with the same Ed25519 key as the main report.
+    The package holds the text, the signature, the public key and the steps to check it offline. It proves the text is unchanged since it was
+    signed and by whom; it does not vouch that the analysis is right."""
+    c = _case(conn, cid)
+    text = body.markdown.encode("utf-8")
+    seal = {"case_id": c["id"], "case_title": c["title"], "signed_by": _who(user), "signed_at": time.time(), "markdown_sha256": hashlib.sha256(text).hexdigest()}
+    canonical = json.dumps(seal, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(canonical.encode()).hexdigest()
+    signature = crypto.sign(digest.encode())
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("case-report.md", text)
+        z.writestr("seal.json", canonical)
+        z.writestr("signature.json", json.dumps({"algorithm": "Ed25519", "signed": "SHA-256 hex digest of seal.json (as UTF-8 text)", "digest": digest, "signature": signature, "key_fingerprint": crypto.key_fingerprint()}, indent=2))
+        z.writestr("public-key.pem", crypto.public_key_pem())
+        z.writestr("VERIFY.txt", NL.join([
+            "1. SHA-256 of case-report.md must equal markdown_sha256 inside seal.json.",
+            "2. SHA-256 of seal.json (UTF-8 text) must equal the digest in signature.json.",
+            "3. The Ed25519 signature (base64url) must verify over the digest text using public-key.pem.",
+            "Any change to the report, the seal, the digest or the signature makes a step fail.", ""]))
+    audit.log("case.report_signed", "info", f"case {cid} report sha256={seal['markdown_sha256'][:16]}", actor(user), ip_of(request), conn=conn)
+    return Response(buf.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="aegis-case-{cid}-signed.zip"', "Cache-Control": "no-store"})
+
+
 # ----------------------------------------------------------------------- hash lookups
 @router.get("/intel/status")
 def intel_status(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
@@ -149,6 +184,16 @@ def intel_settings(body: KeyIn, request: Request, user=Depends(require("admin"))
         raise HTTPException(422, str(e))
     audit.log("settings.virustotal_key", "medium", "VirusTotal key " + ("set" if body.api_key.strip() else "removed"), actor(user), ip_of(request), conn=conn)
     return intel.status(conn)
+
+
+@router.get("/intel/cached/{h}")
+def intel_cached(h: str, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    """What the server already knows about a hash. Never calls out, so anyone who can read a case can read it into a report."""
+    try:
+        h = intel.valid(h)
+    except intel.LookupError_ as e:
+        raise HTTPException(e.status, str(e))
+    return intel.cached(conn, h) or {"found": None}
 
 
 @router.get("/intel/hash/{h}")

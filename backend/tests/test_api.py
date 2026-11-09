@@ -2755,6 +2755,41 @@ class T29Cases(Base):
         detail = self.client.get(f"/api/incidents/{inc['id']}").json()
         self.assertEqual(detail["case"]["id"], cid)
 
+    def test_a_run_of_identical_events_is_one_line_on_the_case_timeline(self):
+        cid = self._case()
+        self.client.post(f"/api/cases/{cid}/start", headers=self.h)
+        texts = [t["text"] for t in self.client.get(f"/api/cases/{cid}").json()["timeline"] if t["kind"] == "event"]
+        self.assertLess(len(texts), 8)
+        self.assertTrue(any("more like it" in t for t in texts))
+
+    def test_an_admin_can_delete_a_case_and_it_leaves_the_list(self):
+        cid = self._case("other")
+        self.assertEqual(self.client.delete(f"/api/cases/{cid}", headers=self.h).status_code, 200)
+        self.assertEqual(self.client.get(f"/api/cases/{cid}").status_code, 404)
+        self.assertNotIn(cid, [c["id"] for c in self.client.get("/api/cases").json()["cases"]])
+
+    def test_a_signed_case_report_verifies_offline_and_breaks_when_edited(self):
+        import base64
+        import hashlib
+        import io
+        import zipfile
+
+        from cryptography.hazmat.primitives.serialization import load_pem_public_key
+
+        cid = self._case("other")
+        md = chr(10).join(["# Case report", "", "net use * /delete /y; cat /etc/passwd | grep root", ""])
+        r = self.client.post(f"/api/cases/{cid}/report/sign", headers=self.h, json={"markdown": md})
+        self.assertEqual(r.status_code, 200, r.text)
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+        seal, sig = z.read("seal.json"), json.loads(z.read("signature.json"))
+        self.assertEqual(json.loads(seal)["markdown_sha256"], hashlib.sha256(z.read("case-report.md")).hexdigest())
+        self.assertEqual(hashlib.sha256(seal).hexdigest(), sig["digest"])
+        key = load_pem_public_key(z.read("public-key.pem"))
+        pad = sig["signature"] + "=" * (-len(sig["signature"]) % 4)
+        key.verify(base64.urlsafe_b64decode(pad), sig["digest"].encode())  # raises if it does not verify
+        self.assertNotEqual(json.loads(seal)["markdown_sha256"], hashlib.sha256(z.read("case-report.md") + b"x").hexdigest())
+        self.assertIn("case.report_signed", [e["event"] for e in self.client.get("/api/audit?limit=20").json()["rows"]])
+
     def test_other_case_types_raise_their_own_alerts(self):
         for kind, rule in (("emotet", "persistence"), ("mirai", "telnet_scan")):
             cid = self._case(kind)
@@ -2919,6 +2954,16 @@ class T30HashLookup(Base):
         self.assertEqual(r.status_code, 429)
         self.assertEqual(len(self.calls), 2)  # refused before calling out
         self.assertEqual(self.client.get(f"/api/intel/hash/{self.SHA}").status_code, 200)  # a cached hash is still answered
+
+    def test_a_report_can_read_what_the_server_already_knows_without_calling_out(self):
+        self.enrol_mfa()
+        self.assertEqual(self.client.get(f"/api/intel/cached/{self.SHA}").json(), {"found": None})
+        self.client.put("/api/intel/settings", headers=self.h, json={"api_key": "cd" * 32})
+        self.client.get(f"/api/intel/hash/{self.SHA}")
+        n = len(self.calls)
+        got = self.client.get(f"/api/intel/cached/{self.SHA}").json()
+        self.assertEqual((got["found"], got["detections"]), (True, 61))
+        self.assertEqual(len(self.calls), n)
 
     def test_only_hashes_are_accepted(self):
         self.enrol_mfa()

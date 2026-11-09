@@ -139,8 +139,16 @@ def workspace(conn, case: dict) -> dict:
                 ids += json.loads(a["event_ids"])
             if ids:
                 marks = ",".join("?" * len(ids))
-                for e in db.rows(conn, f"SELECT id,ts,source,msg FROM events WHERE id IN ({marks}) ORDER BY ts", ids):
-                    timeline.append({"ts": e["ts"], "kind": "event", "text": f"{e['msg']}", "source": e["source"]})
+                run: dict | None = None
+                for e in db.rows(conn, f"SELECT id,ts,source,kind,msg FROM events WHERE id IN ({marks}) ORDER BY ts", ids):
+                    if run and run["k"] == e["kind"] and e["ts"] - run["last"] < 120:  # 700 renames are one fact, not 700 lines
+                        run["n"] += 1
+                        run["last"] = e["ts"]
+                        run["item"]["text"] = f"{run['first']} (and {run['n'] - 1} more like it; the alert's summary has the full count)"
+                        continue
+                    item = {"ts": e["ts"], "kind": "event", "text": e["msg"], "source": e["source"]}
+                    timeline.append(item)
+                    run = {"k": e["kind"], "n": 1, "last": e["ts"], "item": item, "first": e["msg"]}
     for a in db.rows(conn, "SELECT ts,kind,text,sh,by FROM case_actions WHERE case_id=? ORDER BY id", (case["id"],)):
         timeline.append({"ts": a["ts"], "kind": a["kind"], "text": a["text"], "sh": a["sh"], "by": a["by"]})
     for b in blocked:

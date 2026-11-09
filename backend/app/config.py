@@ -46,7 +46,7 @@ CONTENT_PATHS = {"/api/siem/import"}
 
 def is_content_path(path: str) -> bool:
     """The case lab saves what an analyst typed into an emulated terminal (net use, sc stop, grep ... | ...). It is stored and shown, never run."""
-    return path in CONTENT_PATHS or (path.startswith("/api/cases/") and path.endswith("/lab"))
+    return path in CONTENT_PATHS or (path.startswith("/api/cases/") and path.endswith(("/lab", "/report/sign")))
 
 CERTIN_HOURS = 6
 DPDP_REPORT_HOURS = 72

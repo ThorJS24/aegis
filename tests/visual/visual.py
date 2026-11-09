@@ -34,9 +34,9 @@ PAGES = [("crosswalk", "/framework/frameworks"), ("soa", "/framework/soa"), ("ch
          ("email", "/email"), ("policies", "/framework/policies"), ("procedures", "/framework/procedures"),
          ("learn", "/learn"), ("arch-crypto", "/architecture?open=crypto"), ("arch-shield", "/architecture?open=shield"),
          ("design", "/design"), ("scope", "/scope"), ("network", "/network"), ("controls", "/framework/controls"), ("risks", "/framework/risks"),
-         ("legal", "/legal"), ("privacy", "/privacy"), ("settings", "/settings")]
+         ("legal", "/legal"), ("privacy", "/privacy"), ("settings", "/settings"), ("cases", "/cases"), ("malware", "/malware")]
 PHONE_PAGES = [("design", "/design"), ("scope", "/scope"), ("network", "/network"), ("controls", "/framework/controls"), ("legal", "/legal"),
-               ("registers", "/registers/consent"), ("policies", "/framework/policies"), ("email", "/email"), ("checklists", "/framework/checklists")]
+               ("registers", "/registers/consent"), ("policies", "/framework/policies"), ("email", "/email"), ("checklists", "/framework/checklists"), ("cases", "/cases"), ("malware", "/malware")]
 
 
 def main() -> int:
@@ -89,7 +89,15 @@ def main() -> int:
                         # live alert toasts arrive at random moments and are not part of the page being compared
                         page.evaluate("document.querySelectorAll('[data-sonner-toaster]').forEach(e => { e.style.display = 'none'; })")
                         shot = Path(tempfile.mkdtemp()) / "now.png"
-                        page.screenshot(path=str(shot), full_page=False, animations="disabled", caret="initial")
+                        # pages that fit or lay themselves out (the network map) settle a moment after load: shoot until two frames in a row are identical
+                        last = b""
+                        for _ in range(8):
+                            page.screenshot(path=str(shot), full_page=False, animations="disabled", caret="initial")
+                            frame = shot.read_bytes()
+                            if frame == last:
+                                break
+                            last = frame
+                            time.sleep(0.5)
                         target = BASE_DIR / f"{name}{label}-{theme}.png"
                         taken += 1
                         if a.update or not target.exists():

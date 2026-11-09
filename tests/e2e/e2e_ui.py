@@ -403,6 +403,9 @@ def layout_section(page, ctx, browser, base, out, args, settle, shot):
     with page.expect_download() as dl:
         page.get_by_role("button", name="Report (.md)").click()
     check("the report downloads as a markdown file", dl.value.suggested_filename.endswith(".md"))
+    with page.expect_download() as dl:
+        page.get_by_role("button", name="Signed package (.zip)").click()
+    check("the signed package downloads as a zip", dl.value.suggested_filename.endswith("-signed.zip"))
     page.goto(base + "/cases"); page.wait_for_load_state("networkidle"); time.sleep(0.6)
     check("the case list shows the case with its progress", page.get_by_text("1 of 9 objectives").first.is_visible())
 
@@ -1009,10 +1012,12 @@ def journey(page, ctx, browser, base, out: Path, args):
         print("Accessibility (axe-core, WCAG 2.1 A/AA)")
         axe = AXE.read_text(encoding="utf-8")
         run = "axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}}).then(r=>r.violations.map(v=>({id:v.id,impact:v.impact,n:v.nodes.length,nodes:v.nodes.slice(0,3).map(n=>n.target.join(' ')+' '+(n.any[0]?JSON.stringify(n.any[0].data):''))})))"
+        axe_case = page.evaluate("""async () => { const me = await (await fetch('/api/auth/me')).json(); const h = { 'content-type': 'application/json', 'x-requested-with': 'aegis', 'x-csrf-token': me.csrf };
+            const c = await (await fetch('/api/cases', { method: 'POST', headers: h, body: JSON.stringify({ kind: 'mirai' }) })).json(); await fetch('/api/cases/' + c.id + '/start', { method: 'POST', headers: h }); return c.id; }""")
         for theme in ("dark", "light"):
             if theme == "light":
                 page.get_by_label("Toggle theme").click(); time.sleep(0.4)
-            for name, path in [("overview", "/"), ("risks", "/framework/risks"), ("controls", "/framework/controls"), ("compliance", "/framework/compliance"), ("siem", "/siem"),
+            for name, path in [("cases", "/cases"), ("case-lab", f"/cases/{axe_case}"), ("case-files", f"/cases/{axe_case}?tab=files"), ("case-intel", f"/cases/{axe_case}?tab=intel"), ("case-timeline", f"/cases/{axe_case}?tab=timeline"), ("case-report", f"/cases/{axe_case}?view=report"), ("malware", "/malware"), ("overview", "/"), ("risks", "/framework/risks"), ("controls", "/framework/controls"), ("compliance", "/framework/compliance"), ("siem", "/siem"),
                                ("legal", "/legal"), ("incidents", "/incidents"), ("assets", "/assets"), ("audit", "/audit"), ("settings", "/settings"),
                                ("frameworks", "/framework/frameworks"), ("policies", "/framework/policies"), ("tasks", "/framework/tasks"), ("treatment", "/framework/treatment"),
                                ("awareness", "/framework/awareness"), ("continuity", "/framework/continuity"), ("checklists", "/framework/checklists"), ("metrics", "/framework/metrics"),

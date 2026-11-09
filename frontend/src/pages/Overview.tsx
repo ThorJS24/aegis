@@ -211,7 +211,8 @@ export default function Overview({ me }: { me?: Me }) {
   return (
     <div className="space-y-6">
       <PageHeader title="Overview" sub={<>{o.org.name}{kind ? ` · ${kind}` : ""} · {o.assessed} of {o.controls_total} controls assessed</>}
-        actions={<div className="flex flex-wrap items-center justify-end gap-2">{me && me.role !== "viewer" && <Button variant="outline" icon={<Play size={14} />} onClick={() => setDemo(true)}>Guided demo</Button>}<Link to="/learn"><Button variant="ghost" icon={<Compass size={14} />}>Walkthrough</Button></Link><Button variant="ghost" icon={<LayoutDashboard size={15} />} onClick={() => setCustomise(true)}>Customise</Button><Link to="/framework/controls"><Button variant="outline">Update assessment</Button></Link></div>} />
+        actions={<div className="flex flex-wrap items-center justify-start sm:justify-end gap-2">{me && me.role !== "viewer" && <Button variant="outline" icon={<Play size={14} />} onClick={() => setDemo(true)}>Guided demo</Button>}<Link to="/learn"><Button variant="ghost" icon={<Compass size={14} />}>Walkthrough</Button></Link><Button variant="ghost" icon={<LayoutDashboard size={15} />} onClick={() => setCustomise(true)}>Customise</Button><Link to="/framework/controls"><Button variant="outline">Update assessment</Button></Link></div>} />
+      {layout.hidden.includes("urgent") ? null : parts.urgent}
       {me && <FocusStrip role={me.role} />}
       {me && <GettingStarted me={me} overview={o} />}
       <NumbersMethod />
@@ -223,7 +224,7 @@ export default function Overview({ me }: { me?: Me }) {
           {nudge.residual_delta !== 0 && <span className="text-muted num">· remaining risk {nudge.residual_delta > 0 ? "+" : ""}{nudge.residual_delta} points</span>}
         </div>
       )}
-      {layout.order.filter((id) => !layout.hidden.includes(id)).map((id) => <Fragment key={id}>{parts[id]}</Fragment>)}
+      {layout.order.filter((id) => id !== "urgent" && !layout.hidden.includes(id)).map((id) => <Fragment key={id}>{parts[id]}</Fragment>)}
       {layout.hidden.length > 0 && <p className="text-xs text-muted">{layout.hidden.length} section{layout.hidden.length > 1 ? "s are" : " is"} hidden. <button type="button" className="text-brand hover:underline" onClick={() => setCustomise(true)}>Customise this page</button>.</p>}
       <GuidedDemo open={demo} onClose={() => setDemo(false)} canRun={!!me && me.role !== "viewer"} />
       <CustomiseOverview open={customise} onClose={() => setCustomise(false)} />

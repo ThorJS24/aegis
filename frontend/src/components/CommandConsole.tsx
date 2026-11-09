@@ -191,7 +191,7 @@ export function CommandConsole({ commands, caseId, layout = "stack", title, sess
               </div>
             </div>, document.body)}
         </>
-      ) : layout === "split" ? <div className="grid lg:grid-cols-2 gap-4 items-start">{picker}{terminal}</div> : <>{terminal}{picker}</>}
+      ) : layout === "split" ? <div className="grid lg:grid-cols-2 gap-4 items-start"><div className="order-2 lg:order-1 min-w-0">{picker}</div><div className="order-1 lg:order-2 min-w-0">{terminal}</div></div> : <>{terminal}{picker}</>}
     </div>
   );
 }

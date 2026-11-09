@@ -3,7 +3,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import clsx from "clsx";
 import { animate, motion } from "motion/react";
 import { Info as InfoIcon, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Toaster, toast as sonner } from "sonner";
 
 export const cx = clsx;
@@ -35,7 +35,7 @@ export function PageHeader({ title, sub, actions }: { title: string; sub?: React
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {sub && <p className="text-sm text-muted mt-1 max-w-3xl">{sub}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2 flex-wrap no-print">{actions}</div>}
+      {actions && <div className="flex items-center gap-2 flex-wrap no-print max-sm:w-full">{actions}</div>}
     </div>
   );
 }
@@ -286,8 +286,33 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { id: T; label: ReactNode; count?: number }[] }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const el = bar.current;
+    if (el) setEdge({ left: el.scrollLeft > 4, right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  }, []);
+  // A row that scrolls sideways says so: a fade on the side with more tabs, and the chosen tab is always brought into view.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: value is the trigger: the chosen tab moves into view when it changes
+  useEffect(() => {
+    const el = bar.current;
+    const on = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (el && on) { // scroll the row itself, never the page (scrollIntoView would also move the page to a tab bar below the fold)
+      if (on.offsetLeft < el.scrollLeft) el.scrollLeft = on.offsetLeft - 8;
+      else if (on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth) el.scrollLeft = on.offsetLeft + on.offsetWidth - el.clientWidth + 8;
+    }
+    measure();
+  }, [value, measure]);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [measure]);
+  const fade = `linear-gradient(to right, ${edge.left ? "transparent, #000 28px" : "#000, #000"}, ${edge.right ? "#000 calc(100% - 28px), transparent" : "#000, #000"})`;
   return (
-    <div className="flex gap-1 border-b border-line overflow-x-auto" role="tablist">
+    <div ref={bar} onScroll={measure} className="flex gap-1 border-b border-line overflow-x-auto [scrollbar-width:none]" role="tablist" style={edge.left || edge.right ? { maskImage: fade, WebkitMaskImage: fade } : undefined}>
       {tabs.map((t) => (
         <button type="button" key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
           className={cx("relative px-3 h-10 text-sm font-medium whitespace-nowrap transition-colors", value === t.id ? "text-ink" : "text-muted hover:text-ink")}>
