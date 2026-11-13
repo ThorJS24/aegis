@@ -5,7 +5,8 @@ This is the reconnaissance an attacker does first, turned round so the owner doe
  - Passive. Uses only public records: the certificate-transparency logs (every public certificate ever issued names its hosts, so the logs list a domain's subdomains) and ordinary
    DNS. Nothing is sent to the target's web servers. Allowed for any domain, because it reads what is already public.
  - Full. Sends requests to the target: fetches pages, reads headers and the TLS certificate, and asks for common paths (.git, .env, backups, admin pages). That is an attack when it
-   is not yours, so it runs only on a domain whose owner has proved control by publishing a verification record in DNS.
+   is not yours, so it runs only on a domain whose owner has proved control (a DNS record, a file in the web root, or a meta tag on the homepage: whichever access the owner
+   actually has), or on a short list of sites their own operators have published for scanners to be tested against (DEMO_TARGETS).
 
 Whatever the mode, every request is made to an address that was checked to be public, never to one the name merely resolves to later (no way to point a name at an internal
 service and have Aegis fetch it), responses are capped in size, requests are slowed and counted, redirects are not followed, and the scan stops at a fixed budget.
@@ -186,8 +187,58 @@ def token_for(domain: str, secret: bytes) -> str:
     return "aegis-verify=" + hashlib.sha256(secret + domain.encode()).hexdigest()[:32]
 
 
-def verify(domain: str, secret: bytes) -> bool:
+# Three ways to show you control a domain, so there is always one you can actually do. Each needs a different kind of access,
+# which is the point: only someone who can edit DNS, or upload a file to the web root, or edit the homepage, can satisfy one.
+FILE_PATH = ".well-known/aegis-verify.txt"
+META_NAME = "aegis-site-verification"
+
+
+def verify_dns(domain: str, secret: bytes) -> bool:
     return token_for(domain, secret) in NET.txt(f"_aegis-verify.{domain}")
+
+
+def _fetch_root(domain: str, path: str = "") -> bytes | None:
+    try:
+        ip = public_ips(domain)[0]
+    except Refused:
+        return None
+    for scheme in ("https", "http"):
+        r = NET.get(domain, path, scheme, ip)
+        if r["status"] == 200:
+            return r["body"]
+    return None
+
+
+def verify_file(domain: str, secret: bytes) -> bool:
+    body = _fetch_root(domain, FILE_PATH)
+    return bool(body) and token_for(domain, secret) in body.decode("utf-8", "replace")
+
+
+def verify_meta(domain: str, secret: bytes) -> bool:
+    body = _fetch_root(domain)
+    if not body:
+        return False
+    text = body[:30000].decode("utf-8", "replace")
+    m = re.search(rf'<meta[^>]+name=["\']{re.escape(META_NAME)}["\'][^>]+content=["\']([^"\']+)', text, re.I)
+    return bool(m) and m.group(1).strip() == token_for(domain, secret)
+
+
+def verify(domain: str, secret: bytes) -> str | None:
+    """Which method proved control, checked in the order that costs least to check. None if none of them do."""
+    if verify_dns(domain, secret):
+        return "dns"
+    if verify_file(domain, secret):
+        return "file"
+    if verify_meta(domain, secret):
+        return "meta"
+    return None
+
+
+# Sites explicitly offered by their operators for testing a scanner against, so a demo does not need your own domain.
+# These are not Aegis's and not yours: scans against them are allowed because the operator says so, nothing more.
+DEMO_TARGETS = {
+    "testphp.vulnweb.com": "An intentionally vulnerable site published by Acunetix (a web-scanner vendor) specifically for testing scanners like this one against. Not owned by you or by Aegis.",
+}
 
 
 # ------------------------------------------------------------------ passive discovery
@@ -403,8 +454,8 @@ SCANS: dict[str, dict] = {}
 def start(domain: str, full: bool, paths: bool, owner_ok: bool, who: str = "", hosts: list[str] | None = None, on_done=None) -> str:
     """Begin a scan in the background. A full scan of a domain that is not verified is refused here, not just in the page."""
     domain = valid(domain)
-    if full and not owner_ok:
-        raise Refused("Full scans send requests to the target, so they run only on a domain you have proved you control. Verify it first.")
+    if full and not owner_ok and domain not in DEMO_TARGETS:
+        raise Refused("Full scans send requests to the target, so they run only on a domain you have proved you control (or a listed public demo target). Verify it first.")
     if sum(1 for s in SCANS.values() if s["state"] == "running") >= 3:
         raise Refused("Three scans are already running. Wait for one to finish.")
     if any(s["state"] == "running" and s["domain"] == domain for s in SCANS.values()):

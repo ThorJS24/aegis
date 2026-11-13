@@ -80,14 +80,16 @@ class Recon(Base):
     def tearDown(self):
         recon.NET, recon.public_ips = self._net, self._pub
 
-    def add_and_verify(self, d="example.edu"):
+    def add_and_verify(self, d="example.edu", via="dns"):
         r = self.client.post("/api/recon/domains", headers=self.h, json={"domain": d})
         self.assertEqual(r.status_code, 200, r.text)
-        rec = r.json()["record"]
+        rec = r.json()["methods"]["dns"]
         self.assertEqual(rec["name"], f"_aegis-verify.{d}")
-        recon.NET.txts[rec["name"]] = [rec["value"]]
+        if via == "dns":
+            recon.NET.txts[rec["name"]] = [rec["value"]]
         v = self.client.post(f"/api/recon/domains/{d}/verify", headers=self.h)
         self.assertEqual(v.status_code, 200, v.text)
+        return v.json()
 
     def scan(self, **body):
         r = self.client.post("/api/recon/scan", headers=self.h, json=body)
@@ -125,16 +127,72 @@ class Recon(Base):
         self.assertEqual(self.client.post("/api/recon/scan", headers=self.h, json={"domain": "example.edu", "mode": "full"}).status_code, 403, "added is not verified")
         bad = self.client.post("/api/recon/domains/example.edu/verify", headers=self.h)
         self.assertEqual(bad.status_code, 422, "no record published yet")
-        self.assertEqual(recon.NET.calls, [])
+        # verifying checks two fixed, narrow paths (the same kind of check Google/ACME domain verification makes) but never
+        # the attacker's path list, and a failed verification must not have scanned anything
+        self.assertEqual({(h, p) for h, p, _ in recon.NET.calls}, {("example.edu", recon.FILE_PATH), ("example.edu", "")})
+        self.assertFalse(any(p not in (recon.FILE_PATH, "") for _, p, _ in recon.NET.calls))
 
     def test_the_verification_record_is_the_same_each_time_and_differs_per_domain(self):
-        a = self.client.post("/api/recon/domains", headers=self.h, json={"domain": "example.edu"}).json()["record"]["value"]
-        again = self.client.post("/api/recon/domains", headers=self.h, json={"domain": "example.edu"}).json()["record"]["value"]
-        b = self.client.post("/api/recon/domains", headers=self.h, json={"domain": "other.example"}).json()["record"]["value"]
+        a = self.client.post("/api/recon/domains", headers=self.h, json={"domain": "example.edu"}).json()["methods"]["dns"]["value"]
+        again = self.client.post("/api/recon/domains", headers=self.h, json={"domain": "example.edu"}).json()["methods"]["dns"]["value"]
+        b = self.client.post("/api/recon/domains", headers=self.h, json={"domain": "other.example"}).json()["methods"]["dns"]["value"]
         self.assertEqual(a, again)
         self.assertNotEqual(a, b)
         self.assertEqual(self.client.post("/api/recon/domains", headers=self.h, json={"domain": "not a domain"}).status_code, 422)
         self.assertEqual(self.client.post("/api/recon/domains", headers=self.h, json={"domain": "10.0.0.1"}).status_code, 422, "no IP addresses")
+
+    def test_three_ways_to_prove_control_and_the_token_is_the_same_in_each(self):
+        row = self.client.post("/api/recon/domains", headers=self.h, json={"domain": "example.edu"}).json()
+        token = row["methods"]["dns"]["value"]
+        self.assertIn(token, row["methods"]["file"]["content"])
+        self.assertIn(token, row["methods"]["meta"]["tag"])
+        self.assertEqual(row["methods"]["file"]["url"], f"http(s)://example.edu/{recon.FILE_PATH}")
+
+    def test_verifying_by_a_file_in_the_web_root(self):
+        secret = b"test-secret"
+        token = recon.token_for("example.edu", secret)
+
+        def site_with_file(host, path, scheme):
+            if path == recon.FILE_PATH:
+                return resp(200, token.encode(), {"Content-Type": "text/plain"})
+            return resp(404)
+        recon.NET = FakeNet(site_with_file)
+        self.assertEqual(recon.verify_dns("example.edu", secret), False)
+        self.assertEqual(recon.verify_file("example.edu", secret), True)
+        self.assertEqual(recon.verify("example.edu", secret), "file")
+
+    def test_verifying_by_a_meta_tag_on_the_homepage(self):
+        secret = b"another-secret"
+        token = recon.token_for("example.edu", secret)
+
+        def site_with_meta(host, path, scheme):
+            if path == "":
+                return resp(200, f'<html><head><meta name="{recon.META_NAME}" content="{token}"></head></html>'.encode(), {"Content-Type": "text/html"})
+            return resp(404)
+        recon.NET = FakeNet(site_with_meta)
+        self.assertEqual(recon.verify_meta("example.edu", secret), True)
+        self.assertEqual(recon.verify("example.edu", secret), "meta")
+
+    def test_a_wrong_or_missing_proof_verifies_nothing(self):
+        recon.NET = FakeNet(lambda host, path, scheme: resp(404))
+        self.assertIsNone(recon.verify("example.edu", b"x"))
+        self.assertFalse(recon.verify_file("example.edu", b"x"))
+        self.assertFalse(recon.verify_meta("example.edu", b"x"))
+
+    # -------------------------------------------------------------- demo targets
+    def test_a_public_demo_target_allows_a_full_scan_without_being_added_or_verified(self):
+        self.assertTrue(recon.DEMO_TARGETS)
+        demo = next(iter(recon.DEMO_TARGETS))
+        self.assertNotIn(demo, {d["domain"] for d in self.client.get("/api/recon/domains", headers=self.h).json()["domains"]}, "not added")
+        r = self.client.post("/api/recon/scan", headers=self.h, json={"domain": demo, "mode": "full", "hosts": [demo]})
+        self.assertEqual(r.status_code, 200, r.text)
+        listed = self.client.get("/api/recon/demo-targets").json()["targets"]
+        self.assertTrue(any(t["domain"] == demo and t["about"] for t in listed))
+
+    def test_a_domain_not_on_the_demo_list_still_needs_verification(self):
+        self.assertNotIn("unrelated-site.example", recon.DEMO_TARGETS)
+        r = self.client.post("/api/recon/scan", headers=self.h, json={"domain": "unrelated-site.example", "mode": "full"})
+        self.assertEqual(r.status_code, 403)
 
     # -------------------------------------------------------------- full scan
     def test_a_full_scan_reports_what_answers_and_judges_paths_by_content(self):

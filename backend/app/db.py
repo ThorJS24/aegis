@@ -272,6 +272,7 @@ MIGRATIONS = [
     ("vendors", "rev", "INTEGER NOT NULL DEFAULT 0"),
     ("assets", "rev", "INTEGER NOT NULL DEFAULT 0"),
     ("tasks", "rev", "INTEGER NOT NULL DEFAULT 0"),
+    ("recon_domains", "method", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 

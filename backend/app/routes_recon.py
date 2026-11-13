@@ -24,14 +24,20 @@ def _domain(d: str) -> str:
 
 def _row(r, secret) -> dict:
     d = r["domain"]
-    return {"domain": d, "verified": r["verified"], "added": r["added"], "by": r["by"],
-            "record": {"type": "TXT", "name": f"_aegis-verify.{d}", "value": recon.token_for(d, secret)}}
+    token = recon.token_for(d, secret)
+    return {"domain": d, "verified": r["verified"], "method": r["method"] or None, "added": r["added"], "by": r["by"],
+            "methods": {
+                "dns": {"type": "TXT", "name": f"_aegis-verify.{d}", "value": token},
+                "file": {"url": f"http(s)://{d}/{recon.FILE_PATH}", "content": token},
+                "meta": {"tag": f'<meta name="{recon.META_NAME}" content="{token}">'},
+            }}
 
 
 @router.get("/domains")
 def domains(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     s = _secret()
-    return {"domains": [_row(r, s) for r in db.rows(conn, "SELECT * FROM recon_domains ORDER BY domain")]}
+    return {"domains": [_row(r, s) for r in db.rows(conn, "SELECT * FROM recon_domains ORDER BY domain")],
+            "demo_targets": [{"domain": d, "about": about} for d, about in recon.DEMO_TARGETS.items()]}
 
 
 class DomainIn(BaseModel):
@@ -53,11 +59,14 @@ def verify_domain(domain: str, request: Request, user=Depends(require("analyst")
     d = _domain(domain)
     if not db.one(conn, "SELECT 1 FROM recon_domains WHERE domain=?", (d,)):
         raise HTTPException(404, "Add the domain first.")
-    if not recon.verify(d, _secret()):
-        raise HTTPException(422, f"The record was not found. Publish a TXT record at _aegis-verify.{d} with the value shown, then try again. DNS changes can take a few minutes to appear.")
-    conn.execute("UPDATE recon_domains SET verified=? WHERE domain=?", (time.time(), d))
+    method = recon.verify(d, _secret())
+    if not method:
+        raise HTTPException(422, "None of the three proofs were found: not the DNS record, not the file, not the meta tag. Publish one of them exactly as shown, then try again. "
+                                  "DNS changes can take a few minutes to appear; a file or meta tag takes effect as soon as it is live.")
+    conn.execute("UPDATE recon_domains SET verified=?, method=? WHERE domain=?", (time.time(), method, d))
     conn.commit()
-    audit.log("recon.domain_verified", "medium", f"control of {d} shown by a DNS record; full scans are now allowed", actor(user), ip_of(request), conn=conn)
+    how = {"dns": "a DNS record", "file": "a file in the web root", "meta": "a meta tag on the homepage"}[method]
+    audit.log("recon.domain_verified", "medium", f"control of {d} shown by {how}; full scans are now allowed", actor(user), ip_of(request), conn=conn)
     return _row(db.one(conn, "SELECT * FROM recon_domains WHERE domain=?", (d,)), _secret())
 
 
@@ -95,8 +104,16 @@ def scan(body: ScanIn, request: Request, user=Depends(require("analyst")), conn=
         sid = recon.start(d, body.mode == "full", body.paths, verified, actor(user), body.hosts, on_done=_save)
     except recon.Refused as e:
         raise HTTPException(403 if "prove" in str(e) or "verify" in str(e).lower() else 409, str(e))
-    audit.log("recon.scan_started", "low" if body.mode == "passive" else "medium", f"{body.mode} scan of {d}" + (" with path discovery" if body.mode == "full" and body.paths else ""), actor(user), ip_of(request), conn=conn)
+    demo = d in recon.DEMO_TARGETS
+    audit.log("recon.scan_started", "low" if body.mode == "passive" else "medium",
+              f"{body.mode} scan of {d}" + (" (public demo target)" if demo else "") + (" with path discovery" if body.mode == "full" and body.paths else ""), actor(user), ip_of(request), conn=conn)
     return {"id": sid}
+
+
+@router.get("/demo-targets")
+def demo_targets(user=Depends(require("viewer"))):
+    """Sites offered by their own operators for scanner testing, so a full scan can be tried without owning a domain."""
+    return {"targets": [{"domain": d, "about": about} for d, about in recon.DEMO_TARGETS.items()]}
 
 
 def _public(st: dict, with_result: bool) -> dict:

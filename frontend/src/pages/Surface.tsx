@@ -6,7 +6,9 @@ import { del, get, post } from "../lib/api";
 import { ago, dateTime } from "../lib/format";
 import type { Me } from "../lib/types";
 
-interface Domain { domain: string; verified: number | null; added: number; record: { type: string; name: string; value: string } }
+interface Methods { dns: { type: string; name: string; value: string }; file: { url: string; content: string }; meta: { tag: string } }
+interface Domain { domain: string; verified: number | null; method: string | null; added: number; methods: Methods }
+interface DemoTarget { domain: string; about: string }
 interface Sub { name: string; first_seen: string; issuers: string[]; certs: number; a: string[]; aaaa: string[]; cname: string[]; flags: string[]; live: boolean }
 interface Web { host: string; reachable: boolean; scheme: string; status: number; title: string; server: string; powered_by: string; tech: string[]; headers_present: string[]; headers_missing: string[]; tls: { issuer: string; subject: string; days_left: number | null } | null; tls_error: string; redirect: string; forms: number; login_form: boolean; links: number; error?: string }
 interface Found { path: string; status: number; what: string; severity: string; length: number; type: string; redirect: string }
@@ -28,7 +30,7 @@ export default function Surface({ me }: { me: Me }) {
   const qc = useQueryClient();
   const toast = useToast();
   const canAct = me.role !== "viewer";
-  const { data: doms } = useQuery({ queryKey: ["recon-domains"], queryFn: () => get<{ domains: Domain[] }>("/api/recon/domains") });
+  const { data: doms } = useQuery({ queryKey: ["recon-domains"], queryFn: () => get<{ domains: Domain[]; demo_targets: DemoTarget[] }>("/api/recon/domains") });
   const { data: hist } = useQuery({ queryKey: ["recon-scans"], queryFn: () => get<{ scans: Scan[] }>("/api/recon/scans"), refetchInterval: 8000 });
   const [newDomain, setNewDomain] = useState("");
   const [target, setTarget] = useState("");
@@ -37,10 +39,16 @@ export default function Surface({ me }: { me: Me }) {
   const [sel, setSel] = useState<string | null>(null);
   const [tab, setTab] = useState<"findings" | "subs" | "web" | "paths" | "know">("findings");
   const [liveOnly, setLiveOnly] = useState(false);
-  const verified = (doms?.domains ?? []).find((d) => d.domain === target.trim().toLowerCase())?.verified;
+  const [proofMethod, setProofMethod] = useState<"dns" | "file" | "meta">("dns");
+  const demoTargets = doms?.demo_targets ?? [];
+  const targetNorm = target.trim().toLowerCase();
+  const isDemo = demoTargets.some((t) => t.domain === targetNorm);
+  const demoAbout = demoTargets.find((t) => t.domain === targetNorm)?.about;
+  const verified = (doms?.domains ?? []).find((d) => d.domain === targetNorm)?.verified;
+  const verifiedOrDemo = !!verified || isDemo;
   const fail = (e: unknown) => toast((e as Error).message, "error");
   const refresh = () => { qc.invalidateQueries({ queryKey: ["recon-domains"] }); qc.invalidateQueries({ queryKey: ["recon-scans"] }); };
-  const add = useMutation({ mutationFn: () => post<Domain>("/api/recon/domains", { domain: newDomain }), onSuccess: (d) => { setNewDomain(""); setTarget(d.domain); refresh(); toast("Added. Publish the record shown, then press Verify.", "info"); }, onError: fail });
+  const add = useMutation({ mutationFn: () => post<Domain>("/api/recon/domains", { domain: newDomain }), onSuccess: (d) => { setNewDomain(""); setTarget(d.domain); refresh(); toast("Added. Publish one of the three proofs shown, then press Check now.", "info"); }, onError: fail });
   const check = useMutation({ mutationFn: (d: string) => post(`/api/recon/domains/${d}/verify`), onSuccess: () => { refresh(); toast("Verified. Full scans are now allowed for this domain.", "ok"); }, onError: fail });
   const drop = useMutation({ mutationFn: (d: string) => del(`/api/recon/domains/${d}`), onSuccess: refresh, onError: fail });
   const run = useMutation({ mutationFn: () => post<{ id: string }>("/api/recon/scan", { domain: target, mode, paths }), onSuccess: (r) => { setSel(r.id); setTab("findings"); refresh(); }, onError: fail });
@@ -60,20 +68,32 @@ export default function Surface({ me }: { me: Me }) {
       <PageHeader title="Attack surface" sub="What someone outside could learn about the organisation, found the way they would find it: the public certificate logs name every host with a certificate, DNS shows where they point, and the sites show what they run. Passive discovery reads only public records and works for any domain. A full scan sends requests to the sites, so it runs only on a domain you have proved you control." />
 
       <Card>
-        <CardHeader title="Your domains" icon={<Globe size={16} />} sub="To prove you control a domain, publish a TXT record in its DNS. Only someone who can change the domain's DNS can do that." />
+        <CardHeader title="Your domains" icon={<Globe size={16} />} sub="Prove you control a domain by publishing one of three proofs: a DNS record, a file in the web root, or a tag on the homepage. Use whichever one you can actually do; any one of the three is enough." />
         {(doms?.domains.length ?? 0) === 0 ? <p className="px-5 pb-4 text-sm text-muted">No domains yet. Add the domain your organisation owns.</p> : (
           <ul className="divide-y divide-line border-t border-line">{doms?.domains.map((d) => (
             <li key={d.domain} className="px-5 py-3.5 space-y-2.5">
               <div className="flex items-center gap-3 flex-wrap"><span className="font-medium font-mono text-sm">{d.domain}</span>
-                {d.verified ? <Badge tone="low" dot>Verified {ago(d.verified)}</Badge> : <Badge tone="med">Not verified</Badge>}
-                <span className="ml-auto flex gap-1.5">{!d.verified && canAct && <Button size="sm" variant="primary" loading={check.isPending && check.variables === d.domain} onClick={() => check.mutate(d.domain)}>Verify</Button>}
+                {d.verified ? <Badge tone="low" dot>Verified by {d.method === "dns" ? "DNS" : d.method === "file" ? "file" : "meta tag"} {ago(d.verified)}</Badge> : <Badge tone="med">Not verified</Badge>}
+                <span className="ml-auto flex gap-1.5">{!d.verified && canAct && <Button size="sm" variant="primary" loading={check.isPending && check.variables === d.domain} onClick={() => check.mutate(d.domain)}>Check now</Button>}
                   {me.role === "admin" && <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} aria-label={`Remove ${d.domain}`} onClick={() => confirm(`Remove ${d.domain}?`) && drop.mutate(d.domain)} />}</span></div>
               {!d.verified && (
-                <div className="rounded-lg border border-line bg-surface2 p-3 text-xs space-y-1.5">
-                  <div className="text-muted">Publish this record at your DNS provider, wait a few minutes, then press Verify:</div>
-                  {([["Type", d.record.type], ["Name", d.record.name], ["Value", d.record.value]] as const).map(([k, v]) => (
-                    <div key={k} className="flex items-center gap-2"><span className="w-12 text-muted">{k}</span><code className="font-mono break-all flex-1">{v}</code>{k !== "Type" && <button type="button" aria-label={`Copy the ${k.toLowerCase()}`} onClick={() => copy(v, toast)} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><Copy size={12} /></button>}</div>
-                  ))}
+                <div className="rounded-lg border border-line bg-surface2 p-3 text-xs space-y-2.5">
+                  <Segmented value={proofMethod} onChange={setProofMethod} options={[{ value: "dns", label: "DNS record" }, { value: "file", label: "File upload" }, { value: "meta", label: "Meta tag" }]} size="sm" />
+                  {proofMethod === "dns" && (<>
+                    <div className="text-muted">Needs access to the domain's DNS settings. Publish this record, wait a few minutes for it to spread, then press Check now:</div>
+                    {([["Type", d.methods.dns.type], ["Name", d.methods.dns.name], ["Value", d.methods.dns.value]] as const).map(([k, v]) => (
+                      <div key={k} className="flex items-center gap-2"><span className="w-12 text-muted">{k}</span><code className="font-mono break-all flex-1">{v}</code>{k !== "Type" && <button type="button" aria-label={`Copy the ${k.toLowerCase()}`} onClick={() => copy(v, toast)} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><Copy size={12} /></button>}</div>
+                    ))}
+                  </>)}
+                  {proofMethod === "file" && (<>
+                    <div className="text-muted">Needs access to upload a file to the site's web root (shared hosting, FTP, a CMS file manager). Create a plain-text file with exactly this content at this address, then press Check now:</div>
+                    <div className="flex items-center gap-2"><span className="w-12 text-muted">URL</span><code className="font-mono break-all flex-1">{d.methods.file.url}</code><button type="button" aria-label="Copy the URL" onClick={() => copy(d.methods.file.url, toast)} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><Copy size={12} /></button></div>
+                    <div className="flex items-center gap-2"><span className="w-12 text-muted">Content</span><code className="font-mono break-all flex-1">{d.methods.file.content}</code><button type="button" aria-label="Copy the file content" onClick={() => copy(d.methods.file.content, toast)} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><Copy size={12} /></button></div>
+                  </>)}
+                  {proofMethod === "meta" && (<>
+                    <div className="text-muted">Needs access to edit the homepage's HTML (a CMS, a template, or your developer). Paste this tag inside the page's &lt;head&gt;, then press Check now:</div>
+                    <div className="flex items-center gap-2"><code className="font-mono break-all flex-1">{d.methods.meta.tag}</code><button type="button" aria-label="Copy the meta tag" onClick={() => copy(d.methods.meta.tag, toast)} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><Copy size={12} /></button></div>
+                  </>)}
                 </div>
               )}
             </li>
@@ -91,15 +111,24 @@ export default function Surface({ me }: { me: Me }) {
         <CardHeader title="Scan" icon={<ShieldCheck size={16} />} sub="Passive is safe to run on any domain. Full also fetches pages, reads certificates and asks for common paths such as .git, .env and backups, slowly and with a fixed request budget." />
         <div className="px-5 pb-5 space-y-4">
           <div className="grid sm:grid-cols-[1fr_auto] gap-4 items-end">
-            <div><Label htmlFor="sf-t">Domain</Label><Input id="sf-t" list="sf-known" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="example.edu" autoComplete="off" /><datalist id="sf-known">{doms?.domains.map((d) => <option key={d.domain} value={d.domain} />)}</datalist></div>
-            <Segmented value={mode} onChange={setMode} options={[{ value: "passive", label: "Passive: public records only" }, { value: "full", label: "Full: probes the sites", title: "Needs a verified domain" }]} />
+            <div><Label htmlFor="sf-t">Domain</Label><Input id="sf-t" list="sf-known" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="example.edu" autoComplete="off" /><datalist id="sf-known">{doms?.domains.map((d) => <option key={d.domain} value={d.domain} />)}{demoTargets.map((d) => <option key={d.domain} value={d.domain} />)}</datalist></div>
+            <Segmented value={mode} onChange={setMode} options={[{ value: "passive", label: "Passive: public records only" }, { value: "full", label: "Full: probes the sites", title: "Needs a verified domain, or a public demo target" }]} />
           </div>
+          {demoTargets.length > 0 && (
+            <div className="rounded-lg border border-line bg-surface2 p-3 space-y-2">
+              <div className="text-xs text-muted">No domain to verify yet? Try the full scan against a site its own operator publishes for testing scanners against:</div>
+              <div className="flex flex-wrap gap-2">{demoTargets.map((t) => (
+                <button key={t.domain} type="button" onClick={() => { setTarget(t.domain); setMode("full"); }} className={cx("h-8 px-3 rounded-lg border text-xs font-mono transition-colors", targetNorm === t.domain ? "border-brand bg-brand/10 text-ink" : "border-line text-muted hover:text-ink hover:bg-surface")}>{t.domain}</button>
+              ))}</div>
+              {isDemo && demoAbout && <p className="text-xs text-muted leading-relaxed">{demoAbout} It is not your site and not Aegis's; it is allowed here only because its own operator put it up for exactly this.</p>}
+            </div>
+          )}
           {mode === "full" && (
             <div className="space-y-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={paths} onChange={(e) => setPaths(e.target.checked)} />Also ask for exposed paths (about 50 common ones per site)</label>
-              {!verified && <p className="text-sm text-high" role="note">{target.trim() ? "This domain is not verified, so a full scan will be refused. Verify it above first." : "Choose a verified domain."}</p>}</div>
+              {!verifiedOrDemo && <p className="text-sm text-high" role="note">{target.trim() ? "This domain is not verified, so a full scan will be refused. Verify it above with a DNS record, a file, or a meta tag, or choose a demo target." : "Choose a verified domain, or a demo target."}</p>}</div>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" icon={<Play size={14} />} loading={run.isPending} disabled={!canAct || running || target.trim().length < 4 || (mode === "full" && !verified)} onClick={() => run.mutate()}>Run {mode} scan</Button>
+            <Button variant="primary" icon={<Play size={14} />} loading={run.isPending} disabled={!canAct || running || target.trim().length < 4 || (mode === "full" && !verifiedOrDemo)} onClick={() => run.mutate()}>Run {mode} scan</Button>
             {running && <Button icon={<Square size={13} />} onClick={() => sel && stop.mutate(sel)}>Stop</Button>}
             {!canAct && <span className="text-xs text-muted">Analyst or administrator role required.</span>}
           </div>
@@ -111,7 +140,7 @@ export default function Surface({ me }: { me: Me }) {
 
       {res && scan && (
         <section aria-label="Results" className="space-y-4">
-          <div className="flex flex-wrap items-baseline gap-x-3"><h2 className="text-lg font-semibold font-mono">{res.domain}</h2><span className="text-xs text-muted">{res.mode} scan, {scan.finished ? dateTime(scan.finished) : ""}</span></div>
+          <div className="flex flex-wrap items-baseline gap-x-3"><h2 className="text-lg font-semibold font-mono">{res.domain}</h2><span className="text-xs text-muted">{res.mode} scan, {scan.finished ? dateTime(scan.finished) : ""}</span>{demoTargets.some((t) => t.domain === res.domain) && <Badge tone="neutral">Public demo target, not yours</Badge>}</div>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             <Stat label="Subdomains" value={res.summary.subdomains} sub={`${res.summary.live} resolve`} />
             <Stat label="Web hosts" value={res.mode === "full" ? res.summary.web_hosts : "–"} sub={res.mode === "full" ? "answered" : "passive: not probed"} />
