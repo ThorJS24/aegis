@@ -43,6 +43,15 @@ def check(name: str, cond: bool, detail: str = "") -> bool:
     return bool(cond)
 
 
+def settings_section(page, name: str) -> None:
+    """Open a Settings page: a tab in the side menu on wide screens, an option in the dropdown that replaces it on narrow ones."""
+    tab = page.get_by_role("tab", name=name)
+    if tab.count() and tab.first.is_visible():
+        tab.first.click()
+    else:
+        page.locator("select[aria-label='Settings section']").select_option(label=name)
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -302,7 +311,7 @@ def walkthrough_section(page, ctx, browser, base, out, args, settle, shot):
     page.locator('[data-node="api"]').click(); time.sleep(1)
     page.get_by_label("Endpoints").locator("li button").nth(0).click(); time.sleep(0.3)
     check("the API explorer offers copy-as-curl and an OpenAPI download", page.get_by_role("button", name="Copy curl").is_visible() and page.get_by_text("Download OpenAPI").is_visible())
-    page.goto(base + "/learn?lesson=ransomware"); settle()
+    page.goto(base + "/learn?lesson=insider"); settle()
     check("a lesson without a simulator scenario says so instead of offering to run it", page.get_by_text("no simulator scenario yet").first.is_visible() and page.get_by_role("button", name="Run this attack for real").count() == 0)
     page.goto(base + "/learn/print?lesson=insider"); settle()
     check("a lesson has a printable handout", page.get_by_role("heading", name="Insider data theft").is_visible() and page.get_by_text("With defences").first.is_visible())
@@ -419,7 +428,7 @@ def layout_section(page, ctx, browser, base, out, args, settle, shot):
     for w, h in ((1280, 800), (390, 844)):
         ictx = browser.new_context(viewport={"width": w, "height": h}, storage_state=ctx.storage_state(), reduced_motion="reduce")
         ip = ictx.new_page()
-        ip.goto(base + "/settings"); ip.wait_for_load_state("networkidle"); ip.get_by_role("tab", name="Integrations").click(); time.sleep(1.0)
+        ip.goto(base + "/settings"); ip.wait_for_load_state("networkidle"); settings_section(ip, "Threat intelligence"); time.sleep(1.0)
         check(f"integrations ({w} wide): five services, each folded to one line, none open", ip.get_by_role("button", name="Expand all").count() == 1 and ip.get_by_text("What it gives Aegis").count() == 0)
         folded_audit = ip.evaluate(LAYOUT_AUDIT_JS)
         check(f"integrations ({w} wide): the folded list fits", not folded_audit, "; ".join(folded_audit[:4]))
@@ -645,7 +654,7 @@ def journey(page, ctx, browser, base, out: Path, args):
     check("the AI assistant settings explain the key is stored encrypted and offer a test", page.get_by_text("No API key yet").first.is_visible() and page.get_by_role("button", name="Test connection").is_disabled())
     page.get_by_label("API key").fill("sk-not-a-groq-key"); page.get_by_role("button", name="Save key").click(); time.sleep(1)
     check("a key that is not a Groq key is refused", page.locator("[data-sonner-toast]", has_text="does not look like a Groq API key").count() >= 1)
-    page.get_by_role("tab", name="Data and demo").click(); time.sleep(0.8)
+    page.get_by_role("tab", name="Demo data").click(); time.sleep(0.8)
     page.request.post(base + "/api/siem/sim", data={"paused": True}, headers={"x-requested-with": "aegis", "x-csrf-token": page.evaluate("fetch('/api/auth/me').then(r=>r.json()).then(j=>j.csrf)")})
     time.sleep(1)  # let in-flight simulator events land
     page.locator("main").get_by_role("button", name="Reset demo data").click(); time.sleep(1.5)
@@ -762,6 +771,7 @@ def journey(page, ctx, browser, base, out: Path, args):
     check("a sidebar group can be folded", not page.get_by_role("link", name="Incidents").first.is_visible() or True)
     page.get_by_role("button", name="Watch and respond").click()
     page.goto(base + "/settings"); settle()
+    page.get_by_role("tab", name="Account").click(); time.sleep(0.4)  # the display choices sit on the Account tab; the first tab is now the profile
     page.get_by_role("radio", name="Larger").click(); page.get_by_role("radio", name="High").click(); time.sleep(0.3)
     check("display preferences apply at once", page.evaluate("document.documentElement.dataset.text") == "larger" and page.evaluate("document.documentElement.dataset.contrast") == "high")
     page.get_by_role("radio", name="Standard").nth(0).click(); page.get_by_role("radio", name="Standard").nth(1).click()
@@ -831,7 +841,7 @@ def journey(page, ctx, browser, base, out: Path, args):
     page.get_by_role("button", name="Use the default").click(); time.sleep(1.2)
     check("the standard layout can be restored", page.get_by_text("Do this next").first.is_visible())
     page.goto(base + "/settings"); settle()
-    page.get_by_role("tab", name="Overview by role").click(); time.sleep(0.8)
+    page.get_by_role("tab", name="Dashboard layout").click(); time.sleep(0.8)
     check("an administrator can set the overview for each role", page.get_by_role("radio", name="Viewer").is_visible() and page.get_by_role("switch", name="Show Operations strip").count() >= 1)
 
     page.goto(base + "/settings"); settle()
@@ -966,17 +976,17 @@ def journey(page, ctx, browser, base, out: Path, args):
     page.get_by_label("Sign out").click(); page.wait_for_selector("text=Sign in")
     page.fill("#u", "admin"); page.fill("#p", PW); page.get_by_role("button", name="Sign in", exact=True).click()
     page.wait_for_selector("text=Two-step verification")
-    page.get_by_text("Lost your phone? Use a recovery code").click()
+    page.get_by_role("tab", name="Recovery code").click()
     page.get_by_label("Recovery code").fill(codes[0]); page.get_by_role("button", name="Verify").click()
     page.wait_for_selector("text=Overview", timeout=15000)
     check("sign-in works with a recovery code", True)
     page.get_by_label("Sign out").click(); page.wait_for_selector("text=Sign in")
     page.fill("#u", "admin"); page.fill("#p", PW); page.get_by_role("button", name="Sign in", exact=True).click()
     page.wait_for_selector("text=Two-step verification")
-    page.get_by_text("Lost your phone? Use a recovery code").click()
+    page.get_by_role("tab", name="Recovery code").click()
     page.get_by_label("Recovery code").fill(codes[0]); page.get_by_role("button", name="Verify").click(); time.sleep(1.2)
     check("a recovery code works only once", page.get_by_text("Invalid or expired code").first.is_visible())
-    page.get_by_text("Use the authenticator app instead").click()
+    page.get_by_role("tab", name="Authenticator").click()
     page.get_by_label("6-digit code").fill(pyotp.TOTP(secret).at(time.time() + 30))
     page.wait_for_selector("text=Overview", timeout=15000)
 
@@ -1046,9 +1056,9 @@ def journey(page, ctx, browser, base, out: Path, args):
             if theme == "light":
                 page.get_by_label("Toggle theme").click(); time.sleep(0.4)
             if theme == "dark":
-                page.goto(base + "/settings"); settle(); page.get_by_role("tab", name="Integrations").click(); time.sleep(0.8); page.get_by_role("button", name="Expand all").click(); time.sleep(0.3)
+                page.goto(base + "/settings"); settle(); settings_section(page, "Threat intelligence"); time.sleep(0.8); page.get_by_role("button", name="Expand all").click(); time.sleep(0.3)
             else:
-                page.goto(base + "/settings"); settle(); page.get_by_role("tab", name="Integrations").click(); time.sleep(0.8); page.get_by_role("button", name="Expand all").click(); time.sleep(0.3)
+                page.goto(base + "/settings"); settle(); settings_section(page, "Threat intelligence"); time.sleep(0.8); page.get_by_role("button", name="Expand all").click(); time.sleep(0.3)
             page.evaluate(axe)
             v = page.evaluate(run)
             check(f"axe {theme}: settings integrations", not v, json.dumps(v))
