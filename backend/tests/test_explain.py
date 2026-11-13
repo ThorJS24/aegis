@@ -215,7 +215,7 @@ class Explain(unittest.TestCase):
         from app import siem
         lessons = (ROOT / "frontend" / "src" / "lib" / "lessons.ts").read_text(encoding="utf-8")
         have = set(re.findall(r'scenario: "(\w+)"', lessons))  # lessons with scenario: "" have no simulator counterpart
-        real = {k for k in siem.SCENARIOS if not k.startswith("replay_")}
+        real = {k for k in siem.SCENARIOS if not k.startswith("replay_") and k not in siem.STEP_ONLY}
         self.assertEqual(real, have, "add or remove a lesson when the simulator gains or loses a scenario")
 
 

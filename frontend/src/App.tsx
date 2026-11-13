@@ -13,6 +13,7 @@ const Policies = lazy(() => import("./pages/Policies"));
 const Tasks = lazy(() => import("./pages/Tasks"));
 const Metrics = lazy(() => import("./pages/Metrics"));
 const NetworkMap = lazy(() => import("./pages/NetworkMap"));
+const Crypto = lazy(() => import("./pages/Crypto"));
 const Vulns = lazy(() => import("./pages/Vulns"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const Registers = lazy(() => import("./pages/Registers"));
@@ -108,6 +109,7 @@ function AuthedApp() {
             <Route path="registers" element={<Registers me={me.data} />} />
             <Route path="registers/:name" element={<Registers me={me.data} />} />
             <Route path="network" element={<NetworkMap me={me.data} />} />
+            <Route path="crypto" element={<Crypto me={me.data} />} />
             <Route path="vulns" element={<Vulns me={me.data} />} />
             <Route path="email" element={<EmailCheck me={me.data} />} />
             <Route path="detections" element={<Detections me={me.data} />} />

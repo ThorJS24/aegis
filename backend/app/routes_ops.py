@@ -141,14 +141,56 @@ def siem_stats(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
 
 class SimIn(BaseModel):
     scenario: str = Field(max_length=40)
+    targets: list[str] = Field(default_factory=list, max_length=40)  # ids of nodes on the network map; empty means the generic scenario
+
+
+def _alert_counts(conn, since: float) -> dict:
+    out: dict = {}
+    for r in db.rows(conn, "SELECT data FROM events WHERE sim=1 AND ts > ? AND data LIKE '%\"node\"%'", (since,)):
+        try:
+            nid = json.loads(r["data"] or "{}").get("node")
+        except ValueError:
+            continue
+        if nid:
+            out[nid] = out.get(nid, 0) + 1
+    return out
+
+
+@router.get("/siem/targets")
+def sim_targets(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    """Every node on the network map as an attack target, with the scenarios that make sense against it and how many simulated events it took recently."""
+    if not db.one(conn, "SELECT 1 FROM network_nodes"):  # the map is created on first view; attacking before anyone has opened it should not find it empty
+        from . import network
+        from .routes_grc import _store_net
+        _store_net(conn, *network.template("flat"), sample=True)
+    nodes = db.rows(conn, "SELECT * FROM network_nodes ORDER BY label")
+    hits = _alert_counts(conn, time.time() - 1800)
+    scn = siem.SCENARIOS
+    return {"targets": [{**siem.make_target(n), "scenarios": [k for k in scn if siem.applicable(k, n["kind"])], "recent_events": hits.get(n["id"], 0)}
+                        for n in nodes if n["kind"] != "internet"],
+            "scenarios": {k: {"label": v[0], "kinds": sorted(siem.APPLIES.get(k, siem.ALL_KINDS))} for k, v in scn.items()}}
 
 
 @router.post("/siem/simulate")
-def simulate(body: SimIn, request: Request, user=Depends(require("analyst"))):
-    if not siem.simulate(body.scenario):
+def simulate(body: SimIn, request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+    if body.scenario not in siem.SCENARIOS:
         raise HTTPException(404, "Unknown scenario.")
-    audit.log("siem.simulation_started", "low", body.scenario, actor(user), ip_of(request))
-    return {"ok": True}
+    if not body.targets:
+        siem.simulate(body.scenario)
+        audit.log("siem.simulation_started", "low", body.scenario, actor(user), ip_of(request))
+        return {"ok": True, "started": 1}
+    started = []
+    for nid in dict.fromkeys(body.targets):
+        n = db.one(conn, "SELECT * FROM network_nodes WHERE id=?", (nid,))
+        if not n:
+            raise HTTPException(404, f"No node '{nid}' on the network map.")
+        if n["kind"] == "internet" or not siem.applicable(body.scenario, n["kind"]):
+            raise HTTPException(422, f"{siem.SCENARIOS[body.scenario][0]} does not apply to {n['label']} ({n['kind']}). Pick a scenario listed for that node.")
+        started.append(siem.make_target(n))
+    for t in started:
+        siem.simulate(body.scenario, t)
+    audit.log("siem.simulation_started", "low", f"{body.scenario} against {', '.join(t['label'] for t in started)}", actor(user), ip_of(request))
+    return {"ok": True, "started": len(started)}
 
 
 class SimToggle(BaseModel):

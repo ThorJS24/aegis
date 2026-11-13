@@ -3,13 +3,14 @@ import { Check, Download, EyeOff, Pause, Play, Search, Siren, Zap } from "lucide
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { AttackPanel } from "../components/AttackPanel";
 import { BaseRate } from "../components/BaseRate";
 import { DriftCard, LinkChecker, ModelsCard } from "../components/ModelsCard";
 import { IpReputation, isPublicIp } from "../components/IpReputation";
 import { Badge, bandTone, Button, Card, CardHeader, cx, Drawer, Empty, Input, PageHeader, Segmented, Select, Skeleton, Tabs, useToast } from "../components/ui";
 import { get, patch, post } from "../lib/api";
 import { ago, clock, sevBand, sevColor, sevName, utc } from "../lib/format";
-import { useAlertPages, useMeta, useStats } from "../lib/queries";
+import { useAlertPages, useStats } from "../lib/queries";
 import { useLive } from "../lib/state";
 import type { Alert, AlertDetail, Me, SiemEvent } from "../lib/types";
 
@@ -268,22 +269,13 @@ function Coverage() {
 
 function Simulator({ canAct }: { canAct: boolean }) {
   const qc = useQueryClient();
-  const toast = useToast();
-  const { data: meta } = useMeta();
   const { data: stats } = useStats();
-  const sim = useMutation({ mutationFn: (scenario: string) => post("/api/siem/simulate", { scenario }), onSuccess: (_r, s) => toast(`Started: ${meta?.scenarios[s]}`, "info"), onError: (e) => toast((e as Error).message, "error") });
   const toggle = useMutation({ mutationFn: (paused: boolean) => post("/api/siem/sim", { paused }), onSuccess: () => { qc.invalidateQueries({ queryKey: ["siem-stats"] }); qc.invalidateQueries({ queryKey: ["demo"] }); } });
   return (
     <Card>
-      <CardHeader title="Attack simulator" icon={<Zap size={16} />} sub="Inject a realistic attack to demonstrate detection. Everything it creates is labelled Simulated and can be removed with Reset demo data."
+      <CardHeader title="Attack simulator" icon={<Zap size={16} />} sub="Inject a realistic attack to demonstrate detection. Aim it at the whole organisation, or at any node on the network map, or at several at once. Everything it creates is labelled Simulated and can be removed with Reset demo data."
         action={canAct && <Button variant="outline" size="sm" onClick={() => toggle.mutate(!stats?.sim.paused)}>{stats?.sim.paused ? "Resume background traffic" : "Pause background traffic"}</Button>} />
-      <div className="px-5 pb-5 grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
-        {meta && Object.entries(meta.scenarios).map(([k, label]) => (
-          <button type="button" key={k} disabled={!canAct || sim.isPending} onClick={() => sim.mutate(k)} className="flex items-center justify-between h-10 px-3 rounded-lg border border-line text-sm hover:bg-surface2 disabled:opacity-50 disabled:pointer-events-none transition-colors">
-            <span>{label}</span><Play size={13} className="text-muted" />
-          </button>
-        ))}
-      </div>
+      <AttackPanel canAct={canAct} />
       {!canAct && <p className="px-5 pb-5 text-xs text-muted">Analyst or administrator role required.</p>}
     </Card>
   );

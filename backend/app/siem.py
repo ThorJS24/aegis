@@ -4,10 +4,12 @@ incident workflow and an attack simulator.
 Alerts carry a MITRE ATT&CK tactic / technique, link to a risk in the register (so observed attacks
 raise live risk) and critical alerts open an incident with CERT-In (6 h) and DPDP (72 h) clocks.
 """
+import hashlib
 import json
 import logging
 import queue
 import random
+import re
 import threading
 import time
 from collections import Counter, defaultdict, deque
@@ -484,7 +486,27 @@ def _ext_ip():
     return f"{rng.choice([45, 91, 103, 185, 194, 37, 5])}.{rng.randint(1, 250)}.{rng.randint(1, 250)}.{rng.randint(2, 250)}"
 
 
+_tl = threading.local()  # the node an attack scenario is currently aimed at (set per scenario thread)
+SUBNETS = {"internet": "198.51.100", "dmz": "10.10.20", "corp": "10.10.10", "servers": "10.10.30", "iot": "10.10.40", "guest": "10.10.50", "cloud": "203.0.113", "mgmt": "10.10.99"}
+
+
+def _tgt():
+    return getattr(_tl, "t", None)
+
+
+def make_target(node: dict) -> dict:
+    """What a scenario needs to know about the node it attacks: a stable address and host name derived from the node itself."""
+    h = int(hashlib.sha256(node["id"].encode()).hexdigest()[:8], 16)
+    host = re.sub(r"[^a-z0-9]+", "-", node["label"].lower()).strip("-")[:28] or node["id"]
+    return {"id": node["id"], "label": node["label"], "kind": node["kind"], "zone": node["zone"], "host": host,
+            "ip": f"{SUBNETS.get(node['zone'], '10.10.0')}.{10 + h % 200}"}
+
+
 def _sim(source, kind, sev=0, actor=None, ip=None, msg="", data=None):
+    t = _tgt()
+    if t:
+        data = {**(data or {}), "node": t["id"], "node_label": t["label"]}
+        msg = f"{msg}  [{t['label']}]"
     return ingest(source, kind, sev, actor, ip, msg, data, sim=1)
 
 
@@ -537,12 +559,18 @@ def _click_event(who, ip, u):
                 {"flagged": u["flagged"], "p_phish": u["p_phish"], "truth_phishing": u["truth_phishing"], "url": u["url"]})
 
 
+SERVICE_BY_KIND = {"server": "ssh", "database": "database console", "web": "admin portal", "vpn": "VPN gateway", "firewall": "management UI", "router": "management console",
+                   "wifi": "controller", "endpoint": "rdp", "mail": "webmail", "payment": "merchant console", "cloud": "cloud console", "iot": "device web login", "ids": "console"}
+
+
 def _scn_bruteforce():
-    ip = _ext_ip()
+    ip, t = _ext_ip(), _tgt()
+    who = f"admin@{t['host']}" if t else "admin"
+    svc = f" via {SERVICE_BY_KIND.get(t['kind'], 'login')}" if t else ""
     for i in range(11):
-        _sim("auth", "auth.fail", 2, "admin", ip, f"failed login for admin ({i + 1})")
+        _sim("auth", "auth.fail", 2, who, ip, f"failed login for {who}{svc} ({i + 1})")
         time.sleep(0.25)
-    _sim("auth", "auth.success", 3, "admin", ip, "login ok admin", {"country": "RO", "new_device": True})
+    _sim("auth", "auth.success", 3, who, ip, f"login ok {who}", {"country": "RO", "new_device": True})
 
 
 def _scn_phishing():
@@ -576,23 +604,35 @@ def _scn_ddos():
 
 
 def _scn_portscan():
-    ip = _ext_ip()
+    ip, t = _ext_ip(), _tgt()
+    where = f" on {t['ip']}" if t else ""
     for p in rng.sample(range(20, 9000), 24):
-        _sim("network", "net.scan", 1, None, ip, f"SYN probe to port {p}", {"port": p})
+        _sim("network", "net.scan", 1, None, ip, f"SYN probe to port {p}{where}", {"port": p})
         time.sleep(0.08)
 
 
 def _scn_iot():
-    ip = "10.30.0.99"
-    _sim("iot", "iot.telemetry", 2, "cam-unknown-77", ip, "telemetry from unregistered device cam-unknown-77", {"unknown_device": True})
+    t = _tgt()
+    if not t:
+        ip = "10.30.0.99"
+        _sim("iot", "iot.telemetry", 2, "cam-unknown-77", ip, "telemetry from unregistered device cam-unknown-77", {"unknown_device": True})
+        for _ in range(4):
+            _sim("iot", "iot.auth_fail", 2, "cam-lab-02", ip, "bad HMAC signature from cam-lab-02")
+            time.sleep(0.3)
+        _sim("iot", "iot.firmware_mismatch", 3, "door-lib-04", "10.30.0.14", "door-lib-04 firmware hash mismatch")
+        return
+    ip, dev = t["ip"], t["host"]
+    _sim("iot", "iot.telemetry", 2, "rogue-" + dev, ip, f"telemetry from unregistered device rogue-{dev}", {"unknown_device": True})
     for _ in range(4):
-        _sim("iot", "iot.auth_fail", 2, "cam-lab-02", ip, "bad HMAC signature from cam-lab-02")
+        _sim("iot", "iot.auth_fail", 2, dev, ip, f"bad HMAC signature from {dev}")
         time.sleep(0.3)
-    _sim("iot", "iot.firmware_mismatch", 3, "door-lib-04", "10.30.0.14", "door-lib-04 firmware hash mismatch")
+    _sim("iot", "iot.firmware_mismatch", 3, dev, ip, f"{dev} firmware hash mismatch")
 
 
 def _scn_cloud():
-    _sim("cloud", "cloud.acl_public", 3, "svc-backup", _ext_ip(), "bucket college-student-docs set to public-read", {"bucket": "college-student-docs"})
+    t = _tgt()
+    bucket = f"{t['host']}-data" if t else "college-student-docs"
+    _sim("cloud", "cloud.acl_public", 3, "svc-backup", _ext_ip(), f"bucket {bucket} set to public-read", {"bucket": bucket})
     time.sleep(1)
     _sim("cloud", "cloud.iam_change", 3, "d.menon", "10.20.1.30", "d.menon granted Administrator to temp-contractor", {"priv": "admin", "target": "temp-contractor"})
 
@@ -602,6 +642,38 @@ def _scn_cards():
     for _ in range(8):
         _sim("payments", "pay.decline", 2, None, _ext_ip(), f"payment declined {card}", {"card": card})
         time.sleep(0.2)
+
+
+def _scn_ransomware():
+    t = _tgt()
+    host, ip = (t["host"], t["ip"]) if t else ("ws-lab-07", "10.20.1.50")
+    _sim("endpoint", "host.persistence", 3, host, ip, f"{host}: new Run key runs C:\\Users\\Public\\upd.exe", {"what": "a new Run key", "path": "C:\\Users\\Public\\upd.exe"})
+    time.sleep(0.8)
+    for i in range(540):
+        _sim("endpoint", "file.rename", 3, host, ip, f"renamed report-{i}.docx", {"host": host, "file": f"report-{i}.docx", "new": f"report-{i}.docx.locked"})
+        time.sleep(0.004)
+
+
+def _scn_lateral():
+    t = _tgt()
+    ip = t["ip"] if t else "10.10.10.44"
+    base = ip.rsplit(".", 1)[0]
+    for i in range(20):
+        _sim("network", "net.smb_scan", 2, None, ip, f"{ip} tried TCP 445 on {base}.{100 + i}", {"dst": f"{base}.{100 + i}"})
+        time.sleep(0.06)
+
+
+def _scn_implant():
+    t = _tgt()
+    host, ip = (t["host"], t["ip"]) if t else ("ws-lab-07", "10.20.1.50")
+    _sim("endpoint", "host.persistence", 3, host, ip, f"{host}: new service runs /tmp/.cache/kworker", {"what": "a new service", "path": "/tmp/.cache/kworker"})
+
+
+def _scn_exfil():
+    t = _tgt()
+    who = f"svc@{t['host']}" if t else "svc-backup"
+    what = t["label"] if t else "student records"
+    _sim("cloud", "cloud.download", 3, who, _ext_ip(), f"{who} read {what}: 2400 MB leaving", {"mb": 2400, "object": f"{t['host'] if t else 'student'}-export.sql.gz"})
 
 
 def _scn_ml(family, dataset="nsl"):
@@ -627,13 +699,45 @@ SCENARIOS = {
     "replay_dos": ("Replay real DoS connections (NSL-KDD)", _scn_ml("dos")),
     "replay_probe": ("Replay real probe connections (NSL-KDD)", _scn_ml("probe")),
     "replay_exploit": ("Replay real exploit traffic (UNSW-NB15)", _scn_ml("exploit", "unsw")),
+    "ransomware": ("Ransomware encrypting a host", _scn_ransomware),
+    "lateral_movement": ("Lateral movement over SMB", _scn_lateral),
+    "implant": ("Persistence implant", _scn_implant),
+    "data_exfil": ("Bulk data exfiltration", _scn_exfil),
+}
+
+ALL_KINDS = {"firewall", "router", "server", "database", "web", "mail", "wifi", "iot", "endpoint", "cloud", "ids", "vpn", "payment"}
+# Which kinds of node each scenario makes sense against. A scenario not listed here fits every node except the internet.
+APPLIES = {
+    "brute_force": ALL_KINDS - {"ids"}, "phishing_chain": {"endpoint", "cloud", "mail"}, "web_attack": {"web", "server", "payment", "vpn"},
+    "ddos": {"web", "server", "vpn", "mail", "firewall", "payment", "cloud"}, "port_scan": ALL_KINDS, "iot_spoof": {"iot", "wifi"},
+    "cloud_misconfig": {"cloud"}, "card_testing": {"payment", "web"}, "replay_dos": {"web", "server", "vpn", "firewall", "mail"},
+    "replay_probe": ALL_KINDS, "replay_exploit": {"server", "web", "database", "vpn", "firewall", "mail", "endpoint"},
+    "ransomware": {"endpoint", "server", "database"}, "lateral_movement": {"endpoint", "server", "iot", "router", "wifi"},
+    "implant": {"endpoint", "server", "iot", "router"}, "data_exfil": {"database", "server", "cloud"},
 }
 
 
-def simulate(name: str) -> bool:
+# Attack steps that exist to be aimed at one node. They are single stages of a longer story, so they have no lesson of their own.
+STEP_ONLY = {"lateral_movement", "implant", "data_exfil"}
+
+
+def applicable(name: str, kind: str) -> bool:
+    return kind in APPLIES.get(name, ALL_KINDS)
+
+
+def simulate(name: str, target: dict | None = None) -> bool:
+    """Start a scenario. With a target (see make_target) every event it produces names that node; without one it runs as before."""
     if name not in SCENARIOS:
         return False
-    threading.Thread(target=SCENARIOS[name][1], daemon=True, name=f"scn-{name}").start()
+    fn = SCENARIOS[name][1]
+
+    def run():
+        _tl.t = target
+        try:
+            fn()
+        finally:
+            _tl.t = None
+    threading.Thread(target=run, daemon=True, name=f"scn-{name}").start()
     return True
 
 

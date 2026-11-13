@@ -1,16 +1,17 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { animate } from "motion/react";
-import { ArrowUpCircle, Check, ShieldAlert, TerminalSquare, X } from "lucide-react";
+import { ArrowUpCircle, Check, Crosshair, ShieldAlert, TerminalSquare, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { get, post } from "../lib/api";
 import { cpeOf, links, profileOf, type Comp, type Ctx } from "../lib/devices";
 import { DeviceGlyph, type Led } from "./DeviceGlyph";
 import { Terminal } from "./Terminal";
+import { NodeAttack } from "./AttackPanel";
 import { Provenance } from "./Provenance";
 import { Badge, bandTone, Button, cx, Tabs, useToast } from "./ui";
 
-type Sub = "overview" | "firmware" | "console";
+type Sub = "overview" | "firmware" | "console" | "attack";
 const SUGGEST: Record<string, string[]> = {
   netos: ["enable", "sh ip int br", "show running-config", "show access-lists", "audit"],
   linux: ["ls -la", "ss -tlnp", "cat /opt/app/config.yml", "cat /var/log/auth.log | grep Failed", "ping -c 3 fw", "audit"],
@@ -46,7 +47,7 @@ export function DeviceLab({ ctx, canEdit, patched, onPatch, onReset }: { ctx: Ct
           </div>
         </div>
       </div>
-      <div data-tour="device-tabs" className="px-3"><Tabs value={sub} onChange={setSub} tabs={[{ id: "overview", label: "Overview" }, { id: "firmware", label: "Firmware", count: p.components.filter((c) => c.state !== "ok").length || undefined }, { id: "console", label: <span className="inline-flex items-center gap-1.5"><TerminalSquare size={13} />Console</span> }]} /></div>
+      <div data-tour="device-tabs" className="px-3"><Tabs value={sub} onChange={setSub} tabs={[{ id: "overview", label: "Overview" }, { id: "firmware", label: "Firmware", count: p.components.filter((c) => c.state !== "ok").length || undefined }, { id: "console", label: <span className="inline-flex items-center gap-1.5"><TerminalSquare size={13} />Console</span> }, ...(ctx.node.kind === "internet" ? [] : [{ id: "attack" as Sub, label: <span className="inline-flex items-center gap-1.5"><Crosshair size={13} />Attack</span> }])]} /></div>
 
       {sub === "overview" && (
         <div className="p-5 space-y-5">
@@ -84,6 +85,8 @@ export function DeviceLab({ ctx, canEdit, patched, onPatch, onReset }: { ctx: Ct
           </section>
         </div>
       )}
+
+      {sub === "attack" && <NodeAttack nodeId={ctx.node.id} canAct={canEdit} />}
 
       {sub === "firmware" && <Firmware ctx={ctx} p={p} canEdit={canEdit} patched={patched} onPatch={onPatch} onReset={onReset} />}
 
