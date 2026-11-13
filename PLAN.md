@@ -57,3 +57,5 @@ React 19 + TS + Vite + Tailwind v4 (SPA)  --HTTPS/cookie+CSRF-->  FastAPI (Pytho
 - **Simulation:** any node on the map can be attacked; twelve more kinds of infrastructure, an OT zone and five more detections.
 - **Account management:** profile, photo, availability, a people directory, sessions, a data download and account closure.
 - **E-mail:** one flat, accessible layout for every message, with a preview gallery.
+- **Malware library and campaigns:** eleven families that can be started on chosen nodes, with a preview of how far they spread on the map and where a firewall stops them.
+- **Organisation structure:** templates per kind of organisation, units and reporting lines, system ownership, and the security-role roster with its gaps.

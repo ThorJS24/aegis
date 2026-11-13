@@ -5,11 +5,12 @@ import { del, get, put } from "../lib/api";
 import { ago, dateTime, formatDateTime } from "../lib/format";
 import type { Me } from "../lib/types";
 import { Avatar, AVATAR_COLORS, shrinkPhoto } from "./Avatar";
+import { useStructure } from "./StructureView";
 import { Badge, Button, Card, CardHeader, cx, Input, Label, Ring, Select, Textarea, Toggle, useToast } from "./ui";
 
 export interface Profile {
   username: string; role: string; full_name: string; pronouns: string; bio: string; job_title: string; department: string; location: string; employee_id: string; phone: string; timezone: string;
-  avatar_color: string; notice_signin: boolean; email: string; email_verified: boolean; created: number; time_format: string; date_format: string; landing_page: string; availability: string;
+  unit_id: number | null; manager_id: number | null; avatar_color: string; notice_signin: boolean; email: string; email_verified: boolean; created: number; time_format: string; date_format: string; landing_page: string; availability: string;
   ooo_until: number | null; delegate_id: number | null; delegate: string; responsibilities: string[]; show_phone: boolean; show_email: boolean; directory_visible: boolean; photo_v: number | null;
   previous_sign_in: number | null; health: { items: { id: string; label: string; ok: boolean; hint: string; tab: string }[]; score: number };
   options: { colors: string[]; responsibilities: Record<string, string>; landing: Record<string, string>; availability: Record<string, string> };
@@ -38,6 +39,7 @@ export function ProfilePage({ me, go }: { me: Me; go: (tab: string) => void }) {
   const file = useRef<HTMLInputElement>(null);
   const { data: saved } = useQuery({ queryKey: ["profile"], queryFn: () => get<Profile>("/api/auth/profile") });
   const { data: dir } = useQuery({ queryKey: ["people"], queryFn: () => get<{ colleagues: { id: number; name: string }[] }>("/api/people") });
+  const { data: org } = useStructure();
   const { data: act } = useQuery({ queryKey: ["activity"], queryFn: () => get<{ events: { ts: string; event: string; severity: string; detail: string; ip: string }[] }>("/api/auth/activity") });
   const [draft, setDraft] = useState<Profile | null>(null);
   useEffect(() => { if (saved) setDraft((d) => d ?? saved); }, [saved]);
@@ -101,10 +103,12 @@ export function ProfilePage({ me, go }: { me: Me; go: (tab: string) => void }) {
         </div>
       </Section>
 
-      <Section title="Work" sub="Your role in the organisation and in the security programme. Responsibilities show on your card, so people know whom to ask." keys={["job_title", "department", "location", "employee_id", "responsibilities"]} {...sec}>
+      <Section title="Work" sub="Your role in the organisation and in the security programme. Responsibilities show on your card, so people know whom to ask." keys={["job_title", "department", "unit_id", "manager_id", "location", "employee_id", "responsibilities"]} {...sec}>
         <div className="grid sm:grid-cols-2 gap-4">
           <div><Label htmlFor="pf-j">Job title</Label><Input id="pf-j" value={draft.job_title} maxLength={80} onChange={(e) => set({ job_title: e.target.value })} placeholder="Network engineer" autoComplete="organization-title" /></div>
           <div><Label htmlFor="pf-d">Team or department</Label><Input id="pf-d" value={draft.department} maxLength={80} onChange={(e) => set({ department: e.target.value })} placeholder="IT services" /></div>
+          <div><Label htmlFor="pf-un" hint="from the structure">Organisational unit</Label><Select id="pf-un" value={draft.unit_id ?? ""} onChange={(e) => set({ unit_id: e.target.value ? Number(e.target.value) : null })}><option value="">Not set</option>{(org?.units ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></div>
+          <div><Label htmlFor="pf-mg">Reports to</Label><Select id="pf-mg" value={draft.manager_id ?? ""} onChange={(e) => set({ manager_id: e.target.value ? Number(e.target.value) : null })}><option value="">Nobody</option>{(dir?.colleagues ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></div>
           <div><Label htmlFor="pf-l">Location</Label><Input id="pf-l" value={draft.location} maxLength={80} onChange={(e) => set({ location: e.target.value })} placeholder="Block C, room 12" /></div>
           <div><Label htmlFor="pf-i" hint="optional">Employee or student ID</Label><Input id="pf-i" value={draft.employee_id} maxLength={32} onChange={(e) => set({ employee_id: e.target.value })} placeholder="EMP/0042" /></div>
           <fieldset className="sm:col-span-2"><legend className="text-xs font-medium text-muted mb-2">Responsibilities</legend>

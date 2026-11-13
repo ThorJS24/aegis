@@ -76,6 +76,11 @@ export const GLOSSARY: [string, string][] = [
   ["PKI", "Public-key infrastructure: the certificates, the authority that issues them, and the rules for checking and cancelling them."],
   ["Trusted device", "A browser you chose to remember, which may skip the second step for a few days, but only while the sign-in still looks normal."],
   ["X.509", "The standard format of a certificate: who it is for, who issued it, how long it is valid, what it may be used for, and the issuer's signature."],
+  ["Command and control", "How malware talks to the person running it: a steady, regular call to an outside address. Detected here as beaconing."],
+  ["Lateral movement", "An attacker or worm moving from the first machine it got into to others on the network. Segmentation limits how far it can go."],
+  ["Segmentation", "Splitting a network into zones with a firewall between them, so that something that gets into one zone cannot freely reach the rest."],
+  ["Three lines of defence", "First line: the units that run the systems and own the controls. Second line: security, data protection and risk, who set the rules and watch. Third line: internal audit, which checks independently and reports to the governing body."],
+  ["Wiper", "Malware that destroys data and cannot give it back, even if a ransom is paid. NotPetya looked like ransomware but was a wiper."],
 ];
 
 export const TOUR: { title: string; text: string; to: string }[] = [

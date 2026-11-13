@@ -3,11 +3,14 @@ import { Mail, MapPin, Phone, Search, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Avatar } from "../components/Avatar";
-import { Badge, Card, Empty, Input, PageHeader, Select } from "../components/ui";
+import { StructureView } from "../components/StructureView";
+import { Badge, Card, Empty, Input, PageHeader, Select, Tabs } from "../components/ui";
+import type { Me } from "../lib/types";
 import { get } from "../lib/api";
 import { dateOnly } from "../lib/format";
 
 interface Person {
+  unit: string; manager: string;
   id: number; username: string; name: string; pronouns: string; role: string; job_title: string; department: string; location: string; bio: string; timezone: string; avatar_color: string; photo: number | null;
   responsibilities: string[]; availability: string; ooo_until: number | null; covered_by: string; phone: string; email: string; you: boolean;
 }
@@ -21,7 +24,8 @@ function localTime(tz: string, now: number): string {
 }
 
 /** Who is who: roles, responsibilities in the security programme, whether they are around, and how to reach them. Only what each person chose to share. */
-export default function People() {
+export default function People({ me }: { me: Me }) {
+  const [tab, setTab] = useState<"directory" | "structure">("directory");
   const { data } = useQuery({ queryKey: ["people"], queryFn: () => get<Dir>("/api/people"), refetchInterval: 60_000 });
   const [q, setQ] = useState("");
   const [dept, setDept] = useState("");
@@ -37,6 +41,8 @@ export default function People() {
   return (
     <div className="space-y-6">
       <PageHeader title="People" sub="Who is who, what each person is responsible for in the security programme, whether they are around, and how to reach them. Everyone controls what is shown about them under Settings, Profile." />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: "directory", label: "Directory" }, { id: "structure", label: "Structure and roles" }]} />
+      {tab === "structure" ? <StructureView me={me} /> : (<>
       <Card className="p-4">
         <div className="grid sm:grid-cols-[1fr_auto_auto_auto] gap-3">
           <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" /><Input aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name, title, team or place" className="pl-9" /></div>
@@ -57,6 +63,7 @@ export default function People() {
                     <div className="font-semibold truncate">{p.name}{p.pronouns && <span className="text-xs font-normal text-muted ml-2">{p.pronouns}</span>}{p.you && <span className="text-xs font-normal text-muted ml-2">(you)</span>}</div>
                     <div className="text-sm text-muted break-words">{[p.job_title, p.department].filter(Boolean).join(" · ") || <span className="capitalize">{p.role}</span>}</div>
                     {p.location && <div className="text-xs text-muted flex items-center gap-1 mt-0.5"><MapPin size={11} />{p.location}</div>}
+                    {(p.unit || p.manager) && <div className="text-xs text-muted mt-0.5">{[p.unit, p.manager ? `reports to ${p.manager}` : ""].filter(Boolean).join(" · ")}</div>}
                   </div>
                   <Badge tone={TONE[p.availability as keyof typeof TONE] ?? "neutral"} dot>{data?.availability[p.availability] ?? p.availability}</Badge>
                 </div>
@@ -74,6 +81,7 @@ export default function People() {
           ))}
         </ul>
       )}
+      </>)}
     </div>
   );
 }

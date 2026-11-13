@@ -103,6 +103,10 @@ CREATE TABLE IF NOT EXISTS mfa_recovery (
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, requested REAL NOT NULL, reason TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'pending', decided_by TEXT NOT NULL DEFAULT '', decided REAL, code_hash TEXT NOT NULL DEFAULT '', expires REAL);
 CREATE TABLE IF NOT EXISTS user_avatars (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, mime TEXT NOT NULL, data TEXT NOT NULL, updated REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS org_units (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'Unit', parent_id INTEGER, head_user_id INTEGER, headcount INTEGER NOT NULL DEFAULT 0, line TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '', systems TEXT NOT NULL DEFAULT '[]', sort INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS node_owners (node_id TEXT PRIMARY KEY, unit_id INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS network_edges (id TEXT PRIMARY KEY, src TEXT NOT NULL, dst TEXT NOT NULL, proto TEXT NOT NULL DEFAULT 'any', port INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS snapshots (
     ts REAL PRIMARY KEY, posture INTEGER NOT NULL, residual INTEGER NOT NULL, live INTEGER NOT NULL, assessed INTEGER NOT NULL, risks_critical INTEGER NOT NULL, risks_high INTEGER NOT NULL,
@@ -232,6 +236,8 @@ MIGRATIONS = [
     ("users", "timezone", "TEXT NOT NULL DEFAULT ''"),
     ("users", "avatar_color", "TEXT NOT NULL DEFAULT ''"),
     ("users", "notice_signin", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "unit_id", "INTEGER"),
+    ("users", "manager_id", "INTEGER"),
     ("users", "pronouns", "TEXT NOT NULL DEFAULT ''"),
     ("users", "location", "TEXT NOT NULL DEFAULT ''"),
     ("users", "employee_id", "TEXT NOT NULL DEFAULT ''"),

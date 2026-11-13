@@ -110,7 +110,7 @@ function AuthedApp() {
             <Route path="registers" element={<Registers me={me.data} />} />
             <Route path="registers/:name" element={<Registers me={me.data} />} />
             <Route path="network" element={<NetworkMap me={me.data} />} />
-            <Route path="people" element={<People />} />
+            <Route path="people" element={<People me={me.data} />} />
             <Route path="crypto" element={<Crypto me={me.data} />} />
             <Route path="vulns" element={<Vulns me={me.data} />} />
             <Route path="email" element={<EmailCheck me={me.data} />} />

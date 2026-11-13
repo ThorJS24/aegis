@@ -46,7 +46,7 @@ def _profile(u: dict, conn=None) -> dict:
             "avatar_color": u.get("avatar_color", "") or "indigo", "notice_signin": bool(u.get("notice_signin", 1)), "email": u.get("email", ""), "email_verified": bool(u.get("email_verified")),
             "created": u["created"], "time_format": u.get("time_format", ""), "date_format": u.get("date_format", ""), "landing_page": u.get("landing_page", ""),
             "availability": u.get("availability") or "available", "ooo_until": u.get("ooo_until"), "delegate_id": u.get("delegate_id"),
-            "delegate": (delegate["full_name"] or delegate["username"]) if delegate else "", "responsibilities": json.loads(u.get("responsibilities") or "[]"),
+            "delegate": (delegate["full_name"] or delegate["username"]) if delegate else "", "responsibilities": json.loads(u.get("responsibilities") or "[]"), "unit_id": u.get("unit_id"), "manager_id": u.get("manager_id"),
             "show_phone": bool(u.get("show_phone")), "show_email": bool(u.get("show_email", 1)), "directory_visible": bool(u.get("directory_visible", 1)),
             "photo_v": (lambda r: r["updated"] if r else None)(conn.execute("SELECT updated FROM user_avatars WHERE user_id=?", (u["id"],)).fetchone()) if conn is not None else None}
 
@@ -103,6 +103,8 @@ class ProfileIn(BaseModel):
     show_phone: bool = False
     show_email: bool = True
     directory_visible: bool = True
+    unit_id: int | None = None
+    manager_id: int | None = None
 
 
 @router.put("/profile")
@@ -129,6 +131,9 @@ def put_profile(body: ProfileIn, request: Request, user=Depends(require("viewer"
         delegate = db.one(conn, "SELECT id FROM users WHERE id=? AND deleted IS NULL", (body.delegate_id,))
         if not delegate or body.delegate_id == user["id"]:
             raise HTTPException(422, "Choose a colleague, not yourself, to cover for you.")
+    from .routes_org import place_person  # the reporting-loop check lives with the structure
+
+    place_person(conn, user["id"], body.unit_id, body.manager_id)
     clean = lambda t: re.sub(r"[\x00-\x1f\x7f]", "", t).strip()
     conn.execute("""UPDATE users SET full_name=?, pronouns=?, bio=?, job_title=?, department=?, location=?, employee_id=?, phone=?, timezone=?, avatar_color=?, notice_signin=?,
                     time_format=?, date_format=?, landing_page=?, availability=?, ooo_until=?, delegate_id=?, responsibilities=?, show_phone=?, show_email=?, directory_visible=? WHERE id=?""",
@@ -196,10 +201,11 @@ def people(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     rows = db.rows(conn, "SELECT * FROM users WHERE deleted IS NULL AND (directory_visible=1 OR id=?) ORDER BY COALESCE(NULLIF(full_name,''), username)", (user["id"],))
     everyone = {r["id"]: (r["full_name"] or r["username"]) for r in db.rows(conn, "SELECT id, username, full_name FROM users WHERE deleted IS NULL")}
     photos = {r["user_id"]: r["updated"] for r in db.rows(conn, "SELECT user_id, updated FROM user_avatars")}
+    units = {r["id"]: r["name"] for r in db.rows(conn, "SELECT id, name FROM org_units")}
     out = []
     for r in rows:
         st = _state(r)
-        out.append({"id": r["id"], "username": r["username"] if (user["role"] == "admin" or r["id"] == user["id"] or not r["full_name"]) else "", "name": r["full_name"] or r["username"], "pronouns": r["pronouns"], "role": r["role"], "job_title": r["job_title"], "department": r["department"],
+        out.append({"unit_id": r.get("unit_id"), "unit": units.get(r.get("unit_id"), ""), "manager_id": r.get("manager_id"), "manager": everyone.get(r.get("manager_id"), ""), "id": r["id"], "username": r["username"] if (user["role"] == "admin" or r["id"] == user["id"] or not r["full_name"]) else "", "name": r["full_name"] or r["username"], "pronouns": r["pronouns"], "role": r["role"], "job_title": r["job_title"], "department": r["department"],
                     "location": r["location"], "bio": r["bio"], "timezone": r["timezone"], "avatar_color": r["avatar_color"] or "indigo", "photo": photos.get(r["id"]),
                     "responsibilities": json.loads(r["responsibilities"] or "[]"), "availability": st, "ooo_until": r["ooo_until"] if st == "ooo" else None,
                     "covered_by": everyone.get(r["delegate_id"], "") if st == "ooo" and r["delegate_id"] else "",
