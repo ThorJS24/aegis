@@ -27,7 +27,8 @@ export interface Law {
 }
 export interface RoadItem {
   control_id: string; title: string; domain: string; type: string; current: number; target: number; effort: number; guide: string;
-  risks: string[]; laws: string[]; priority: number; quick_win: boolean; phase: string;
+  risks: string[]; laws: string[]; priority: number; quick_win: boolean; phase: string; rank: number;
+  why: { sentence: string; risk_titles: string[]; law_names: string[]; benefit: number; gap: number; effort: number; formula: string };
 }
 export interface Procedure {
   id: string; title: string; purpose: string; trigger: string; org: string; applies: boolean;

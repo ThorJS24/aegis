@@ -153,12 +153,39 @@ def roadmap(risks, tags, levels) -> list:
             "control_id": cid, "title": c["title"], "domain": c["domain"], "type": c["type"], "current": lvl,
             "target": TARGET_LEVEL, "effort": c["effort"], "guide": c["guide"], "risks": [r["id"] for r in linked],
             "laws": linked_laws, "priority": round(benefit * gap / c["effort"], 1), "quick_win": c["effort"] <= 2,
+            "_benefit": benefit, "_linked": linked, "_law_rows": [x for x in laws if x["id"] in linked_laws],
         })
     items.sort(key=lambda i: -i["priority"])
     n = len(items)
     for idx, item in enumerate(items):
         item["phase"] = "0-30 days" if idx < math.ceil(0.3 * n) else "31-60 days" if idx < math.ceil(0.65 * n) else "61-90 days"
+        item["rank"] = idx + 1
+        item["why"] = _why(item, n)
+        for k in ("_benefit", "_linked", "_law_rows"):
+            item.pop(k)
     return items
+
+
+def _why(item: dict, total: int) -> dict:
+    """Plain-language reasons behind a roadmap position, built from the same numbers that produced the score."""
+    linked = sorted(item["_linked"], key=lambda r: -r["inherent"])
+    laws = item["_law_rows"]
+    parts = []
+    if linked:
+        top = linked[0]
+        parts.append(f"it reduces {len(linked)} risk{'s' if len(linked) != 1 else ''}, the most serious being \"{top['title']}\" (inherent score {top['inherent']}, {top['inherent_band']})")
+    if laws:
+        names = ", ".join(sorted({x["law"] for x in laws}))
+        parts.append(f"it supports {len(laws)} legal obligation{'s' if len(laws) != 1 else ''} ({names})")
+    if not parts:
+        parts.append("it is a foundation control that other controls rely on")
+    gap = item["target"] - item["current"]
+    cost = "a quick win" if item["quick_win"] else "a larger project" if item["effort"] >= 4 else "moderate effort"
+    when = {"0-30 days": "first", "31-60 days": "second", "61-90 days": "third"}[item["phase"]]
+    sentence = f"Ranked {item['rank']} of {total} and placed in the {when} phase because " + " and ".join(parts) + f". It closes {gap} level{'s' if gap != 1 else ''} (now {item['current']}, target {item['target']}) for effort {item['effort']} of 5, which makes it {cost}."
+    return {"sentence": sentence, "risk_titles": [r["title"] for r in linked[:3]], "law_names": sorted({x["law"] for x in laws}),
+            "benefit": round(item["_benefit"], 1), "gap": gap, "effort": item["effort"],
+            "formula": f"({round(item['_benefit'], 1)} benefit x {gap} level gap) / {item['effort']} effort = {item['priority']}"}
 
 
 def overview(conn) -> dict:

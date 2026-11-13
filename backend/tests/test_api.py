@@ -173,6 +173,95 @@ class T03Shield(Base):
         self.assertEqual(r.headers["server"], "Aegis")
 
 
+class T04bBrief(Base):
+    def test_profile_design_privacy_and_roadmap_reasons(self):
+        self.enrol_mfa()
+        pr = self.client.get("/api/brief/profile").json()
+        self.assertEqual(pr["org"]["kind"], "college")
+        self.assertTrue(pr["users"] and pr["systems"] and pr["assets"])
+        d = self.client.get("/api/brief/design").json()
+        ids = {n["id"] for n in d["nodes"]}
+        self.assertTrue({"fw", "ids", "siem", "iot", "saas"} <= ids)
+        self.assertTrue(all(e["src"] in ids and e["dst"] in ids for e in d["edges"]))
+        zones = {z["id"] for z in d["zones"]}
+        self.assertTrue(all(n["zone"] in zones for n in d["nodes"]))
+        self.assertEqual({x["title"] for x in d["layers"]}, {"Cloud security", "IoT security", "Network protection", "Firewall design", "Intrusion detection and monitoring"})
+        self.assertGreater(len(d["rules"]), 5)
+        p = self.client.get("/api/brief/privacy").json()
+        self.assertGreaterEqual(len(p["principles"]), 10)
+        self.assertEqual(p["summary"]["met"] + p["summary"]["partial"] + p["summary"]["gap"], p["summary"]["total"])
+        road = self.client.get("/api/roadmap").json()
+        self.assertEqual([r["rank"] for r in road], list(range(1, len(road) + 1)))
+        self.assertIn("because", road[0]["why"]["sentence"])
+        self.assertIn(str(road[0]["priority"]), road[0]["why"]["formula"])
+
+    def test_the_diagram_has_no_overlapping_or_touching_boxes_and_fits_the_canvas(self):
+        """The design diagram is drawn from these coordinates with no manual adjustment, so a spacing mistake here is a visible
+        bug on the page (two boxes touching, or a zone with empty space inside it). This pins the geometry so one cannot creep back in."""
+        self.enrol_mfa()
+        from app.brief import _nodes
+
+        def size(nid, zone):
+            if nid == "net":
+                return 84, 46
+            if nid == "fw":
+                return 130, 46
+            return (200, 46) if zone == "mgmt" else (160, 46)
+
+        d = self.client.get("/api/brief/design").json()
+        zones = {z["id"]: z for z in d["zones"]}
+        nodes = {n["id"]: n for n in d["nodes"]}
+        rects = {}
+        for nid, _label, _ico, zone, x, y, _ctrls in _nodes("college"):
+            w, h = size(nid, zone)
+            rects[nid] = (x, y, x + w, y + h)
+            self.assertEqual((nodes[nid]["x"], nodes[nid]["y"]), (x, y), nid)
+
+        # every node sits well inside its own zone, never touching the border (the internet/edge zones are small, hand-fitted
+        # boxes predating this diagram and are not part of what this test pins down)
+        fitted = {"dmz", "servers", "corp", "iot", "guest", "mgmt"}
+        for zid in fitted:
+            z = zones[zid]
+            for nid, n in nodes.items():
+                if n["zone"] != zid:
+                    continue
+                x0, y0, x1, y1 = rects[nid]
+                self.assertGreaterEqual(x0 - z["x"], 10, (zid, nid, "left"))
+                self.assertGreaterEqual(y0 - z["y"], 10, (zid, nid, "top"))
+                self.assertGreaterEqual((z["x"] + z["w"]) - x1, 10, (zid, nid, "right"))
+                self.assertGreaterEqual((z["y"] + z["h"]) - y1, 10, (zid, nid, "bottom"))
+
+        # none of those zones is drawn with a large empty band inside it: top and bottom margins are close to each other,
+        # not one tight and the other holding most of the box
+        for zid in fitted:
+            z = zones[zid]
+            members = [rects[n["id"]] for n in nodes.values() if n["zone"] == zid]
+            top = min(r[1] for r in members) - z["y"]
+            bottom = (z["y"] + z["h"]) - max(r[3] for r in members)
+            self.assertLessEqual(abs(top - bottom), 6, (zid, "top/bottom margins should match, not leave a lopsided empty strip"))
+
+        # no two nodes in the same zone touch or overlap vertically (a real gap, not an edge-to-edge box)
+        from collections import defaultdict
+        by_zone = defaultdict(list)
+        for n in nodes.values():
+            by_zone[n["zone"]].append(n["id"])
+        for zid, ids in by_zone.items():
+            ids.sort(key=lambda i: rects[i][1])
+            for a, b in zip(ids, ids[1:]):
+                if rects[a][0] == rects[b][0]:  # stacked in the same column, not side by side
+                    self.assertGreaterEqual(rects[b][1] - rects[a][3], 10, (zid, a, b))
+
+        # the whole thing fits the 1000 x 600 canvas the page draws it on
+        self.assertLessEqual(max(z["x"] + z["w"] for z in zones.values()), 1000)
+        self.assertLessEqual(max(z["y"] + z["h"] for z in zones.values()), 600)
+
+        # every arrow starts and ends exactly on the boundary of the box it names, never floating in the middle of nowhere
+        for e in d["edges"]:
+            for nid, (px, py) in ((e["src"], e["path"][0]), (e["dst"], e["path"][-1])):
+                x0, y0, x1, y1 = rects[nid]
+                self.assertTrue(px in (x0, x1) or py in (y0, y1), (e["src"], e["dst"], nid, (px, py), rects[nid]))
+
+
 class T04Framework(Base):
     def test_overview_and_engine(self):
         self.enrol_mfa()

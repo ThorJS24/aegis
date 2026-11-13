@@ -13,6 +13,7 @@ from .bus import bus
 from .routes_auth import router as auth_router
 from .routes_cases import router as cases_router
 from .routes_framework import router as framework_router
+from .routes_brief import router as brief_router
 from .routes_data import router as data_router
 from .routes_grc import router as grc_router
 from .routes_live import router as live_router
@@ -23,7 +24,6 @@ from .routes_ext import router as ext_router
 from .routes_more import router as more_router
 from .routes_ops import router as ops_router
 from .routes_pki import router as pki_router
-from .routes_malware import router as malware_router
 from .routes_malware import router as malware_router
 from .routes_org import router as org_router
 from .routes_recon import router as recon_router
@@ -65,6 +65,7 @@ app = FastAPI(title="Aegis", docs_url=None, redoc_url=None, openapi_url=None, li
 app.include_router(auth_router)
 app.include_router(cases_router)
 app.include_router(framework_router)
+app.include_router(brief_router)
 app.include_router(more_router)
 app.include_router(grc_router)
 app.include_router(identity_router)
@@ -80,7 +81,6 @@ app.include_router(mfa_router)
 app.include_router(malware_router)
 app.include_router(org_router)
 app.include_router(recon_router)
-app.include_router(malware_router)
 app.include_router(profile_router)
 app.include_router(people_router)
 app.include_router(trust_router)

@@ -49,6 +49,7 @@ const LessonPrint = lazy(() => import("./pages/LessonPrint"));
 const Learn = lazy(() => import("./pages/Learn"));
 const Architecture = lazy(() => import("./pages/Architecture"));
 const Scope = lazy(() => import("./pages/Scope"));
+const Brief = lazy(() => import("./pages/Brief"));
 const Design = lazy(() => import("./pages/Design"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 
@@ -130,6 +131,7 @@ function AuthedApp() {
             <Route path="learn" element={<Learn me={me.data} />} />
             <Route path="learn/print" element={<LessonPrint />} />
             <Route path="architecture" element={<Architecture />} />
+            <Route path="organisation" element={<Brief />} />
             <Route path="scope" element={<Scope />} />
             <Route path="design" element={<Design />} />
             <Route path="settings" element={<SettingsPage me={me.data} />} />

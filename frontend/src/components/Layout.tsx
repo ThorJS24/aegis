@@ -1,6 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {Globe, Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
+import {Globe, Building2, Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -48,6 +48,7 @@ export const NAV = [
   ] },
   { group: "Assess and govern", hint: "risk, privacy, law", items: [
     { to: "/framework/risks", label: "Framework", icon: ShieldAlert, keywords: "risks controls frameworks iso nist cis compliance policies roadmap tasks procedures metrics assessment heatmap treatment appetite exceptions awareness phishing training continuity backup recovery rto rpo checklists cloud pci audit executive summary evidence" },
+    { to: "/organisation", label: "Organisation and design", icon: Building2, keywords: "profile assets users systems technical design network diagram cloud iot firewall ids privacy principles responsibilities" },
     { to: "/people", label: "People", icon: Users, keywords: "directory team staff contacts who responsibilities on call dpo incident handler availability out of office" },
     { to: "/registers", label: "Registers", icon: BookMarked, keywords: "consent breach audit findings plan threat model stride fair quantification rupees asset risk links" },
     { to: "/privacy", label: "Privacy", icon: Fingerprint, keywords: "ropa processing records data principal requests dsr consent dpdp rights" },
