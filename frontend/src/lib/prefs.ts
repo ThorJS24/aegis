@@ -81,6 +81,9 @@ export const GLOSSARY: [string, string][] = [
   ["Segmentation", "Splitting a network into zones with a firewall between them, so that something that gets into one zone cannot freely reach the rest."],
   ["Three lines of defence", "First line: the units that run the systems and own the controls. Second line: security, data protection and risk, who set the rules and watch. Third line: internal audit, which checks independently and reports to the governing body."],
   ["Wiper", "Malware that destroys data and cannot give it back, even if a ransom is paid. NotPetya looked like ransomware but was a wiper."],
+  ["Certificate transparency", "Public logs of every certificate issued by the major authorities. Because a certificate names its hosts, the logs list an organisation's subdomains, which is how attackers (and the attack-surface scan) find them."],
+  ["Subdomain takeover", "A DNS record that still points at a service the organisation stopped using. Whoever registers that service name can serve their own content under the organisation's address."],
+  ["Attack surface", "Everything about an organisation that someone outside can find and reach: names, addresses, sites, and what they run."],
 ];
 
 export const TOUR: { title: string; text: string; to: string }[] = [

@@ -1,6 +1,6 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
+import {Globe, Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -42,6 +42,7 @@ export const NAV = [
     { to: "/email", label: "Email security", icon: Mail, keywords: "spf dkim dmarc spoofing phishing domain dns mta-sts" },
     { to: "/network", label: "Network map", icon: Network, keywords: "topology segmentation firewall dmz zones flat network ids" },
     { to: "/crypto", label: "Cryptography lab", icon: KeyRound, keywords: "encryption decryption digital certificate signature ca x509 aes rsa ecdsa hash hmac pki revoke crl csr" },
+    { to: "/surface", label: "Attack surface", icon: Globe, keywords: "subdomain subdomains recon reconnaissance external exposure certificate transparency dns directory paths scan gobuster exposed .git .env takeover" },
     { to: "/vulns", label: "Vulnerabilities", icon: Bug, keywords: "cve nvd software patch cvss" },
     { to: "/assets", label: "Assets and sources", icon: Cpu, keywords: "inventory vendors third party devices iot telemetry collectors" },
   ] },

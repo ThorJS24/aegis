@@ -59,3 +59,4 @@ React 19 + TS + Vite + Tailwind v4 (SPA)  --HTTPS/cookie+CSRF-->  FastAPI (Pytho
 - **E-mail:** one flat, accessible layout for every message, with a preview gallery.
 - **Malware library and campaigns:** eleven families that can be started on chosen nodes, with a preview of how far they spread on the map and where a firewall stops them.
 - **Organisation structure:** templates per kind of organisation, units and reporting lines, system ownership, and the security-role roster with its gaps.
+- **Attack surface:** passive subdomain discovery from certificate logs and DNS for any domain, and full scans of verified domains: sites, certificates, headers and exposed paths.
