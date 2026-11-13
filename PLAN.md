@@ -50,3 +50,10 @@ React 19 + TS + Vite + Tailwind v4 (SPA)  --HTTPS/cookie+CSRF-->  FastAPI (Pytho
 5. Frontend 6. Build, run, verify 7. README + demo script.
 
 > Legal content is educational, not legal advice. Items flagged "verify" must be checked against the official text.
+
+## Later additions
+- **Identity:** e-mail codes, number-matched phone approval, trusted devices, risk scoring, a per-role sign-in policy, recovery approved by a second administrator, and an assurance table of who is protected how.
+- **Cryptography lab:** an internal CA, certificates, signatures, choice of ciphers and key derivation, and a live terminal that replays each step.
+- **Simulation:** any node on the map can be attacked; twelve more kinds of infrastructure, an OT zone and five more detections.
+- **Account management:** profile, photo, availability, a people directory, sessions, a data download and account closure.
+- **E-mail:** one flat, accessible layout for every message, with a preview gallery.

@@ -28,6 +28,7 @@ export const GO: Record<string, [string, string]> = {
   o: ["/", "Overview"], b: ["/inbox", "Inbox"], f: ["/framework/risks", "Framework"], r: ["/registers", "Registers"], t: ["/framework/tasks", "Remediation board"],
   s: ["/siem", "SIEM"], i: ["/incidents", "Incidents"], n: ["/network", "Network map"], v: ["/vulns", "Vulnerabilities"], p: ["/privacy", "Privacy"],
   l: ["/legal", "Legal advisor"], a: ["/assets", "Assets and sources"], d: ["/detections", "Detection rules"], u: ["/audit", "Audit and forensics"], x: ["/settings", "Settings"],
+  e: ["/people", "People"], c: ["/crypto", "Cryptography lab"],
 };
 
 export const GLOSSARY: [string, string][] = [
@@ -60,6 +61,21 @@ export const GLOSSARY: [string, string][] = [
   ["STRIDE", "A checklist of threat types: Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege."],
   ["TOTP", "Time-based one-time password: the six-digit code from an authenticator app."],
   ["WebAuthn", "The web standard behind passkeys."],
+  ["AES-GCM", "A way of encrypting that also detects tampering: one wrong bit anywhere and decryption refuses. The default choice in the Cryptography lab."],
+  ["Argon2id", "A way of turning a password into an encryption key that is deliberately slow and memory-hungry, so guessing passwords at scale is expensive."],
+  ["Certificate authority (CA)", "The party everyone agrees to trust to vouch for keys. Aegis runs a small one: it signs certificates, and anything it signed can be checked against its root certificate."],
+  ["CRL", "Certificate revocation list: a signed list of certificates that were cancelled before they expired, so a stolen key can be refused."],
+  ["Digital signature", "Proof that data was approved by the holder of a private key and has not changed since. Anyone with the matching certificate can check it."],
+  ["HMAC", "A hash that also needs a secret key, so only someone who has the key can produce or check it."],
+  ["Hybrid encryption", "Encrypting the data with a fresh random key, then locking that key for the recipient with their certificate. Fast for large data, and only the recipient can open it."],
+  ["Kerberoasting", "An attack on Active Directory: a user asks for many service tickets, then cracks the service accounts' passwords offline. Detected here by many weak-encryption ticket requests."],
+  ["MFA fatigue", "Flooding someone with approval requests until they tap Approve to make it stop. Number matching and pausing after refusals defend against it."],
+  ["Number matching", "Phone approval where the sign-in screen shows a number and the approving device must pick it from three, so approving by reflex does not work."],
+  ["OT and PLC", "Operational technology: equipment that runs physical processes (boilers, pumps, lifts). A PLC is the small computer that controls them, often with protocols that have no passwords."],
+  ["Phishing-resistant", "A sign-in method a fake website cannot collect, because it is bound to the real site. Passkeys are; a six-digit code is not."],
+  ["PKI", "Public-key infrastructure: the certificates, the authority that issues them, and the rules for checking and cancelling them."],
+  ["Trusted device", "A browser you chose to remember, which may skip the second step for a few days, but only while the sign-in still looks normal."],
+  ["X.509", "The standard format of a certificate: who it is for, who issued it, how long it is valid, what it may be used for, and the issuer's signature."],
 ];
 
 export const TOUR: { title: string; text: string; to: string }[] = [
