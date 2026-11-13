@@ -3,6 +3,7 @@ Issuing and revoking certificates is an administrator action that needs the pass
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import audit, db, pki
@@ -30,7 +31,13 @@ def _log(request, user, conn, event, detail, sev="info"):
 
 @router.get("/status")
 def status(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
-    return pki.status(conn)
+    return pki.status(conn, user)
+
+
+@router.get("/algorithms")
+def algorithms(user=Depends(require("viewer"))):
+    """The ciphers, key-derivation functions and ready-made choices for particular jobs."""
+    return pki.catalogue()
 
 
 @router.get("/ca.pem")
@@ -56,12 +63,13 @@ class IssueIn(BaseModel):
     algo: str = Field(default="p256", max_length=10)
     days: int = Field(default=365, ge=1, le=825)
     san: list[str] = Field(default_factory=list, max_length=10)
+    shared: bool = False  # let other analysts sign and decrypt with it; by default only the issuer and administrators can
 
 
 @router.post("/certs")
 def issue(body: IssueIn, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
     _reauth(conn, user, body.password)
-    out = _guard(lambda: pki.issue(conn, body.cn.strip(), body.usage, body.algo, body.days, [s[:100] for s in body.san]))
+    out = _guard(lambda: pki.issue(conn, body.cn.strip(), body.usage, body.algo, body.days, [s[:100] for s in body.san], user["id"], body.shared))
     _log(request, user, conn, "pki.issued", f"{body.cn} ({body.usage}, {body.algo}) serial {out['cert']['serial'][:12]}")
     return out
 
@@ -114,7 +122,9 @@ class HashIn(BaseModel):
 @router.post("/hash")
 def hash_(body: HashIn, user=Depends(require("analyst"))):
     d = _guard(lambda: _bytes(body.data, body.b64))
-    return {"algo": body.algo, "hex": _guard(lambda: pki.digest(d, body.algo, body.hmac_key.encode() if body.hmac_key else None)), "bytes": len(d), "hmac": bool(body.hmac_key)}
+    trace: list = []
+    hx = _guard(lambda: pki.digest(d, body.algo, body.hmac_key.encode() if body.hmac_key else None, trace))
+    return {"algo": body.algo, "hex": hx, "bytes": len(d), "hmac": bool(body.hmac_key), "trace": trace}
 
 
 class SignIn(BaseModel):
@@ -126,7 +136,9 @@ class SignIn(BaseModel):
 @router.post("/sign")
 def sign(body: SignIn, request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
     d = _guard(lambda: _bytes(body.data, body.b64))
-    out = _guard(lambda: pki.sign(conn, body.serial, d))
+    trace: list = []
+    out = _guard(lambda: pki.sign(conn, body.serial, d, trace, user))
+    out["trace"] = trace
     _log(request, user, conn, "pki.signed", f"{len(d)} bytes with {out['signer']} sha256 {out['sha256'][:16]}")
     return out
 
@@ -141,7 +153,9 @@ class VerifyIn(BaseModel):
 @router.post("/verify")
 def verify(body: VerifyIn, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
     d = _guard(lambda: _bytes(body.data, body.b64))
-    return _guard(lambda: pki.verify(conn, d, body.signature, body.certificate))
+    trace: list = []
+    out = _guard(lambda: pki.verify(conn, d, body.signature, body.certificate, trace))
+    return {**out, "trace": trace}
 
 
 class EncryptIn(BaseModel):
@@ -150,18 +164,21 @@ class EncryptIn(BaseModel):
     b64: bool = False
     password: str = Field(default="", max_length=200)
     serial: str = Field(default="", max_length=64)
+    alg: str = Field(default="aes-256-gcm", max_length=24)
+    kdf: str = Field(default="scrypt", max_length=12)
 
 
 @router.post("/encrypt")
 def encrypt(body: EncryptIn, request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
     d = _guard(lambda: _bytes(body.data, body.b64))
+    trace: list = []
     if body.mode == "password":
-        env = _guard(lambda: pki.encrypt_password(d, body.password))
+        env = _guard(lambda: pki.encrypt_password(d, body.password, body.alg, body.kdf, trace))
     else:
         r = _guard(lambda: pki.get(conn, body.serial))
-        env = _guard(lambda: pki.encrypt_cert(conn, d, r["pem"]))
-    _log(request, user, conn, "pki.encrypted", f"{len(d)} bytes, {body.mode} mode")
-    return {"envelope": json.dumps(env), "bytes_in": len(d), "bytes_out": len(env["ct"]) * 3 // 4}
+        env = _guard(lambda: pki.encrypt_cert(conn, d, r["pem"], body.alg, trace))
+    _log(request, user, conn, "pki.encrypted", f"{len(d)} bytes, {body.mode} mode, {body.alg}")
+    return {"envelope": json.dumps(env), "bytes_in": len(d), "bytes_out": len(env["ct"]) * 3 // 4, "trace": trace}
 
 
 class DecryptIn(BaseModel):
@@ -179,15 +196,17 @@ def decrypt(body: DecryptIn, request: Request, user=Depends(require("analyst")),
         raise HTTPException(422, "That is not a message this tool produced (it should be JSON).")
     if not isinstance(env, dict):
         raise HTTPException(422, "That is not a message this tool produced.")
+    trace: list = []
     try:
-        plain = pki.decrypt(conn, env, body.password, body.serial)
+        plain = pki.decrypt(conn, env, body.password, body.serial, trace, user)
     except pki.PkiError as e:
         _log(request, user, conn, "pki.decrypt_refused", str(e)[:120], "medium")
-        raise HTTPException(422, str(e))
-    _log(request, user, conn, "pki.decrypted", f"{len(plain)} bytes, {env.get('mode')} mode")
+        # the steps taken before the refusal are the useful part, so they travel with the error
+        return JSONResponse({"detail": str(e), "trace": trace}, status_code=422)
+    _log(request, user, conn, "pki.decrypted", f"{len(plain)} bytes, {env.get('mode')} mode, {env.get('alg')}")
     if body.as_b64:
-        return {"data": pki._b64(plain), "bytes": len(plain), "text": False}
+        return {"data": pki._b64(plain), "bytes": len(plain), "text": False, "trace": trace}
     try:
-        return {"data": plain.decode(), "bytes": len(plain), "text": True}
+        return {"data": plain.decode(), "bytes": len(plain), "text": True, "trace": trace}
     except UnicodeDecodeError:
-        return {"data": pki._b64(plain), "bytes": len(plain), "text": False}
+        return {"data": pki._b64(plain), "bytes": len(plain), "text": False, "trace": trace}
