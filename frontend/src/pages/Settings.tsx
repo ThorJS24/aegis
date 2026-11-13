@@ -27,12 +27,15 @@ import { dateTime } from "../lib/format";
 import { useDemo, useMeta, useMySecurity } from "../lib/queries";
 import type { Me, NotifySettings, Org, PostureCheck, Role, UserRow } from "../lib/types";
 
-type Tab = "profile" | "sessions" | "mydata" | "methods" | "policy" | "account" | "security" | "org" | "users" | "notify" | "sso" | "ai" | "intel" | "api" | "health" | "data" | "backup" | "keys" | "capacity" | "trash" | "layout" | "status";
+type Tab = "profile" | "sessions" | "mydata" | "methods" | "appearance" | "policy" | "security" | "org" | "users" | "notify" | "sso" | "ai" | "intel" | "api" | "health" | "data" | "backup" | "keys" | "capacity" | "trash" | "layout" | "status";
 
 type Item = { id: Tab; label: string; need?: "analyst" | "admin" };
-/** Grouped the way the main sidebar is: by what you are doing, not by what the code is called. */
+/** Grouped the way the main sidebar is: by what you are doing, not by what the code is called. Everything to do with
+ * proving who you are (password, authenticator app, passkeys, e-mail codes, phone approval, remembered devices, sign-in
+ * history) lives on one "Sign-in and security" tab, so nothing points a user to check "under Account" for a setting
+ * that is actually on a different page. */
 const GROUPS: { group: string; items: Item[] }[] = [
-  { group: "Personal", items: [{ id: "profile", label: "Profile" }, { id: "account", label: "Account" }, { id: "methods", label: "Sign-in methods" }, { id: "sessions", label: "Sessions" }, { id: "mydata", label: "Your data" }, { id: "api", label: "API access" }] },
+  { group: "Personal", items: [{ id: "profile", label: "Profile" }, { id: "methods", label: "Sign-in and security" }, { id: "appearance", label: "Appearance" }, { id: "sessions", label: "Sessions" }, { id: "mydata", label: "Your data" }, { id: "api", label: "API access" }] },
   { group: "Workspace", items: [{ id: "org", label: "Organisation profile", need: "analyst" }, { id: "layout", label: "Dashboard layout", need: "admin" }, { id: "trash", label: "Recently deleted", need: "analyst" }] },
   { group: "Security", items: [{ id: "security", label: "Security posture" }, { id: "policy", label: "Sign-in policy", need: "admin" }, { id: "users", label: "Users and roles", need: "admin" }, { id: "sso", label: "Single sign-on", need: "admin" }, { id: "keys", label: "Encryption keys", need: "admin" }] },
   { group: "Integrations", items: [{ id: "intel", label: "Threat intelligence", need: "admin" }, { id: "ai", label: "AI assistant", need: "admin" }, { id: "notify", label: "Notifications", need: "admin" }, { id: "status", label: "Status page", need: "admin" }] },
@@ -65,8 +68,8 @@ export default function SettingsPage({ me }: { me: Me }) {
       {tab === "profile" && <ProfilePage me={me} go={(t) => setTab(t as Tab)} />}
       {tab === "sessions" && <SessionsCard />}
       {tab === "mydata" && <YourDataCard me={me} />}
-      {tab === "account" && <Account me={me} />}
-      {tab === "methods" && <SignInMethods />}
+      {tab === "methods" && <><AuthSettings me={me} /><SignInMethods /></>}
+      {tab === "appearance" && <Appearance />}
       {tab === "policy" && <SignInPolicy />}
       {tab === "security" && <Posture />}
       {tab === "org" && <OrgForm />}
@@ -96,9 +99,8 @@ const RULES: [string, (p: string, u: string) => boolean][] = [
   ["A digit and a symbol", (p) => /\d/.test(p) && /[^A-Za-z0-9]/.test(p)], ["Does not contain your username", (p, u) => !u || !p.toLowerCase().includes(u.toLowerCase())],
 ];
 
-function Account({ me }: { me: Me }) {
+function AuthSettings({ me }: { me: Me }) {
   const qc = useQueryClient();
-  const [prefs, setPrefs] = usePrefs();
   const toast = useToast();
   const { data: sec } = useMySecurity();
   const [cur, setCur] = useState("");
@@ -140,15 +142,6 @@ function Account({ me }: { me: Me }) {
         ) : <MfaEnroll onDone={() => { qc.invalidateQueries({ queryKey: ["me"] }); qc.invalidateQueries({ queryKey: ["my-security"] }); }} />}
       </Card>
       <Card className="p-6 lg:col-span-2"><Passkeys /></Card>
-      <Card className="p-6 lg:col-span-2">
-        <h3 className="font-semibold">Display</h3>
-        <p className="text-sm text-muted mt-1">Kept in this browser only.</p>
-        <div className="mt-4 grid sm:grid-cols-3 gap-5">
-          <div><div className="text-sm font-medium mb-2">Contrast</div><Segmented value={prefs.contrast} onChange={(v) => setPrefs({ contrast: v })} options={[{ value: "normal", label: "Standard" }, { value: "high", label: "High" }]} /></div>
-          <div><div className="text-sm font-medium mb-2">Text size</div><Segmented value={prefs.text} onChange={(v) => setPrefs({ text: v })} options={[{ value: "normal", label: "Standard" }, { value: "large", label: "Large" }, { value: "larger", label: "Larger" }]} /></div>
-          <div><div className="text-sm font-medium mb-2">Motion</div><Segmented value={prefs.motion} onChange={(v) => setPrefs({ motion: v })} options={[{ value: "normal", label: "Standard" }, { value: "reduce", label: "Reduced" }]} /></div>
-        </div>
-      </Card>
       <Modal open={regen} onClose={() => setRegen(false)} title="Generate new recovery codes">
         <form onSubmit={(e) => { e.preventDefault(); gen.mutate(); }} className="space-y-4">
           <p className="text-sm text-muted">Your current codes stop working. Confirm with your password.</p>
@@ -158,6 +151,22 @@ function Account({ me }: { me: Me }) {
       </Modal>
       <Modal open={!!codes} onClose={() => setCodes(null)} title="New recovery codes">{codes && <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />}</Modal>
     </div>
+  );
+}
+
+/* -------------------------------------------------------------- appearance */
+function Appearance() {
+  const [prefs, setPrefs] = usePrefs();
+  return (
+    <Card className="p-6">
+      <h3 className="font-semibold">Display</h3>
+      <p className="text-sm text-muted mt-1">Kept in this browser only.</p>
+      <div className="mt-4 grid sm:grid-cols-3 gap-5">
+        <div><div className="text-sm font-medium mb-2">Contrast</div><Segmented value={prefs.contrast} onChange={(v) => setPrefs({ contrast: v })} options={[{ value: "normal", label: "Standard" }, { value: "high", label: "High" }]} /></div>
+        <div><div className="text-sm font-medium mb-2">Text size</div><Segmented value={prefs.text} onChange={(v) => setPrefs({ text: v })} options={[{ value: "normal", label: "Standard" }, { value: "large", label: "Large" }, { value: "larger", label: "Larger" }]} /></div>
+        <div><div className="text-sm font-medium mb-2">Motion</div><Segmented value={prefs.motion} onChange={(v) => setPrefs({ motion: v })} options={[{ value: "normal", label: "Standard" }, { value: "reduce", label: "Reduced" }]} /></div>
+      </div>
+    </Card>
   );
 }
 

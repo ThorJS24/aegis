@@ -63,9 +63,9 @@ def health(conn, u: dict) -> dict:
     codes = conn.execute("SELECT COUNT(*) FROM backup_codes WHERE user_id=? AND used=0", (u["id"],)).fetchone()[0]
     items = [
         {"id": "email", "label": "Confirmed e-mail address", "ok": bool(u.get("email") and u.get("email_verified")), "hint": "Sign-in codes and security notices need it.", "tab": "methods"},
-        {"id": "second", "label": "A strong second step", "ok": mfa.strength(conn, u, pol) >= 2, "hint": "An authenticator app, phone approval or a passkey.", "tab": "account"},
-        {"id": "passkey", "label": "A passkey added", "ok": "passkey" in methods, "hint": "Passkeys cannot be phished.", "tab": "account"},
-        {"id": "recovery", "label": "Recovery codes in hand", "ok": (not u["mfa_enabled"]) or codes >= 3, "hint": f"{codes} left. Make a new set before you run out." if u["mfa_enabled"] else "Set up an authenticator app first.", "tab": "account"},
+        {"id": "second", "label": "A strong second step", "ok": mfa.strength(conn, u, pol) >= 2, "hint": "An authenticator app, phone approval or a passkey.", "tab": "methods"},
+        {"id": "passkey", "label": "A passkey added", "ok": "passkey" in methods, "hint": "Passkeys cannot be phished.", "tab": "methods"},
+        {"id": "recovery", "label": "Recovery codes in hand", "ok": (not u["mfa_enabled"]) or codes >= 3, "hint": f"{codes} left. Make a new set before you run out." if u["mfa_enabled"] else "Set up an authenticator app first.", "tab": "methods"},
         {"id": "profile", "label": "Profile filled in", "ok": bool(u.get("full_name") and u.get("job_title") and u.get("department")), "hint": "A name, title and team help colleagues know whom to ask.", "tab": "profile"},
         {"id": "cover", "label": "Cover arranged when away", "ok": _state(u) != "ooo" or bool(u.get("delegate_id")), "hint": "Choose who covers your work while you are out of office.", "tab": "profile"},
     ]

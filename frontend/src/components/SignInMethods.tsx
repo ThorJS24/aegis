@@ -42,8 +42,8 @@ export function SignInMethods({ compact = false }: { compact?: boolean }) {
           action={<div className="flex items-center gap-2 text-xs"><span className="text-muted">Yours</span><Badge tone={tone(m.strength)} className="capitalize">{m.strength}</Badge><span className="text-muted">Required</span><Badge tone="neutral" className="capitalize">{m.required}</Badge></div>} />
         <ul className="divide-y divide-line border-t border-line">
           {!compact && (<>
-            <Row icon={<KeyRound size={16} />} name="Authenticator app" note={m.methods.totp?.note} on={m.enrolled.includes("totp")} off={!m.allowed.totp} hint="Set it up under Account." />
-            <Row icon={<Fingerprint size={16} />} name="Passkey or security key" note={m.methods.passkey?.note} on={m.enrolled.includes("passkey")} off={!m.allowed.passkey} hint="Add one under Account." />
+            <Row icon={<KeyRound size={16} />} name="Authenticator app" note={m.methods.totp?.note} on={m.enrolled.includes("totp")} off={!m.allowed.totp} hint="Set it up above." />
+            <Row icon={<Fingerprint size={16} />} name="Passkey or security key" note={m.methods.passkey?.note} on={m.enrolled.includes("passkey")} off={!m.allowed.passkey} hint="Add one above." />
           </>)}
           <li className="px-5 py-4 space-y-3">
             <div className="flex items-start gap-3">
