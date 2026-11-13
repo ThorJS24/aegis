@@ -13,6 +13,7 @@ import { edgeOf, ledOf, nodeTypes, playEdge, RISKY, ZONE_COLOR, type EData, type
 import { ScoreMethod } from "../components/ScoreMethod";
 import { MapCompare } from "../components/MapCompare";
 import { MapPlayback, type Frame } from "../components/MapPlayback";
+import { useTargets } from "../components/AttackPanel";
 import { DeviceLab } from "../components/DeviceLab";
 import { Badge, bandTone, Button, Card, cx, Input, Label, PageHeader, Ring, Select, Skeleton, Tabs, useToast } from "../components/ui";
 import { del, post, put } from "../lib/api";
@@ -47,6 +48,8 @@ export default function NetworkMap({ me }: { me: Me }) {
     setDirty(false);
   }, [setNodes, setEdges]);
   useEffect(() => { if (data) load(data); }, [data, load]);
+  const { data: hitData } = useTargets();
+  useEffect(() => { setNodes((ns) => ns.map((n) => { const h = hitData?.targets.find((t) => t.id === n.id)?.recent_events ?? 0; return (n.data.hits ?? 0) === h ? n : { ...n, data: { ...n.data, hits: h } }; })); }, [hitData, setNodes]);
   useEffect(() => { setNodes((ns) => ns.map((n) => (n.data.flagged === focus.includes(n.id) ? n : { ...n, data: { ...n.data, flagged: focus.includes(n.id) } }))); }, [focus, setNodes]);
 
   useEffect(() => { setNodes((ns) => ns.map((n) => { const p = frame?.states[n.id]; return n.data.play === p ? n : { ...n, data: { ...n.data, play: p } }; })); }, [frame, setNodes]);

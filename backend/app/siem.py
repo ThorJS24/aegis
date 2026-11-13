@@ -91,6 +91,17 @@ RULES = {
                            action="Cut the account that is deleting, protect the remaining copies (immutability or offline), and treat it as the first stage of ransomware."),
     "container_escape": dict(title="Container started with host access (escape to the host)", sev=4, tactic="Privilege Escalation", tech="T1611", risk="RSK-NET-01", certin=False, pd=False,
                              action="Stop and remove the workload, cordon the node, rotate the secrets it could read, and enforce a policy that refuses privileged containers."),
+    # behaviours that malware shows on a host or on the wire
+    "c2_beacon": dict(title="Regular outbound connections to a rare address (command-and-control beaconing)", sev=3, tactic="Command and Control", tech="T1071", risk="RSK-DET-04", certin=False, pd=False,
+                      action="Find the process making the connections, block the destination, and isolate the host while you check what it has already received."),
+    "cred_dump": dict(title="Credentials read from memory (LSASS access)", sev=4, tactic="Credential Access", tech="T1003", risk="RSK-CLD-02", certin=True, pd=False,
+                      action="Treat every account that signed in to the host as stolen: reset them, starting with administrators, and isolate the host."),
+    "cryptominer": dict(title="Connection to a cryptocurrency mining pool", sev=3, tactic="Impact", tech="T1496", risk="RSK-DET-04", certin=False, pd=False,
+                        action="Stop the process, find how it got in, and block the pool address. Check for other hosts with the same CPU pattern."),
+    "shadow_delete": dict(title="Volume shadow copies deleted (ransomware precursor)", sev=4, tactic="Impact", tech="T1490", risk="RSK-CLD-04", certin=True, pd=False,
+                          action="Isolate the host now but keep it powered on. Ransomware usually starts encrypting within minutes of this step."),
+    "disk_wipe": dict(title="Boot record overwritten (wiper behaviour)", sev=4, tactic="Impact", tech="T1561", risk="RSK-CLD-04", certin=True, pd=False,
+                      action="Disconnect the network segment, power the affected hosts down, and restore from offline backups. A wiper cannot be reversed."),
     "av_detection": dict(title="Antivirus flagged an uploaded file", sev=3, tactic="Execution", tech="T1204", risk="RSK-EML-03", certin=False, pd=False,
                          action="Keep the file out of the evidence store, note its hash, and check who else received it."),
 }
@@ -218,6 +229,22 @@ class Detector:
             if n >= 15:
                 port = "445" if k == "net.smb_scan" else "23/2323"
                 add(self._fire("smb_worm" if k == "net.smb_scan" else "telnet_scan", ip, ev, [i for _, _, i in list(q)[-12:]], f"{ip} tried {n} different addresses on TCP {port} within 30 s."))
+        elif k == "net.beacon":
+            key = (ip, d.get("dst", "?"))
+            q = self.w[("beacon",) + key]
+            q.append((ts, ev["id"]))
+            while q and ts - q[0][0] > 120:
+                q.popleft()
+            if len(q) >= 6:
+                add(self._fire("c2_beacon", f"{ip}>{d.get('dst', '?')}", ev, [i for _, i in q], f"{ip} contacted {d.get('dst', '?')} {len(q)} times in two minutes at a steady interval ({d.get('interval_s', '?')} s)."))
+        elif k == "host.cred_dump":
+            add(self._fire("cred_dump", d.get("host") or actor, ev, [ev["id"]], f"A process opened the memory of {d.get('target_proc', 'the credential store')} on {d.get('host') or actor}: {d.get('tool', 'a credential-dumping tool')}."))
+        elif k == "net.pool":
+            add(self._fire("cryptominer", d.get("host") or actor, ev, [ev["id"]], f"{d.get('host') or actor} connected to the mining pool {d.get('pool', '?')} after a CPU spike to {d.get('cpu', '?')}%."))
+        elif k == "host.shadow_delete":
+            add(self._fire("shadow_delete", d.get("host") or actor, ev, [ev["id"]], f"{d.get('host') or actor} ran {d.get('cmd', 'a command')} to remove its restore points."))
+        elif k == "host.mbr_write":
+            add(self._fire("disk_wipe", d.get("host") or actor, ev, [ev["id"]], f"{d.get('host') or actor}: a process wrote to the first sectors of the system disk."))
         elif k == "net.dns":
             dom = d.get("domain", "?")
             q = self.w[("dns", dom)]
@@ -558,6 +585,16 @@ def _sim(source, kind, sev=0, actor=None, ip=None, msg="", data=None):
         data = {**(data or {}), "node": t["id"], "node_label": t["label"]}
         msg = f"{msg}  [{t['label']}]"
     return ingest(source, kind, sev, actor, ip, msg, data, sim=1)
+
+
+def emit_on(target: dict | None, source, kind, sev=0, actor=None, ip=None, msg="", data=None):
+    """Record one simulated event as if it happened on `target` (a make_target result), from any thread."""
+    prev = _tgt()
+    _tl.t = target
+    try:
+        return _sim(source, kind, sev, actor, ip, msg, data)
+    finally:
+        _tl.t = prev
 
 
 def baseline_once():
