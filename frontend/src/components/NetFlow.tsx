@@ -4,7 +4,7 @@ import { cx } from "./ui";
 import type { NodeState } from "../lib/lessons";
 import type { NetEdge, NetNode, NetworkState } from "../lib/types";
 
-export const ZONE_COLOR: Record<string, string> = { internet: "var(--crit)", dmz: "var(--high)", corp: "var(--brand)", servers: "var(--accent)", iot: "var(--med)", guest: "var(--muted)", cloud: "var(--low)", mgmt: "var(--ink)" };
+export const ZONE_COLOR: Record<string, string> = { internet: "var(--crit)", dmz: "var(--high)", corp: "var(--brand)", servers: "var(--accent)", iot: "var(--med)", guest: "var(--muted)", cloud: "var(--low)", mgmt: "var(--ink)", ot: "var(--crit)" };
 export const RISKY = new Set([22, 23, 135, 139, 445, 1433, 3306, 3389, 5432, 5900]);
 
 export type NData = { label: string; kind: string; zone: string; kindLabel: string; zoneLabel: string; flagged: boolean; led: Led; play?: NodeState };

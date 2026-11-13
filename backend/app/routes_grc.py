@@ -541,7 +541,7 @@ def put_network(body: NetworkIn, request: Request, user=Depends(require("analyst
 
 
 @router.post("/network/template/{name}")
-def net_template(name: Literal["flat", "segmented"], request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+def net_template(name: Literal["flat", "segmented", "campus"], request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
     _store_net(conn, *network.template(name), sample=True)
     _set_patched(conn, set())
     _log(request, user, conn, "framework.network_template", name)

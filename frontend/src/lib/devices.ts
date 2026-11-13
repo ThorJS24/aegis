@@ -20,9 +20,9 @@ export interface Profile {
 }
 export interface Ctx { node: NetNode; nodes: NetNode[]; edges: NetEdge[]; findings: NetFinding[]; kinds: Record<string, string>; zones: Record<string, string> }
 
-export const RISKY: Record<number, string> = { 22: "SSH", 23: "Telnet", 135: "RPC", 139: "NetBIOS", 445: "SMB", 1433: "SQL Server", 3306: "MySQL", 3389: "RDP", 5432: "PostgreSQL", 5900: "VNC" };
+export const RISKY: Record<number, string> = { 22: "SSH", 23: "Telnet", 135: "RPC", 139: "NetBIOS", 445: "SMB", 1433: "SQL Server", 3306: "MySQL", 3389: "RDP", 5432: "PostgreSQL", 5900: "VNC", 102: "Siemens S7", 502: "Modbus", 44818: "EtherNet/IP", 389: "LDAP (cleartext)", 161: "SNMP" };
 export const PORT_NAME: Record<number, string> = { 25: "SMTP", 53: "DNS", 80: "HTTP", 443: "HTTPS", 554: "RTSP", 1194: "OpenVPN", 8080: "HTTP-alt", ...RISKY };
-const SUBNET: Record<string, string> = { internet: "198.51.100", dmz: "10.10.20", corp: "10.10.10", servers: "10.10.30", iot: "10.10.40", guest: "10.10.50", cloud: "203.0.113", mgmt: "10.10.99" };
+const SUBNET: Record<string, string> = { internet: "198.51.100", dmz: "10.10.20", corp: "10.10.10", servers: "10.10.30", iot: "10.10.40", guest: "10.10.50", cloud: "203.0.113", mgmt: "10.10.99", ot: "10.10.60" };
 
 export function hash(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 export const hex = (n: number, w: number) => n.toString(16).padStart(w, "0").slice(-w);
@@ -102,6 +102,66 @@ const SPECS: Record<string, Spec> = {
       comps: [C("Bucket ACL", "public-read", "anyone with the link can list and read", "vuln"), C("Root account MFA", "off", "single password protects everything", "vuln"), C("Access keys", "412 days old", "never rotated", "old")] },
     now: { version: "2026-10", build: "n/a", signed: true, secure: true, auto: true, flags: [], comps: [C("Bucket ACL", "private", "access through roles only"), C("Root account MFA", "hardware key", "enforced"), C("Access keys", "none", "short-lived role sessions")] },
     base: [[443, "https-api"]] },
+  dns: { vendor: "Ubuntu LTS", model: ["vm-2c4g", "dns-pair-a"], os: "Linux", family: "linux", arch: "x86_64", boot: "GRUB 2.06", prefix: "DN",
+    old: { version: "18.04.6", build: "2020-02-14", signed: false, secure: false, auto: false, flags: ["Recursion open to any client (open resolver)", "Zone transfers allowed to anyone", "No response rate limiting"],
+      comps: [C("BIND", "9.11.4", "inside the NXNSAttack range", "vuln", "CVE-2020-8616"), C("OpenSSL", "1.1.1k", "end of life since Sep 2023", "old"), C("Linux kernel", "4.15.0-112", "unsupported", "old")] },
+    now: { version: "24.04.1", build: "2026-04-02", signed: true, secure: true, auto: true, flags: [], comps: [C("BIND", "9.20.2", "supported release, recursion limited to inside"), C("DNSSEC validation", "on", "forged answers are rejected"), C("Linux kernel", "6.8.0-45", "supported")] },
+    base: [[53, "dns"], [22, "ssh"]] },
+  dc: { vendor: "Windows Server", model: ["DC-01", "DC-02 (replica)"], os: "Windows Server", family: "windows", arch: "x86_64", boot: "UEFI 2.7", prefix: "DC",
+    old: { version: "2012 R2", build: "2018-05-01", signed: false, secure: false, auto: false, flags: ["Domain admins sign in to ordinary PCs", "LDAP signing not required", "Kerberos RC4 still allowed", "Password never expires on service accounts"],
+      comps: [C("Netlogon secure channel", "enforcement off", "inside the Zerologon range", "vuln", "CVE-2020-1472"), C("SMB signing", "not required", "relay attacks work", "vuln"), C("Defender signatures", "260 days old", "stale", "old")] },
+    now: { version: "Server 2025", build: "2026-10-08", signed: true, secure: true, auto: true, flags: [], comps: [C("Netlogon secure channel", "enforced", "Zerologon closed"), C("SMB signing", "required", "relay blocked"), C("Kerberos encryption", "AES only", "RC4 disabled")] },
+    base: [[389, "ldap"], [636, "ldaps"], [88, "kerberos"], [445, "smb"]] },
+  proxy: { vendor: "Ubuntu LTS", model: ["proxy-2c4g", "waf-4c8g"], os: "Linux", family: "linux", arch: "x86_64", boot: "GRUB 2.06", prefix: "PX",
+    old: { version: "18.04.6", build: "2020-02-14", signed: false, secure: false, auto: false, flags: ["TLS inspection off, so encrypted traffic is not examined", "Allows connections to any port", "Admin page open to the whole LAN"],
+      comps: [C("Squid", "4.9", "inside the digest-authentication range", "vuln", "CVE-2020-11945"), C("OpenSSL", "1.1.1k", "end of life since Sep 2023", "old"), C("Linux kernel", "4.15.0-112", "unsupported", "old")] },
+    now: { version: "24.04.1", build: "2026-04-02", signed: true, secure: true, auto: true, flags: [], comps: [C("Squid", "6.10", "supported release"), C("WAF rule set", "current", "OWASP core rules, updated weekly"), C("Linux kernel", "6.8.0-45", "supported")] },
+    base: [[3128, "proxy"], [443, "https"]] },
+  lb: { vendor: "Ubuntu LTS", model: ["lb-2c4g", "lb-pair-b"], os: "Linux", family: "linux", arch: "x86_64", boot: "GRUB 2.06", prefix: "LB",
+    old: { version: "18.04.6", build: "2020-02-14", signed: false, secure: false, auto: false, flags: ["TLS 1.0 and 1.1 still offered", "No health checks, so a dead server keeps receiving traffic", "Stats page without a password"],
+      comps: [C("nginx", "1.14.0", "HTTP/2 enabled, inside the HTTP/2 denial-of-service range", "vuln", "CVE-2019-9511"), C("OpenSSL", "1.1.1k", "end of life since Sep 2023", "old"), C("Linux kernel", "4.15.0-112", "unsupported", "old")] },
+    now: { version: "24.04.1", build: "2026-04-02", signed: true, secure: true, auto: true, flags: [], comps: [C("nginx", "1.26.2", "supported release"), C("TLS", "1.2 and 1.3", "early versions refused"), C("Linux kernel", "6.8.0-45", "supported")] },
+    base: [[443, "https"], [80, "http"]] },
+  backup: { vendor: "Ubuntu LTS", model: ["nas-12bay", "backup-vault"], os: "Linux", family: "linux", arch: "x86_64", boot: "GRUB 2.06", prefix: "BK",
+    old: { version: "18.04.6", build: "2020-02-14", signed: false, secure: false, auto: false, flags: ["Backups writable with the same login as the file servers", "No immutable or offline copy", "Backups not encrypted", "A restore has never been tested"],
+      comps: [C("Samba", "4.5.2", "inside the SambaCry range", "vuln", "CVE-2017-7494"), C("OpenSSL", "1.1.1k", "end of life since Sep 2023", "old"), C("Linux kernel", "4.15.0-112", "unsupported", "old")] },
+    now: { version: "24.04.1", build: "2026-04-02", signed: true, secure: true, auto: true, flags: [], comps: [C("Samba", "4.19.5", "supported release"), C("Retention lock", "30 days", "snapshots cannot be deleted early"), C("Encryption", "AES-256", "per-repository key")] },
+    base: [[10000, "backup-agent"], [22, "ssh"]] },
+  printer: { vendor: "Printwell", model: ["MFP-400", "Laser-C7"], os: "PrintOS (embedded)", family: "gateway", arch: "armv7", boot: "U-Boot 2016.01", prefix: "PR",
+    old: { version: "3.0.8", build: "2016-02-11", signed: false, secure: false, auto: false, flags: ["Web page uses the factory admin password", "Raw printing on port 9100 open to everyone", "Scanned documents kept on its disk"],
+      comps: [C("SNMP", "v1, community 'public'", "readable by anyone on the network", "vuln"), C("Embedded web server", "1.3", "no update channel", "old"), C("Linux kernel", "3.10.14", "end of life", "old")] },
+    now: { version: "5.2.1", build: "2026-05-27", signed: true, secure: true, auto: true, flags: [], comps: [C("SNMP", "v3", "authenticated and encrypted"), C("Embedded web server", "2.4", "supported release"), C("Stored jobs", "wiped after printing", "no documents kept")] },
+    base: [[9100, "raw-print"], [631, "ipp"], [80, "http"]] },
+  voip: { vendor: "Callbridge", model: ["PBX-100", "IP phone fleet"], os: "CallOS (Asterisk-based)", family: "linux", arch: "x86_64", boot: "GRUB 2.04", prefix: "VP",
+    old: { version: "13.2", build: "2017-06-12", signed: false, secure: false, auto: false, flags: ["Extensions use numeric passwords such as 1234", "Calls are not encrypted (no SRTP)", "International dialling allowed from every extension"],
+      comps: [C("SIP authentication", "weak extension passwords", "the target of toll-fraud scanners", "vuln"), C("OpenSSL", "1.0.2u", "end of life since Dec 2019", "old"), C("Linux kernel", "4.9.168", "no longer receives fixes", "old")] },
+    now: { version: "20.9", build: "2026-08-04", signed: true, secure: true, auto: true, flags: [], comps: [C("SIP authentication", "long random secrets", "fail2ban on repeated failures"), C("Media encryption", "SRTP and TLS", "calls are encrypted"), C("Dial plan", "international barred", "unlocked per user")] },
+    base: [[5060, "sip"], [5061, "sips"], [443, "mgmt-ui"]] },
+  hypervisor: { vendor: "Virtuo", model: ["VX-Host 6.5", "VX-Host cluster node"], os: "VirtuoOS (ESXi-style)", family: "linux", arch: "x86_64", boot: "UEFI 2.7", prefix: "HV",
+    old: { version: "6.5 U3", build: "2019-07-02", signed: false, secure: false, auto: false, flags: ["Management interface on the user network", "Shell and SSH left enabled", "Datastores reachable from the backup network with full rights"],
+      comps: [C("OpenSLP service", "enabled on port 427", "the entry point of the ESXiArgs ransomware campaign", "vuln", "CVE-2021-21974"), C("OpenSSL", "1.0.2u", "end of life since Dec 2019", "old"), C("Host image", "no signature check", "any VIB can be installed", "old")] },
+    now: { version: "8.0 U3", build: "2026-06-17", signed: true, secure: true, auto: true, flags: [], comps: [C("OpenSLP service", "disabled", "port 427 closed"), C("Host image", "signed, lockdown mode on", "only signed packages, no local shell"), C("Management network", "isolated", "reachable from the jump host only")] },
+    base: [[443, "mgmt-ui"], [902, "vm-console"]] },
+  container: { vendor: "Ubuntu LTS", model: ["k8s-node-8c32g", "k8s-control-plane"], os: "Linux (Kubernetes)", family: "linux", arch: "x86_64", boot: "GRUB 2.06", prefix: "K8",
+    old: { version: "1.18.2", build: "2020-04-16", signed: false, secure: false, auto: false, flags: ["Privileged containers allowed", "Anonymous access to the cluster API", "No network policies: every pod can reach every pod", "Secrets stored unencrypted in etcd"],
+      comps: [C("runc", "1.0.0-rc5", "inside the container-escape range", "vuln", "CVE-2019-5736"), C("Kubernetes", "1.18.2", "unsupported since 2021", "old"), C("Linux kernel", "4.15.0-112", "unsupported", "old")] },
+    now: { version: "1.31.1", build: "2026-09-11", signed: true, secure: true, auto: true, flags: [], comps: [C("runc", "1.1.14", "supported release"), C("Pod security", "restricted", "privileged pods refused"), C("etcd secrets", "encrypted", "envelope encryption on")] },
+    base: [[6443, "kube-api"], [10250, "kubelet"]] },
+  ot: { vendor: "Ironline", model: ["PLC-300", "PLC-500 + HMI"], os: "IronOS (real-time)", family: "gateway", arch: "armv7", boot: "vendor boot ROM", prefix: "OT",
+    old: { version: "2.1", build: "2015-09-08", signed: false, secure: false, auto: false, flags: ["Protocol has no authentication: any host on the network can write", "Programming port open and no key switch in RUN", "Default engineering password", "Never patched since commissioning"],
+      comps: [C("Modbus/TCP", "no authentication", "anyone who can connect can change set-points", "vuln"), C("Engineering access", "default password", "CWE-1392", "vuln"), C("Firmware image", "unsigned", "any image can be loaded", "old")] },
+    now: { version: "4.3", build: "2026-02-19", signed: true, secure: true, auto: false, flags: [], comps: [C("Modbus/TCP", "allow-listed hosts only", "writes accepted from the engineering station"), C("Engineering access", "unique password, key switch in RUN", "program changes need a physical step"), C("Firmware image", "signed", "only vendor images load")] },
+    base: [[502, "modbus"], [102, "s7-comm"]] },
+  bastion: { vendor: "Ubuntu LTS", model: ["jump-2c4g"], os: "Linux", family: "linux", arch: "x86_64", boot: "GRUB 2.06", prefix: "BS",
+    old: { version: "18.04.6", build: "2020-02-14", signed: false, secure: false, auto: false, flags: ["Password logins allowed", "Shared administrator account", "Sessions are not recorded"],
+      comps: [C("OpenSSH", "8.5p1", "inside the regreSSHion range 8.5p1 to 9.7p1", "vuln", "CVE-2024-6387"), C("OpenSSL", "1.1.1k", "end of life since Sep 2023", "old"), C("Linux kernel", "4.15.0-112", "unsupported", "old")] },
+    now: { version: "24.04.1", build: "2026-04-02", signed: true, secure: true, auto: true, flags: [], comps: [C("OpenSSH", "9.8p1", "regreSSHion fixed, keys and MFA only"), C("Session recording", "on", "every command kept for review"), C("Linux kernel", "6.8.0-45", "supported")] },
+    base: [[22, "ssh"], [3389, "rdp-gateway"]] },
+  siem: { vendor: "Ubuntu LTS", model: ["collector-4c16g", "log-store"], os: "Linux", family: "linux", arch: "x86_64", boot: "GRUB 2.06", prefix: "SM",
+    old: { version: "18.04.6", build: "2020-02-14", signed: false, secure: false, auto: false, flags: ["Search API open to the network without a password", "Logs deleted after 14 days", "Disk 94% full, oldest events dropped early"],
+      comps: [C("log4j-core", "2.14.1", "inside the Log4Shell range", "vuln", "CVE-2021-44228"), C("OpenSSL", "1.1.1k", "end of life since Sep 2023", "old"), C("Linux kernel", "4.15.0-112", "unsupported", "old")] },
+    now: { version: "24.04.1", build: "2026-04-02", signed: true, secure: true, auto: true, flags: [], comps: [C("log4j-core", "2.24.1", "supported release"), C("Retention", "180 days", "meets the retention requirement"), C("Search API", "authenticated", "role-based access")] },
+    base: [[514, "syslog"], [6514, "syslog-tls"], [443, "https"]] },
   internet: { vendor: "Unknown host", model: ["Attacker workstation"], os: "Kali-style toolkit", family: "attacker", arch: "x86_64", boot: "n/a", prefix: "XX",
     old: { version: "n/a", build: "n/a", signed: false, secure: false, auto: false, flags: [], comps: [] }, now: { version: "n/a", build: "n/a", signed: false, secure: false, auto: false, flags: [], comps: [] }, base: [] },
 };
@@ -109,7 +169,7 @@ const SPECS: Record<string, Spec> = {
 /** NVD product names for the components that have one, so a firmware component can be looked up as a real product. */
 const CPE: Record<string, [string, string]> = {
   OpenSSL: ["openssl", "openssl"], OpenSSH: ["openbsd", "openssh"], "Linux kernel": ["linux", "linux_kernel"], BusyBox: ["busybox", "busybox"], wpa_supplicant: ["w1.fi", "wpa_supplicant"],
-  hostapd: ["w1.fi", "hostapd"], OpenVPN: ["openvpn", "openvpn"], "Suricata engine": ["oisf", "suricata"], sudo: ["sudo_project", "sudo"], "log4j-core": ["apache", "log4j"],
+  hostapd: ["w1.fi", "hostapd"], OpenVPN: ["openvpn", "openvpn"], "Suricata engine": ["oisf", "suricata"], sudo: ["sudo_project", "sudo"], BIND: ["isc", "bind"], Squid: ["squid-cache", "squid"], Samba: ["samba", "samba"], "log4j-core": ["apache", "log4j"],
   "Apache httpd": ["apache", "http_server"], PHP: ["php", "php"], nginx: ["f5", "nginx"], Exim: ["exim", "exim"], Postfix: ["postfix", "postfix"], MySQL: ["oracle", "mysql"], bash: ["gnu", "bash"],
 };
 /** [vendor, product, version] for NVD, or null when the component is a setting rather than a product (or has no usable version). */

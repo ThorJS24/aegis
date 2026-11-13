@@ -78,6 +78,19 @@ RULES = {
                         action="Look at what the entry runs, hash it, and remove it once a copy is kept for evidence."),
     "telnet_scan": dict(title="One device scanning many addresses on Telnet (botnet behaviour)", sev=3, tactic="Discovery", tech="T1046", risk="RSK-IOT-01", certin=False, pd=False,
                         action="Move the device to an isolated segment, change its default password and turn Telnet off."),
+    # infrastructure rules: identity, DNS, industrial control, backups and containers
+    "dns_tunnel": dict(title="DNS tunnelling: many long, random-looking lookups to one domain", sev=3, tactic="Exfiltration", tech="T1048", risk="RSK-NET-02", certin=False, pd=False,
+                       action="Block the domain at the resolver, find the host making the lookups, and check what it could read."),
+    "ad_spray": dict(title="Password spraying against Active Directory", sev=3, tactic="Credential Access", tech="T1110", risk="RSK-CLD-02", certin=False, pd=False,
+                     action="Block the source, check which of the accounts it tried then signed in, and enforce MFA on the domain."),
+    "kerberoast": dict(title="Kerberoasting: many service tickets requested with weak encryption", sev=4, tactic="Credential Access", tech="T1558", risk="RSK-CLD-02", certin=True, pd=False,
+                       action="Treat the requesting account as compromised, rotate the service-account passwords, and move them to long random or managed passwords."),
+    "ot_write": dict(title="Unauthorised write to an industrial controller", sev=4, tactic="Impact", tech="T1565", risk="RSK-IOT-05", certin=True, pd=False,
+                     action="Put the process in a safe state, isolate the source host, and compare the controller's program and set-points with the last known good copy."),
+    "backup_destroy": dict(title="Backups being deleted in bulk", sev=4, tactic="Impact", tech="T1490", risk="RSK-CLD-04", certin=True, pd=False,
+                           action="Cut the account that is deleting, protect the remaining copies (immutability or offline), and treat it as the first stage of ransomware."),
+    "container_escape": dict(title="Container started with host access (escape to the host)", sev=4, tactic="Privilege Escalation", tech="T1611", risk="RSK-NET-01", certin=False, pd=False,
+                             action="Stop and remove the workload, cordon the node, rotate the secrets it could read, and enforce a policy that refuses privileged containers."),
     "av_detection": dict(title="Antivirus flagged an uploaded file", sev=3, tactic="Execution", tech="T1204", risk="RSK-EML-03", certin=False, pd=False,
                          action="Keep the file out of the evidence store, note its hash, and check who else received it."),
 }
@@ -205,6 +218,43 @@ class Detector:
             if n >= 15:
                 port = "445" if k == "net.smb_scan" else "23/2323"
                 add(self._fire("smb_worm" if k == "net.smb_scan" else "telnet_scan", ip, ev, [i for _, _, i in list(q)[-12:]], f"{ip} tried {n} different addresses on TCP {port} within 30 s."))
+        elif k == "net.dns":
+            dom = d.get("domain", "?")
+            q = self.w[("dns", dom)]
+            q.append((ts, ev["id"]))
+            while q and ts - q[0][0] > 30:
+                q.popleft()
+            if len(q) >= 25 and d.get("label_len", 0) >= 40:
+                add(self._fire("dns_tunnel", dom, ev, [i for _, i in q], f"{len(q)} lookups of very long names under {dom} within 30 s (label length {d.get('label_len')}), from {ip}."))
+        elif k == "auth.kerberos_fail":
+            q = self.w[("krb", ip)]
+            q.append((ts, ev["id"], actor))
+            while q and ts - q[0][0] > 60:
+                q.popleft()
+            n = len({a for _, _, a in q})
+            if n >= 15:
+                add(self._fire("ad_spray", ip, ev, [i for _, i, _ in q], f"{ip} failed to sign in as {n} different accounts within 60 s."))
+        elif k == "auth.kerberos_tgs":
+            if d.get("etype") == "rc4":
+                q = self.w[("tgs", actor)]
+                q.append((ts, ev["id"], d.get("spn", "")))
+                while q and ts - q[0][0] > 30:
+                    q.popleft()
+                n = len({x for _, _, x in q})
+                if n >= 8:
+                    add(self._fire("kerberoast", actor, ev, [i for _, i, _ in q], f"{actor} requested tickets for {n} different services using RC4 within 30 s."))
+        elif k == "ot.write":
+            if not d.get("authorised", False):
+                add(self._fire("ot_write", d.get("target", actor), ev, [ev["id"]], f"{ip} wrote {d.get('what', 'a value')} to {d.get('target', 'a controller')}, a host that is not on the engineering allow-list."))
+        elif k == "backup.delete":
+            q = self.w[("bak", actor)]
+            q.append((ts, ev["id"]))
+            while q and ts - q[0][0] > 60:
+                q.popleft()
+            if len(q) >= 10:
+                add(self._fire("backup_destroy", actor, ev, [i for _, i in q], f"{actor} deleted {len(q)} backup snapshots within 60 s."))
+        elif k == "host.container_escape":
+            add(self._fire("container_escape", d.get("workload", actor), ev, [ev["id"]], f"{d.get('workload', 'A workload')} started {d.get('what', 'with host access')} on {d.get('node', 'a node')}."))
         elif k == "host.persistence":
             add(self._fire("persistence", actor, ev, [ev["id"]], f"{actor}: {d.get('what', 'a new autostart entry')} runs {d.get('path', 'a program from a user-writable folder')}."))
         elif k == "av.detected":
@@ -487,7 +537,7 @@ def _ext_ip():
 
 
 _tl = threading.local()  # the node an attack scenario is currently aimed at (set per scenario thread)
-SUBNETS = {"internet": "198.51.100", "dmz": "10.10.20", "corp": "10.10.10", "servers": "10.10.30", "iot": "10.10.40", "guest": "10.10.50", "cloud": "203.0.113", "mgmt": "10.10.99"}
+SUBNETS = {"internet": "198.51.100", "dmz": "10.10.20", "corp": "10.10.10", "servers": "10.10.30", "iot": "10.10.40", "guest": "10.10.50", "cloud": "203.0.113", "mgmt": "10.10.99", "ot": "10.10.60"}
 
 
 def _tgt():
@@ -559,7 +609,8 @@ def _click_event(who, ip, u):
                 {"flagged": u["flagged"], "p_phish": u["p_phish"], "truth_phishing": u["truth_phishing"], "url": u["url"]})
 
 
-SERVICE_BY_KIND = {"server": "ssh", "database": "database console", "web": "admin portal", "vpn": "VPN gateway", "firewall": "management UI", "router": "management console",
+SERVICE_BY_KIND = {"dns": "resolver admin", "dc": "domain sign-in", "proxy": "admin console", "lb": "management UI", "backup": "backup console", "printer": "printer web page", "voip": "PBX admin",
+                   "hypervisor": "management console", "container": "cluster API", "ot": "engineering port", "bastion": "ssh", "siem": "console", "server": "ssh", "database": "database console", "web": "admin portal", "vpn": "VPN gateway", "firewall": "management UI", "router": "management console",
                    "wifi": "controller", "endpoint": "rdp", "mail": "webmail", "payment": "merchant console", "cloud": "cloud console", "iot": "device web login", "ids": "console"}
 
 
@@ -676,6 +727,50 @@ def _scn_exfil():
     _sim("cloud", "cloud.download", 3, who, _ext_ip(), f"{who} read {what}: 2400 MB leaving", {"mb": 2400, "object": f"{t['host'] if t else 'student'}-export.sql.gz"})
 
 
+def _scn_dns():
+    t = _tgt()
+    ip = t["ip"] if t and t["kind"] == "endpoint" else "10.10.10.88"
+    dom = "cdn-update-check.net"
+    for i in range(32):
+        label = "".join(rng.choice("abcdefghijklmnopqrstuvwxyz234567") for _ in range(52))
+        _sim("network", "net.dns", 2, None, ip, f"query {label[:20]}….{dom} TXT", {"domain": dom, "label_len": len(label)})
+        time.sleep(0.05)
+
+
+def _scn_ad():
+    ip = "10.10.10.88" if _tgt() else _ext_ip()
+    users = list(STAFF)
+    for u in users:
+        _sim("auth", "auth.kerberos_fail", 2, u, ip, f"Kerberos pre-authentication failed for {u}")
+        time.sleep(0.12)
+    for i in range(10):
+        _sim("auth", "auth.kerberos_tgs", 3, "m.george", ip, f"service ticket for MSSQLSvc/db{i:02d}.college.edu requested", {"etype": "rc4", "spn": f"MSSQLSvc/db{i:02d}.college.edu"})
+        time.sleep(0.1)
+
+
+def _scn_ot():
+    t = _tgt()
+    plc = t["host"] if t else "boiler-plc-01"
+    ip = "10.10.10.101"
+    for what in ("coil 12 := 1 (open relief valve)", "holding register 40 := 9999 (set-point)", "program download (new logic block)"):
+        _sim("endpoint", "ot.write", 3, ip, ip, f"Modbus/TCP write to {plc}: {what}", {"target": plc, "what": what, "authorised": False})
+        time.sleep(0.5)
+
+
+def _scn_backup():
+    t = _tgt()
+    who = f"svc-backup@{t['host']}" if t else "svc-backup"
+    for i in range(14):
+        _sim("cloud", "backup.delete", 3, who, _ext_ip(), f"snapshot daily-{i:02d} deleted by {who}", {"snapshot": f"daily-{i:02d}"})
+        time.sleep(0.15)
+
+
+def _scn_container():
+    t = _tgt()
+    node = t["host"] if t else "node-1"
+    _sim("endpoint", "host.container_escape", 3, "ci-runner", t["ip"] if t else "10.10.30.20", f"pod ci-runner started privileged with / mounted from the host on {node}", {"workload": "ci-runner", "what": "privileged, hostPath /", "node": node})
+
+
 def _scn_ml(family, dataset="nsl"):
     def run():
         ip = _ext_ip()
@@ -703,9 +798,15 @@ SCENARIOS = {
     "lateral_movement": ("Lateral movement over SMB", _scn_lateral),
     "implant": ("Persistence implant", _scn_implant),
     "data_exfil": ("Bulk data exfiltration", _scn_exfil),
+    "dns_tunnel": ("DNS tunnelling", _scn_dns),
+    "ad_attack": ("Active Directory spray and Kerberoasting", _scn_ad),
+    "ot_tamper": ("Industrial controller tampering", _scn_ot),
+    "backup_destroy": ("Backup deletion", _scn_backup),
+    "container_escape": ("Container escape to the host", _scn_container),
 }
 
-ALL_KINDS = {"firewall", "router", "server", "database", "web", "mail", "wifi", "iot", "endpoint", "cloud", "ids", "vpn", "payment"}
+NEW_KINDS = {"dns", "dc", "proxy", "lb", "backup", "printer", "voip", "hypervisor", "container", "ot", "bastion", "siem"}
+ALL_KINDS = {"firewall", "router", "server", "database", "web", "mail", "wifi", "iot", "endpoint", "cloud", "ids", "vpn", "payment"} | NEW_KINDS
 # Which kinds of node each scenario makes sense against. A scenario not listed here fits every node except the internet.
 APPLIES = {
     "brute_force": ALL_KINDS - {"ids"}, "phishing_chain": {"endpoint", "cloud", "mail"}, "web_attack": {"web", "server", "payment", "vpn"},
@@ -714,11 +815,18 @@ APPLIES = {
     "replay_probe": ALL_KINDS, "replay_exploit": {"server", "web", "database", "vpn", "firewall", "mail", "endpoint"},
     "ransomware": {"endpoint", "server", "database"}, "lateral_movement": {"endpoint", "server", "iot", "router", "wifi"},
     "implant": {"endpoint", "server", "iot", "router"}, "data_exfil": {"database", "server", "cloud"},
+    "dns_tunnel": {"dns", "endpoint", "proxy"}, "ad_attack": {"dc"}, "ot_tamper": {"ot"}, "backup_destroy": {"backup"}, "container_escape": {"container", "hypervisor"},
 }
+# the new kinds join the existing attacks where they genuinely apply
+for _name, _extra in {"brute_force": {"dc", "bastion", "hypervisor", "container", "proxy", "lb", "dns", "printer", "voip", "backup", "siem", "ot"}, "web_attack": {"lb", "proxy"},
+                      "ddos": {"dns", "lb", "proxy", "voip"}, "replay_dos": {"dns", "lb", "proxy"}, "replay_exploit": {"dc", "lb", "proxy", "hypervisor", "container", "printer", "voip", "backup"},
+                      "ransomware": {"hypervisor", "backup", "dc"}, "lateral_movement": {"dc", "printer", "voip", "hypervisor", "container", "bastion"},
+                      "implant": {"dc", "printer", "voip", "hypervisor", "container", "bastion"}, "data_exfil": {"backup", "dc", "container"}, "iot_spoof": {"printer", "voip", "ot"}}.items():
+    APPLIES[_name] = APPLIES[_name] | _extra
 
 
 # Attack steps that exist to be aimed at one node. They are single stages of a longer story, so they have no lesson of their own.
-STEP_ONLY = {"lateral_movement", "implant", "data_exfil"}
+STEP_ONLY = {"lateral_movement", "implant", "data_exfil", "dns_tunnel", "ad_attack", "ot_tamper", "backup_destroy", "container_escape"}
 
 
 def applicable(name: str, kind: str) -> bool:

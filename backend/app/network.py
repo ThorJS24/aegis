@@ -7,12 +7,15 @@ from collections import deque
 
 ZONES = {
     "internet": "Internet", "dmz": "DMZ", "corp": "Corporate LAN", "servers": "Server zone", "iot": "IoT VLAN",
-    "guest": "Guest Wi-Fi", "cloud": "Cloud / SaaS", "mgmt": "Management",
+    "guest": "Guest Wi-Fi", "cloud": "Cloud / SaaS", "mgmt": "Management", "ot": "Industrial / OT",
 }
 KINDS = {"internet": "Internet", "firewall": "Firewall", "router": "Router / switch", "server": "Server", "database": "Database", "web": "Public web server",
          "mail": "Mail gateway", "wifi": "Wi-Fi access point", "iot": "IoT devices", "endpoint": "Staff / lab PCs", "cloud": "Cloud service", "ids": "IDS / IPS sensor",
-         "vpn": "VPN / remote access", "payment": "Payment gateway"}
-RISKY_PORTS = {22: "SSH", 23: "Telnet", 135: "RPC", 139: "NetBIOS", 445: "SMB", 1433: "SQL Server", 3306: "MySQL", 3389: "RDP", 5432: "PostgreSQL", 5900: "VNC"}
+         "vpn": "VPN / remote access", "payment": "Payment gateway",
+         "dns": "DNS resolver", "dc": "Domain controller (Active Directory)", "proxy": "Web proxy / WAF", "lb": "Load balancer", "backup": "Backup storage",
+         "printer": "Network printer", "voip": "VoIP / PBX", "hypervisor": "Virtualisation host", "container": "Container platform (Kubernetes)",
+         "ot": "Industrial controller (PLC / SCADA)", "bastion": "Jump host / bastion", "siem": "SIEM / log collector"}
+RISKY_PORTS = {22: "SSH", 23: "Telnet", 135: "RPC", 139: "NetBIOS", 445: "SMB", 1433: "SQL Server", 3306: "MySQL", 3389: "RDP", 5432: "PostgreSQL", 5900: "VNC", 102: "Siemens S7", 502: "Modbus", 44818: "EtherNet/IP", 389: "LDAP (cleartext)", 161: "SNMP"}
 INTERNAL = {"corp", "servers", "iot", "mgmt"}
 
 # nodes: id, label, kind, zone, x, y ; edges: src, dst, proto, port
@@ -39,6 +42,24 @@ TEMPLATES = {
                   ("web", "erp", "tcp", 443), ("erp", "db", "tcp", 3306), ("fw", "pc", "any", 0), ("fw", "cam", "tcp", 554), ("wifi", "fw", "any", 0), ("gwifi", "fw", "tcp", 443),
                   ("fw", "ids", "any", 0), ("pc", "saas", "tcp", 443)],
     },
+}
+
+
+TEMPLATES["campus"] = {  # a fuller, realistic campus: identity, DNS, load balancing, virtualisation, containers, backups, OT and a jump host, all segmented
+    "nodes": [("net", "Internet", "internet", "internet", 0, 280), ("fw", "Next-generation firewall", "firewall", "mgmt", 220, 280), ("vpn", "VPN / remote access (MFA)", "vpn", "dmz", 220, 60),
+              ("dns", "DNS resolver", "dns", "dmz", 460, 0), ("lb", "Load balancer", "lb", "dmz", 460, 110), ("proxy", "Secure web proxy", "proxy", "dmz", 460, 220),
+              ("mailgw", "Mail gateway", "mail", "dmz", 460, 330), ("web", "Public website + WAF", "web", "dmz", 700, 110),
+              ("dc", "Domain controller", "dc", "servers", 700, 240), ("erp", "ERP / LMS server", "server", "servers", 700, 360), ("db", "Student database", "database", "servers", 940, 360),
+              ("k8s", "Container platform", "container", "servers", 940, 240), ("hv", "Virtualisation host", "hypervisor", "servers", 940, 120),
+              ("bak", "Backup storage (immutable)", "backup", "servers", 940, 480), ("bast", "Jump host (MFA)", "bastion", "mgmt", 220, 480), ("siem", "SIEM / log collector", "siem", "mgmt", 460, 560),
+              ("ids", "IDS sensor", "ids", "mgmt", 220, 600), ("pc", "Staff and lab PCs", "endpoint", "corp", 460, 440), ("prt", "Campus printers", "printer", "corp", 700, 560),
+              ("voip", "VoIP phones / PBX", "voip", "corp", 700, 640), ("wifi", "Campus Wi-Fi (802.1X)", "wifi", "corp", 460, 660), ("cam", "Campus cameras", "iot", "iot", 940, 640),
+              ("plc", "Boiler and HVAC controller", "ot", "ot", 1180, 480), ("saas", "Cloud LMS / mail", "cloud", "cloud", 0, 100)],
+    "edges": [("net", "fw", "any", 0), ("fw", "vpn", "udp", 1194), ("vpn", "bast", "tcp", 22), ("fw", "dns", "udp", 53), ("fw", "lb", "tcp", 443), ("lb", "web", "tcp", 443), ("fw", "mailgw", "tcp", 25),
+              ("fw", "proxy", "tcp", 3128), ("web", "erp", "tcp", 443), ("erp", "db", "tcp", 3306), ("erp", "dc", "tcp", 636), ("pc", "dc", "tcp", 636), ("k8s", "db", "tcp", 3306), ("hv", "k8s", "tcp", 6443),
+              ("erp", "bak", "tcp", 10000), ("db", "bak", "tcp", 10000), ("fw", "pc", "any", 0), ("pc", "proxy", "tcp", 3128), ("pc", "prt", "tcp", 9100), ("pc", "voip", "udp", 5060),
+              ("wifi", "fw", "any", 0), ("fw", "cam", "tcp", 554), ("fw", "ids", "any", 0), ("fw", "siem", "udp", 514), ("ids", "siem", "tcp", 6514), ("bast", "dc", "tcp", 3389),
+              ("bast", "hv", "tcp", 443), ("fw", "plc", "tcp", 502), ("bast", "plc", "tcp", 502), ("pc", "saas", "tcp", 443)],
 }
 
 
@@ -120,6 +141,57 @@ def analyse(nodes: list, edges: list, tags: list, patched=frozenset()) -> dict:
         add("medium", "Remote access without a VPN or gateway", "Remote staff reach internal systems by some other path.", "Publish internal services only through a VPN or zero-trust gateway with MFA.", ["NET-03", "ACC-01"], [], ["RSK-NET-05"])
     if "payments" in tags and not any(n["kind"] == "payment" for n in nodes) and not any(n["kind"] == "cloud" for n in nodes):
         add("low", "Payment flow not shown", "Card data should never touch your own servers; show where the hosted payment page sits.", "Use a hosted payment page and tokenisation, and add the gateway to the map.", ["ECO-01"], [], ["RSK-ECO-01"])
+
+    # ---- infrastructure beyond the basics: each rule fires only for its own kind of node, so maps without them are scored exactly as before
+    def link_to(n, pred):
+        out = []
+        for e in edges:
+            o = by.get(e["dst"] if e["src"] == n["id"] else e["src"] if e["dst"] == n["id"] else "")
+            if o and pred(o):
+                out.append((e, o))
+        return out
+
+    for n in nodes:
+        k, z = n["kind"], n["zone"]
+        if k == "ot":
+            if z != "ot":
+                add("critical", "Industrial controller is not in its own OT zone", f"{n['label']} sits in the {ZONES.get(z, z)}. PLCs speak protocols with no authentication (Modbus, S7), so anything that can reach one can change a physical process.",
+                    "Put controllers in an isolated OT zone and allow only the engineering workstation or jump host to reach them, over a firewall.", ["NET-01", "IOT-03"], [n["id"]], ["RSK-IOT-05"])
+            direct = link_to(n, lambda o: o["kind"] != "firewall" and o["zone"] in ("corp", "guest", "dmz", "internet") and o["kind"] not in ("bastion",))
+            if direct:
+                add("high", "Office or public network is linked straight to a controller", f"{n['label']} is connected to {direct[0][1]['label']} without a firewall in between.",
+                    "Insert a firewall between IT and OT, and let only a jump host with MFA cross it.", ["NET-01", "NET-03"], [n["id"]] + [o["id"] for _, o in direct], ["RSK-IOT-05", "RSK-NET-01"])
+        elif k == "dc":
+            if z in ("dmz", "guest", "iot", "corp", "cloud"):
+                add("high", "Domain controller is outside the server zone", f"{n['label']} is in the {ZONES.get(z, z)}. Whoever owns the domain controller owns every account.",
+                    "Place domain controllers in the server zone, reachable only on the ports clients need (Kerberos, LDAPS), and administered from a jump host.", ["NET-01", "ACC-01"], [n["id"]], ["RSK-CLD-02", "RSK-NET-01"])
+            for e, o in link_to(n, lambda o: o["kind"] == "internet"):
+                add("critical", "Domain controller reachable from the internet", f"{o['label']} links to {n['label']} on {e['proto'].upper()} {e['port'] or 'any port'}.", "Remove the link. Expose identity only through a VPN or a federated provider.", ["NET-02", "ACC-01"], [n["id"], o["id"]], ["RSK-CLD-02"])
+        elif k == "backup":
+            reach = link_to(n, lambda o: o["kind"] == "endpoint") or [(None, o) for o in nodes if o["kind"] == "endpoint" and o["zone"] == z]
+            if reach:
+                add("high", "Backups can be reached from user PCs", f"{n['label']} is on the same network as, or linked to, {reach[0][1]['label']}. Ransomware that lands on a PC finds the backups and deletes them first.",
+                    "Keep backup storage in a separate zone, reachable only by the backup service. Make at least one copy immutable or offline.", ["CLD-04", "NET-01"], [n["id"]] + [o["id"] for _, o in reach][:4], ["RSK-CLD-04"])
+        elif k == "dns":
+            if link_to(n, lambda o: o["kind"] == "internet") and z != "dmz":
+                add("high", "Internal DNS answers the internet", f"{n['label']} is linked to the internet from the {ZONES.get(z, z)}. Open resolvers are used for traffic amplification and leak internal names.",
+                    "Run a public-facing DNS in the DMZ, and keep the internal resolver reachable from inside only.", ["NET-02", "NET-03"], [n["id"]], ["RSK-NET-03"])
+        elif k == "bastion":
+            for e, o in link_to(n, lambda o: o["kind"] == "internet"):
+                add("critical", "Jump host is reachable from the internet", f"{o['label']} links straight to {n['label']}. The one machine that can administer everything is now a target for password guessing.",
+                    "Put the jump host behind the VPN with MFA. Never expose it directly.", ["ACC-01", "NET-03"], [n["id"], o["id"]], ["RSK-NET-05"])
+            if z not in ("mgmt",):
+                add("medium", "Jump host is not in the management zone", f"{n['label']} is in the {ZONES.get(z, z)}.", "Keep administration hosts in the management zone, away from user and public networks.", ["NET-01"], [n["id"]], ["RSK-NET-01"])
+        elif k in ("hypervisor", "container"):
+            if z not in ("servers", "mgmt"):
+                add("high", f"{KINDS[k]} is outside the server or management zone", f"{n['label']} is in the {ZONES.get(z, z)}. One escape from a guest reaches every other workload on it.",
+                    "Run virtualisation and container hosts in the server zone and expose their management interfaces only to the jump host.", ["NET-01", "ACC-01"], [n["id"]], ["RSK-NET-01"])
+        elif k == "printer":
+            if z in ("servers", "dmz"):
+                add("medium", "Printer shares a zone with servers", f"{n['label']} is in the {ZONES.get(z, z)}. Printers run old firmware and are a common foothold.", "Keep printers on the staff network with a rule that blocks them from reaching servers.", ["NET-01", "IOT-03"], [n["id"]], ["RSK-IOT-05"])
+        elif k == "voip":
+            for e, o in link_to(n, lambda o: o["kind"] == "internet"):
+                add("high", "VoIP system reachable from the internet", f"{o['label']} links to {n['label']}. Exposed SIP is scanned constantly for toll fraud and eavesdropping.", "Use a session border controller or a SIP trunk provider, and block direct inbound SIP.", ["NET-02", "NET-03"], [n["id"], o["id"]], ["RSK-NET-02"])
 
     # Devices that other findings already point at are assumed to run an outdated image until someone updates them (the device lab does the update).
     flagged = {i for f in findings for i in f["nodes"]}

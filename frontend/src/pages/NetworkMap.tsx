@@ -96,6 +96,7 @@ export default function NetworkMap({ me }: { me: Me }) {
                 <Button data-present="map-compare" size="sm" variant={comparing ? "primary" : "outline"} icon={<Columns2 size={13} />} onClick={() => { setPlaying(false); setFrame(null); setComparing((c) => !c); }}>Compare with the recommended design</Button>
                 <Button size="sm" variant="ghost" onClick={() => confirm("Replace the map with the sample flat network?") && tpl.mutate("flat")}>Sample: flat network</Button>
                 <Button size="sm" variant="ghost" onClick={() => confirm("Replace the map with the recommended segmented design?") && tpl.mutate("segmented")}>Recommended: segmented</Button>
+                <Button size="sm" variant="ghost" onClick={() => confirm("Replace the map with the full campus: directory, DNS, load balancer, virtualisation, containers, backups, jump host and an industrial controller?") && tpl.mutate("campus")}>Full campus (24 devices)</Button>
               </div>
             </div>
           )}
