@@ -576,7 +576,7 @@ class T13Operations(Base):
         from app import maintenance, notify
         self.enrol_mfa()
         conn = db.connect()
-        conn.execute("INSERT INTO sessions VALUES ('dead', 1, 'x', ?, ?, 0)", (time.time() - 99999, time.time() - 99999))
+        conn.execute("INSERT INTO sessions (sid_hash, user_id, csrf, created, last_seen, pending_mfa) VALUES ('dead', 1, 'x', ?, ?, 0)", (time.time() - 99999, time.time() - 99999))
         ts = time.time() - 5.5 * 3600
         conn.execute("INSERT INTO incidents (ts_open, title, severity, certin_deadline) VALUES (?,?,?,?)", (ts, "Test incident", 4, ts + 6 * 3600))
         conn.commit()

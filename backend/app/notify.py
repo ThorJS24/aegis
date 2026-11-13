@@ -66,7 +66,7 @@ def check_url(url: str) -> None:
             raise ValueError("Webhook points to a private or internal address, which is not allowed.")
 
 
-def _deliver(cfg: dict, title: str, text: str, severity: int) -> dict:
+def _deliver(cfg: dict, title: str, text: str, severity: int, meta: dict | None = None) -> dict:
     result = {"webhook": None, "email": None}
     if cfg["webhook_url"]:
         try:
@@ -80,15 +80,16 @@ def _deliver(cfg: dict, title: str, text: str, severity: int) -> dict:
             log.warning("webhook delivery failed: %s", exc)
     if cfg["smtp_host"] and cfg["smtp_to"]:
         try:
-            msg = EmailMessage()
-            msg["Subject"], msg["From"], msg["To"] = f"[Aegis] {title}", cfg["smtp_from"] or cfg["smtp_user"], cfg["smtp_to"]
-            msg.set_content(text)
-            with smtplib.SMTP(cfg["smtp_host"], int(cfg["smtp_port"]), timeout=10) as s:
-                if cfg["smtp_tls"]:
-                    s.starttls(context=tls_context())
-                if cfg["smtp_user"]:
-                    s.login(cfg["smtp_user"], crypto.unseal(cfg["smtp_password"], b"smtp").decode() if cfg["smtp_password"] else "")
-                s.send_message(msg)
+            from . import mailtpl  # imported here: mailtpl has no dependencies, but this module is imported very early
+
+            meta = meta or {}
+            url = (config.PUBLIC_URL + meta["path"]) if config.PUBLIC_URL and meta.get("path") else ""
+            kind = "test" if meta.get("kind") == "test" else "alert"
+            ctx = {"title": title, "text": text, "severity": severity, "rows": meta.get("rows", []), "action": meta.get("action", ""), "simulated": meta.get("simulated", False),
+                   "ts": time.time(), "url": url, "tone": meta.get("tone"), "label": meta.get("label")}
+            subject, plain, html = mailtpl.render(kind, ctx)
+            to = [a.strip() for a in cfg["smtp_to"].split(",") if a.strip()]
+            send_mail(cfg, to, subject, plain, html=html)
             result["email"] = "sent"
         except Exception as exc:
             result["email"] = f"failed: {exc}"[:200]
@@ -105,11 +106,15 @@ def tls_context() -> ssl.SSLContext:
     return ctx
 
 
-def send_mail(cfg: dict, to: list, subject: str, text: str, attachments=()) -> None:
+def send_mail(cfg: dict, to: list, subject: str, text: str, attachments=(), html: str | None = None) -> None:
     """Send one message through the configured SMTP server (raises on failure). attachments: (filename, media_type, bytes)."""
     msg = EmailMessage()
     msg["Subject"], msg["From"], msg["To"] = subject, cfg["smtp_from"] or cfg["smtp_user"] or "aegis@localhost", ", ".join(to)
+    msg["Auto-Submitted"] = "auto-generated"  # transactional: autoresponders and out-of-office replies must not answer it
+    msg["X-Auto-Response-Suppress"] = "All"
     msg.set_content(text)
+    if html:  # a designed message: plain text stays as the fallback for clients that do not render HTML
+        msg.add_alternative(html, subtype="html")
     for name, mime, data in attachments:
         main, _, sub = mime.partition("/")
         msg.add_attachment(data, maintype=main, subtype=sub, filename=name)
@@ -121,13 +126,13 @@ def send_mail(cfg: dict, to: list, subject: str, text: str, attachments=()) -> N
         s.send_message(msg)
 
 
-def send(title: str, text: str, severity: int = 3, wait: bool = False):
+def send(title: str, text: str, severity: int = 3, wait: bool = False, meta: dict | None = None):
     cfg = load()
     if not (cfg["webhook_url"] or (cfg["smtp_host"] and cfg["smtp_to"])):
         return None
     if wait:
-        return _deliver(cfg, title, text, severity)
-    threading.Thread(target=_deliver, args=(cfg, title, text, severity), daemon=True, name="notify").start()
+        return _deliver(cfg, title, text, severity, meta)
+    threading.Thread(target=_deliver, args=(cfg, title, text, severity, meta), daemon=True, name="notify").start()
     return None
 
 
@@ -138,4 +143,12 @@ def maybe_alert(spec: dict) -> None:
         _cache.update(at=now, cfg=load())
     cfg = _cache["cfg"]
     if spec["severity"] >= cfg["min_severity"] and (cfg["webhook_url"] or cfg["smtp_host"]):
-        send(f"{spec['title']}", f"{spec['summary']}\nTactic: {spec['tactic']} {spec['technique']}\nSimulated: {'yes' if spec.get('sim') else 'no'}", spec["severity"])
+        from . import siem  # looked up when an alert fires, so the recommended action is the rule's own
+
+        rows = [("", "Tactic", spec["tactic"]), ("", "Technique", spec["technique"])]
+        if spec.get("entity"):
+            rows.append(("", "Entity", str(spec["entity"])))
+        if spec.get("rule"):
+            rows.append(("", "Rule", str(spec["rule"])))
+        meta = {"rows": rows, "action": siem.RULES.get(spec.get("rule"), {}).get("action", ""), "simulated": bool(spec.get("sim")), "path": "/siem"}
+        send(f"{spec['title']}", f"{spec['summary']}\nTactic: {spec['tactic']} {spec['technique']}\nSimulated: {'yes' if spec.get('sim') else 'no'}", spec["severity"], meta=meta)

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, KeyRound, Lock, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Tabs, Toggle, useToast, GroupLabel } from "../components/ui";
+import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Toggle, useToast, GroupLabel } from "../components/ui";
 import { Integrations } from "../components/Integrations";
 import { AiSettings } from "../components/AiSettings";
 import { ApiAccess } from "../components/ApiAccess";
@@ -14,6 +14,11 @@ import { SystemHealth } from "../components/SystemHealth";
 import { HistoryButton, HistoryDrawer } from "../components/RecordHistory";
 import { Trash } from "../components/Trash";
 import { Passkeys } from "../components/Passkeys";
+import { MailTemplates } from "../components/MailTemplates";
+import { ProfilePage } from "../components/ProfilePage";
+import { SessionsCard, YourDataCard } from "../components/ProfileCards";
+import { SignInMethods } from "../components/SignInMethods";
+import { SignInPolicy } from "../components/SignInPolicy";
 import { usePrefs } from "../lib/prefs";
 import { SsoSettings } from "../components/SsoSettings";
 import { MfaEnroll, RecoveryCodes } from "./Auth";
@@ -22,24 +27,51 @@ import { dateTime } from "../lib/format";
 import { useDemo, useMeta, useMySecurity } from "../lib/queries";
 import type { Me, NotifySettings, Org, PostureCheck, Role, UserRow } from "../lib/types";
 
-type Tab = "account" | "security" | "org" | "users" | "notify" | "sso" | "ai" | "intel" | "api" | "health" | "data" | "backup" | "keys" | "capacity" | "trash" | "layout" | "status";
+type Tab = "profile" | "sessions" | "mydata" | "methods" | "policy" | "account" | "security" | "org" | "users" | "notify" | "sso" | "ai" | "intel" | "api" | "health" | "data" | "backup" | "keys" | "capacity" | "trash" | "layout" | "status";
+
+type Item = { id: Tab; label: string; need?: "analyst" | "admin" };
+/** Grouped the way the main sidebar is: by what you are doing, not by what the code is called. */
+const GROUPS: { group: string; items: Item[] }[] = [
+  { group: "Personal", items: [{ id: "profile", label: "Profile" }, { id: "account", label: "Account" }, { id: "methods", label: "Sign-in methods" }, { id: "sessions", label: "Sessions" }, { id: "mydata", label: "Your data" }, { id: "api", label: "API access" }] },
+  { group: "Workspace", items: [{ id: "org", label: "Organisation profile", need: "analyst" }, { id: "layout", label: "Dashboard layout", need: "admin" }, { id: "trash", label: "Recently deleted", need: "analyst" }] },
+  { group: "Security", items: [{ id: "security", label: "Security posture" }, { id: "policy", label: "Sign-in policy", need: "admin" }, { id: "users", label: "Users and roles", need: "admin" }, { id: "sso", label: "Single sign-on", need: "admin" }, { id: "keys", label: "Encryption keys", need: "admin" }] },
+  { group: "Integrations", items: [{ id: "intel", label: "Threat intelligence", need: "admin" }, { id: "ai", label: "AI assistant", need: "admin" }, { id: "notify", label: "Notifications", need: "admin" }, { id: "status", label: "Status page", need: "admin" }] },
+  { group: "System", items: [{ id: "health", label: "System health", need: "admin" }, { id: "capacity", label: "Capacity", need: "admin" }, { id: "backup", label: "Backup and restore", need: "admin" }, { id: "data", label: "Demo data", need: "admin" }] },
+];
 
 export default function SettingsPage({ me }: { me: Me }) {
-  const [tab, setTab] = useState<Tab>("account");
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "account", label: "Account" }, { id: "security", label: "Security posture" }, { id: "api", label: "API access" },
-    ...(me.role !== "viewer" ? [{ id: "org" as const, label: "Organisation" }, { id: "trash" as const, label: "Recently deleted" }] : []),
-    ...(me.role === "admin" ? [{ id: "users" as const, label: "Users" }, { id: "notify" as const, label: "Notifications" }, { id: "sso" as const, label: "Single sign-on" }, { id: "ai" as const, label: "AI assistant" }, { id: "intel" as const, label: "Integrations" }, { id: "layout" as const, label: "Overview by role" }, { id: "health" as const, label: "System health" }, { id: "backup" as const, label: "Backup and restore" }, { id: "keys" as const, label: "Encryption keys" }, { id: "capacity" as const, label: "Capacity" }, { id: "status" as const, label: "Status page" }, { id: "data" as const, label: "Data and demo" }] : []),
-  ];
+  const [tab, setTab] = useState<Tab>("profile");
+  const allowed = (i: Item) => !i.need || me.role === "admin" || (i.need === "analyst" && me.role !== "viewer");
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length > 0);
   return (
     <div className="space-y-6">
       <PageHeader title="Settings" sub="Your account, how the application protects itself, and who can do what." />
-      <Tabs value={tab} onChange={setTab} tabs={tabs} />
+      <div className="grid lg:grid-cols-[13.5rem_minmax(0,1fr)] gap-6 items-start">
+        <div className="lg:hidden"><Select aria-label="Settings section" value={tab} onChange={(e) => setTab(e.target.value as Tab)}>{groups.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</Select></div>
+        <nav aria-label="Settings sections" className="hidden lg:block lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1 space-y-4">
+          <div role="tablist" aria-orientation="vertical" className="space-y-4">
+            {groups.map((g) => (
+              <div key={g.group} role="presentation">
+                <div className="px-3 mb-1 text-[11px] uppercase tracking-wide text-muted">{g.group}</div>
+                {g.items.map((i) => (
+                  <button type="button" key={i.id} role="tab" aria-selected={tab === i.id} onClick={() => setTab(i.id)}
+                    className={cx("w-full text-left h-8 px-3 rounded-lg text-sm transition-colors", tab === i.id ? "bg-brand/12 text-ink font-medium" : "text-muted hover:bg-surface2 hover:text-ink")}>{i.label}</button>
+                ))}
+              </div>
+            ))}
+          </div>
+        </nav>
+        <div className="min-w-0 space-y-6">
+      {tab === "profile" && <ProfilePage me={me} go={(t) => setTab(t as Tab)} />}
+      {tab === "sessions" && <SessionsCard />}
+      {tab === "mydata" && <YourDataCard me={me} />}
       {tab === "account" && <Account me={me} />}
+      {tab === "methods" && <SignInMethods />}
+      {tab === "policy" && <SignInPolicy />}
       {tab === "security" && <Posture />}
       {tab === "org" && <OrgForm />}
       {tab === "users" && <Users me={me} />}
-      {tab === "notify" && <Notifications />}
+      {tab === "notify" && <><Notifications /><MailTemplates /></>}
       {tab === "sso" && <SsoSettings />}
       {tab === "ai" && <AiSettings />}
       {tab === "intel" && <Integrations />}
@@ -52,6 +84,8 @@ export default function SettingsPage({ me }: { me: Me }) {
       {tab === "status" && <StatusPageSettings />}
       {tab === "trash" && <Trash me={me} />}
       {tab === "layout" && <RoleDashboards me={me} />}
+        </div>
+      </div>
     </div>
   );
 }
@@ -132,7 +166,7 @@ function Posture() {
   const { data, isLoading } = useQuery({ queryKey: ["posture"], queryFn: () => get<PostureCheck[]>("/api/security/posture") });
   return (
     <Card>
-      <CardHeader title="Application self-check" sub="The same controls the framework recommends, applied to Aegis itself" icon={<Lock size={16} />} />
+      <CardHeader title="Security posture" sub="The same controls the framework recommends, applied to Aegis itself" icon={<Lock size={16} />} />
       {isLoading ? <div className="p-5 pt-0 space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10" />)}</div> : (
         <ul className="divide-y divide-line border-t border-line">
           {data?.map((c) => (

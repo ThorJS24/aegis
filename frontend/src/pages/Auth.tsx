@@ -1,10 +1,12 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
-import { Building2, Check, ChevronLeft, Circle, Cloud, Copy, Cpu, Eye, EyeOff, Fingerprint, GraduationCap, HeartPulse, LogOut, ShieldCheck, Store } from "lucide-react";
+import { Building2, Check, Circle, Cloud, Copy, Cpu, Eye, EyeOff, Fingerprint, GraduationCap, HeartPulse, LogOut, ShieldCheck, Store } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Logo } from "../components/Brand";
+import { MfaStep, type MfaInfo } from "../components/MfaStep";
 import { Passkeys } from "../components/Passkeys";
+import { SignInMethods } from "../components/SignInMethods";
 import { Button, cx, Input, Label, Toggle, useToast, GroupLabel } from "../components/ui";
 import { ApiError, get, post, setCsrf } from "../lib/api";
 import { type GetOptions, forgetPasskey, getPasskey, passkeyMessage, passkeysSupported } from "../lib/webauthn";
@@ -59,6 +61,7 @@ function CodeInput({ onComplete, busy }: { onComplete: (code: string) => void; b
 /* ----------------------------------------------------------------- login */
 export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
   const [step, setStep] = useState<"creds" | "mfa">("creds");
+  const [info, setInfo] = useState<MfaInfo>({ methods: ["totp"] });
   const [sso, setSso] = useState<{ enabled: boolean; label: string } | null>(null);
   useEffect(() => {
     get<{ enabled: boolean; label: string }>("/api/auth/sso/status").then(setSso).catch(() => setSso(null));
@@ -89,21 +92,11 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      const r = await post<{ mfa_required: boolean; user?: Me }>("/api/auth/login", { username, password });
-      if (r.mfa_required) setStep("mfa");
+      const r = await post<(MfaInfo & { mfa_required: boolean; user?: Me })>("/api/auth/login", { username, password });
+      if (r.mfa_required) { setInfo({ methods: r.methods ?? ["totp"], risk: r.risk, remember_days: r.remember_days, email_to: r.email_to }); setStep("mfa"); }
       else if (r.user) { setCsrf(r.user.csrf); onAuthed(r.user); }
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
-  const [backup, setBackup] = useState(false);
-  const [recovery, setRecovery] = useState("");
-  const verify = async (code: string) => {
-    setBusy(true); setError("");
-    try {
-      const r = await post<{ user: Me }>("/api/auth/mfa", { code });
-      setCsrf(r.user.csrf); onAuthed(r.user);
-    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
-  };
-
   return (
     <Shell>
       {step === "creds" ? (
@@ -128,19 +121,7 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
           )}
         </form>
       ) : (
-        <div className="space-y-5">
-          <button type="button" onClick={() => { setStep("creds"); setError(""); }} className="text-sm text-muted hover:text-ink inline-flex items-center gap-1"><ChevronLeft size={15} />Back</button>
-          <div><h1 className="text-2xl font-semibold tracking-tight">Two-step verification</h1>
-            <p className="text-sm text-muted mt-1.5">{backup ? "Enter one of your recovery codes. Each code works once." : "Enter the 6-digit code from your authenticator app."}</p></div>
-          {backup ? (
-            <form onSubmit={(e) => { e.preventDefault(); verify(recovery.trim()); }} className="space-y-3">
-              <Input value={recovery} onChange={(e) => setRecovery(e.target.value)} placeholder="xxxxx-xxxxx" autoFocus maxLength={11} aria-label="Recovery code" className="font-mono text-center h-12 text-lg tracking-widest" />
-              <Button type="submit" variant="primary" className="w-full" loading={busy}>Verify</Button>
-            </form>
-          ) : <CodeInput onComplete={verify} busy={busy} />}
-          {error && <p role="alert" className="text-sm text-crit">{error}</p>}
-          <button type="button" onClick={() => { setBackup(!backup); setError(""); }} className="text-sm text-brand hover:underline">{backup ? "Use the authenticator app instead" : "Lost your phone? Use a recovery code"}</button>
-        </div>
+        <MfaStep info={info} onBack={() => { setStep("creds"); setError(""); }} onAuthed={onAuthed} />
       )}
     </Shell>
   );
@@ -295,8 +276,10 @@ export function MfaGate({ me }: { me: Me }) {
         <span className="text-sm text-muted">Signed in as <span className="text-ink font-medium">{me.username}</span></span>
         <button type="button" onClick={logout} className="text-sm text-muted hover:text-ink inline-flex items-center gap-1.5"><LogOut size={14} />Sign out</button>
       </div>
-      <MfaEnroll onDone={refresh} />
-      <div className="mt-8 pt-6 border-t border-line"><div className="text-xs text-muted mb-3">Or skip the authenticator app and use a passkey instead</div><Passkeys onChange={refresh} /></div>
+      {me.mfa_required && <p className="text-sm text-muted mb-5 leading-relaxed" role="note">Your organisation requires <span className="text-ink font-medium">{me.mfa_required}</span> sign-in for your role{me.mfa_strength && me.mfa_strength !== "none" ? <>, and you currently have <span className="text-ink font-medium">{me.mfa_strength}</span></> : null}.</p>}
+      {me.mfa_required !== "phishing-resistant" && <MfaEnroll onDone={refresh} />}
+      <div className={me.mfa_required === "phishing-resistant" ? "" : "mt-8 pt-6 border-t border-line"}><div className="text-xs text-muted mb-3">{me.mfa_required === "phishing-resistant" ? "Add a passkey or security key" : "Or skip the authenticator app and use a passkey instead"}</div><Passkeys onChange={refresh} /></div>
+      {me.mfa_required === "weak" && <div className="mt-8 pt-6 border-t border-line"><SignInMethods compact /></div>}
     </Shell>
   );
 }

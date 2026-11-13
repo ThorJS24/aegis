@@ -1,7 +1,7 @@
 export type Band = "critical" | "high" | "medium" | "low";
 export type Role = "viewer" | "analyst" | "admin";
 
-export interface Me { id: number; username: string; role: Role; mfa_enabled: boolean; passkeys?: number; sso?: boolean; mfa_setup_required: boolean; must_change: boolean; csrf: string; session_ends?: number }
+export interface Me { id: number; username: string; role: Role; mfa_enabled: boolean; passkeys?: number; sso?: boolean; name?: string; avatar_color?: string; has_photo?: boolean; photo_v?: number | null; availability?: string; prefs?: { timezone: string; time_format: string; date_format: string; landing_page: string }; mfa_setup_required: boolean; push_enabled?: boolean; mfa_required?: string; mfa_strength?: string; must_change: boolean; csrf: string; session_ends?: number }
 export interface Org { name: string; kind: "college" | "retailer" | "clinic"; size: string; tags: string[] }
 export interface Domain { key: string; name: string; chapter: string; score: number; controls: number; answered: number }
 export interface Risk {

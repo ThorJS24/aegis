@@ -8,7 +8,7 @@ import re
 import time
 from datetime import datetime, timedelta
 
-from . import db, engine, notify, report
+from . import config, db, engine, mailtpl, notify, report
 
 log = logging.getLogger("aegis.scheduler")
 EMAIL = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
@@ -47,28 +47,34 @@ def next_run(cadence: str, weekday: int, dom: int, hour: int, after: float) -> f
     return cand.timestamp()
 
 
-def body_text(conn) -> str:
+def body_data(conn) -> dict:
     o = engine.overview(conn)
     n = lambda sql, a=(): conn.execute(sql, a).fetchone()[0]
     now = time.time()
     c = o["risk_counts"]
-    incidents = n("SELECT COUNT(*) FROM incidents WHERE deleted IS NULL AND status != 'closed'")
-    alerts = n("SELECT COUNT(*) FROM alerts WHERE status IN ('new','ack')")
-    tasks = n("SELECT COUNT(*) FROM tasks WHERE deleted IS NULL AND status != 'done' AND due < ?", (now,))
-    requests = n("SELECT COUNT(*) FROM dsr WHERE status NOT IN ('fulfilled','rejected') AND due < ?", (now,))
+    return {"org": o["org"]["name"], "generated": time.strftime("%Y-%m-%d %H:%M", time.localtime(now)) + " (server time)", "posture": o["posture"],
+            "maturity": o["maturity"].get("name") or o["maturity"].get("label", ""), "residual": o["residual_index"], "critical": c["critical"], "high": c["high"],
+            "met": o["compliance"]["met"], "total": o["compliance_total"], "assessed": o["assessed"], "controls": o["controls_total"],
+            "incidents": n("SELECT COUNT(*) FROM incidents WHERE deleted IS NULL AND status != 'closed'"), "alerts": n("SELECT COUNT(*) FROM alerts WHERE status IN ('new','ack')"),
+            "tasks": n("SELECT COUNT(*) FROM tasks WHERE deleted IS NULL AND status != 'done' AND due < ?", (now,)),
+            "requests": n("SELECT COUNT(*) FROM dsr WHERE status NOT IN ('fulfilled','rejected') AND due < ?", (now,))}
+
+
+def body_text(conn) -> str:
+    d = body_data(conn)
     lines = [
-        f"Aegis security report for {o['org']['name']}",
-        f"Generated {time.strftime('%Y-%m-%d %H:%M', time.localtime(now))} (server time)",
+        f"Aegis security report for {d['org']}",
+        f"Generated {d['generated']}",
         "",
-        f"Security posture: {o['posture']} / 100 ({o['maturity'].get('name') or o['maturity'].get('label', '')})",
-        f"Risk remaining: {o['residual_index']}%   Critical: {c['critical']}   High: {c['high']}",
-        f"Legal obligations met: {o['compliance']['met']} of {o['compliance_total']}",
-        f"Controls assessed: {o['assessed']} of {o['controls_total']}",
+        f"Security posture: {d['posture']} / 100 ({d['maturity']})",
+        f"Risk remaining: {d['residual']}%   Critical: {d['critical']}   High: {d['high']}",
+        f"Legal obligations met: {d['met']} of {d['total']}",
+        f"Controls assessed: {d['assessed']} of {d['controls']}",
         "",
-        f"Open incidents: {incidents}",
-        f"Open alerts: {alerts}",
-        f"Overdue tasks: {tasks}",
-        f"Overdue data principal requests: {requests}",
+        f"Open incidents: {d['incidents']}",
+        f"Open alerts: {d['alerts']}",
+        f"Overdue tasks: {d['tasks']}",
+        f"Overdue data principal requests: {d['requests']}",
         "",
         "The full report is attached as a PDF. Scores come from self-assessed answers and simulated or replayed events; treat them as a planning aid.",
     ]
@@ -84,7 +90,9 @@ def deliver(conn, sched: dict, manual: bool = False) -> dict:
     try:
         pdf = report.build(conn, "scheduled report")
         stamp = time.strftime("%Y-%m-%d")
-        notify.send_mail(cfg, recipients, f"[Aegis] {sched['name']} {stamp}", body_text(conn), [(f"aegis-report-{stamp}.pdf", "application/pdf", pdf)])
+        data = body_data(conn)
+        subject, _, html = mailtpl.render("report", {"data": data, "subject": f"[Aegis] {sched['name']} {stamp}", "url": config.PUBLIC_URL})
+        notify.send_mail(cfg, recipients, subject, body_text(conn), [(f"aegis-report-{stamp}.pdf", "application/pdf", pdf)], html=html)  # the plain-text part keeps its established wording
         return {"ok": True, "detail": f"sent to {len(recipients)} recipient(s)" + (" (manual)" if manual else "")}
     except Exception as exc:
         log.warning("scheduled report failed: %s", exc)

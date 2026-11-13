@@ -3,9 +3,12 @@ export const setCsrf = (t: string) => { csrf = t; };
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** the parsed error body, for callers that need more than the message (the crypto lab shows the steps taken before a refusal) */
+  body: unknown;
+  constructor(message: string, status: number, body?: unknown) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -25,7 +28,7 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   const data = parseBody(text);
   if (!res.ok) {
     const detail = typeof data?.detail === "string" ? data.detail : Array.isArray(data?.detail) ? data.detail.map((d) => d.msg).join(", ") : res.statusText;
-    throw new ApiError(detail || "Request failed", res.status);
+    throw new ApiError(detail || "Request failed", res.status, data);
   }
   return data as unknown as T;
 }

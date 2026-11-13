@@ -50,6 +50,22 @@ def is_content_path(path: str) -> bool:
     """The case lab saves what an analyst typed into an emulated terminal (net use, sc stop, grep ... | ...). It is stored and shown, never run."""
     return path in CONTENT_PATHS or path in PKI_CONTENT or (path.startswith("/api/cases/") and path.endswith(("/lab", "/report/sign")))
 
+# the address people open Aegis at, used for the buttons in e-mails sent without a request (alerts, reports). Empty: those e-mails have no button.
+PUBLIC_URL = os.environ.get("SECUREAPP_PUBLIC_URL", "").rstrip("/")
+
+def base_url(request) -> str:
+    """Where a link in an e-mail should point. The configured public address wins. Otherwise the address the request came to is used only if it is one the server is
+    known by (localhost, or SECUREAPP_ALLOWED_HOSTS): a forged Host header must never decide where a security e-mail sends its reader. Empty means: no link."""
+    if PUBLIC_URL:
+        return PUBLIC_URL
+    host = request.headers.get("host", "").lower()
+    name = host.rsplit(":", 1)[0] if not host.startswith("[") else host
+    if name in ({"localhost", "127.0.0.1"} | ALLOWED_HOSTS):
+        scheme = "https" if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https" else "http"
+        return f"{scheme}://{host}"
+    return ""
+
+
 CERTIN_HOURS = 6
 DPDP_REPORT_HOURS = 72
 

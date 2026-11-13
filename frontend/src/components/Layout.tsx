@@ -1,17 +1,20 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
+import {Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { NotificationBell, NotificationPanel } from "./NotificationCentre";
+import { Avatar } from "./Avatar";
+import { PushApproval } from "./PushApproval";
 import { ErrorBoundary, OfflineBar, SessionBanner } from "./Safety";
 import { QueryErrorBar } from "./states";
 import { useLiveFeed } from "../lib/live";
 import { addNote, useNotes } from "../lib/notifications";
 import { documentTitle, pageTitle } from "../lib/titles";
 import { setNavigator } from "../lib/nav";
+import { setFormatPrefs } from "../lib/format";
 import { get, post, setCsrf } from "../lib/api";
 import { useDemo, useInbox, useStats } from "../lib/queries";
 import { useLive, usePresentation, useTheme } from "../lib/state";
@@ -44,6 +47,7 @@ export const NAV = [
   ] },
   { group: "Assess and govern", hint: "risk, privacy, law", items: [
     { to: "/framework/risks", label: "Framework", icon: ShieldAlert, keywords: "risks controls frameworks iso nist cis compliance policies roadmap tasks procedures metrics assessment heatmap treatment appetite exceptions awareness phishing training continuity backup recovery rto rpo checklists cloud pci audit executive summary evidence" },
+    { to: "/people", label: "People", icon: Users, keywords: "directory team staff contacts who responsibilities on call dpo incident handler availability out of office" },
     { to: "/registers", label: "Registers", icon: BookMarked, keywords: "consent breach audit findings plan threat model stride fair quantification rupees asset risk links" },
     { to: "/privacy", label: "Privacy", icon: Fingerprint, keywords: "ropa processing records data principal requests dsr consent dpdp rights" },
     { to: "/legal", label: "Legal advisor", icon: Gavel, keywords: "law advice dpdp cert-in notify breach penalty draft" },
@@ -91,6 +95,7 @@ export function Layout({ me }: { me: Me }) {
   const present = usePresentation();
   const { connected, alerts } = useLive();
   const loc = useLocation();
+  setFormatPrefs(me.prefs); // before anything below draws a time, so one choice in the profile applies everywhere
   const [palette, setPalette] = useState(false);
   const [menu, setMenu] = useState(false);
   const [help, setHelp] = useState(false);
@@ -98,6 +103,13 @@ export function Layout({ me }: { me: Me }) {
   const { unread: notesUnread } = useNotes();
   const announce = pageTitle(loc.pathname);
   const nav = useNavigate();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per browser tab session, on the first visit to the home page after signing in
+  useEffect(() => {
+    const target = me.prefs?.landing_page;
+    let done = false;
+    try { done = sessionStorage.getItem("aegis-landed") === "1"; sessionStorage.setItem("aegis-landed", "1"); } catch { done = true; }
+    if (!done && target && loc.pathname === "/") nav(target, { replace: true });
+  }, []);
   const firstRender = useRef(true);
   useEffect(() => { setNavigator(nav); }, [nav]);
   useLiveFeed(me.id);
@@ -195,9 +207,9 @@ export function Layout({ me }: { me: Me }) {
       </nav>
       <div className="p-3 border-t border-line">
         <div className="flex items-center gap-3 px-2 py-2">
-          <div className="size-8 rounded-full bg-brand grid place-items-center text-[var(--on-brand)] text-xs font-semibold uppercase">{me.username.slice(0, 2)}</div>
+          <Avatar name={me.name} username={me.username} color={me.avatar_color} size={32} userId={me.id} photo={me.photo_v} />
           <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-medium truncate">{me.username}</div>
+            <div className="text-[13px] font-medium truncate">{me.name || me.username}</div>
             <div className="text-[11px] text-muted capitalize">{me.role}{me.mfa_enabled ? " · MFA" : ""}</div>
           </div>
           <button type="button" onClick={logout} aria-label="Sign out" title="Sign out" className="size-8 grid place-items-center rounded-lg text-muted hover:bg-surface2 hover:text-crit"><LogOut size={15} /></button>
@@ -269,6 +281,7 @@ export function Layout({ me }: { me: Me }) {
       <TourHost />
       <PresenterBar />
       <HelpCenter open={help} onClose={() => setHelp(false)} />
+      <PushApproval enabled={!!me.push_enabled} />
       <NotificationPanel open={bell} onClose={() => setBell(false)} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} me={me} onLogout={logout} />
     </div>

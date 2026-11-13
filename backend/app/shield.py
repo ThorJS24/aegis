@@ -24,7 +24,7 @@ SIGNATURES = {
 SCANNER_UA = re.compile(r"sqlmap|nikto|nmap|masscan|acunetix|dirbuster|hydra", re.I)
 SKIP_KEYS = {"password", "current_password", "code", "csrf", "secret"}
 FREE_TEXT = {"note", "notes", "description", "comment", "summary", "name"}  # stored + escaped: alert only
-AUTH_PATHS = {"/api/auth/login", "/api/auth/mfa", "/api/auth/setup", "/api/auth/passkeys/login/options", "/api/auth/passkeys/login/verify", "/api/auth/sso/start", "/api/auth/sso/callback"}
+AUTH_PATHS = {"/api/auth/login", "/api/auth/mfa", "/api/auth/mfa/email/send", "/api/auth/mfa/push/start", "/api/auth/setup", "/api/auth/passkeys/login/options", "/api/auth/passkeys/login/verify", "/api/auth/sso/start", "/api/auth/sso/callback"}
 
 # Inline <style> blocks are not allowed, with two exceptions that only the HTML page gets (see csp()):
 #  * a per-response nonce, which the UI hands to the dialog scroll-lock library (its CSS contains scrollbar widths, so a hash would differ per machine)

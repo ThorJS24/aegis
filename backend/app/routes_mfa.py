@@ -1,0 +1,237 @@
+"""Sign-in methods and policy: e-mail codes, push approval, trusted devices, recovery, and the administrator's view of who is protected how."""
+import re
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from . import audit, config, crypto, db, mfa, notify, security
+from .routes_data import _reauth
+from .security import actor, ip_of, require
+
+router = APIRouter(prefix="/api", tags=["mfa"])
+EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-']{1,64}@[A-Za-z0-9.\-]{1,190}\.[A-Za-z]{2,24}$")
+
+
+def _guard(fn):
+    try:
+        return fn()
+    except mfa.MfaError as e:
+        raise HTTPException(e.status, str(e))
+
+
+def _pending(conn, request):
+    """The half-signed-in session of someone who has given the right password and still has to prove the second step."""
+    sess = security.load_session(conn, request)
+    if not sess or not sess["pending_mfa"]:
+        raise HTTPException(401, "Sign in again.")
+    user = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (sess["user_id"],))
+    if not user:
+        raise HTTPException(401, "Sign in again.")
+    return sess, user
+
+
+def _origin(request: Request) -> str:
+    base = config.base_url(request)
+    return f"{base}/settings" if base else ""
+
+
+# --------------------------------------------------------------- during sign-in (half-signed-in session)
+@router.post("/auth/mfa/email/send")
+def email_send(request: Request, conn=Depends(db.get_conn)):
+    sess, user = _pending(conn, request)
+    ctx = {"ip": ip_of(request), "ua": request.headers.get("user-agent", ""), "url": _origin(request)}
+    return _guard(lambda: mfa.send_code(conn, user, "email", sess["sid_hash"], ctx))
+
+
+@router.post("/auth/mfa/push/start")
+def push_start(request: Request, conn=Depends(db.get_conn)):
+    sess, user = _pending(conn, request)
+    return _guard(lambda: mfa.start_push(conn, user, sess["sid_hash"], ip_of(request), request.headers.get("user-agent", "")))
+
+
+@router.get("/auth/mfa/push/status")
+def push_status(request: Request, conn=Depends(db.get_conn)):
+    sess, user = _pending(conn, request)
+    return mfa.push_status(conn, user, sess["sid_hash"])
+
+
+class RecoveryIn(BaseModel):
+    reason: str = Field(default="", max_length=300)
+
+
+@router.post("/auth/mfa/recovery/request")
+def recovery_request(body: RecoveryIn, request: Request, conn=Depends(db.get_conn)):
+    _, user = _pending(conn, request)
+    return mfa.request_recovery(conn, user, ip_of(request), body.reason)
+
+
+@router.get("/auth/mfa/recovery/status")
+def recovery_status(request: Request, conn=Depends(db.get_conn)):
+    _, user = _pending(conn, request)
+    return mfa.recovery_status(conn, user["id"])
+
+
+# --------------------------------------------------------------- the signed-in user's own methods
+@router.get("/auth/mfa/methods")
+def my_methods(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    pol = mfa.policy(conn)
+    fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
+    now = time.time()
+    devices = db.rows(conn, "SELECT id, label, ip, created, last_used, expires FROM trusted_devices WHERE user_id=? AND expires > ? ORDER BY last_used DESC", (user["id"], now))
+    return {"enrolled": mfa.enrolled(conn, fresh), "usable": mfa.usable(pol, mfa.enrolled(conn, fresh)), "strength": mfa.STRENGTH_LABEL[mfa.strength(conn, fresh, pol)],
+            "required": mfa.STRENGTH_LABEL[mfa.required(pol, fresh["role"])], "email": fresh["email"], "email_verified": bool(fresh["email_verified"]), "email_mfa": bool(fresh["email_mfa"]),
+            "push_enabled": bool(fresh["push_enabled"]), "smtp_ready": mfa.smtp_ready(conn), "remember_days": pol["remember_days"], "methods": mfa.METHODS, "allowed": pol["allowed"],
+            "trusted_devices": devices, "history": mfa.history(conn, user["id"])}
+
+
+class EmailIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(default="", max_length=200)
+
+
+@router.post("/auth/email")
+def set_email(body: EmailIn, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    email = body.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(422, "That does not look like an e-mail address.")
+    _reauth(conn, user, body.password)
+    conn.execute("UPDATE users SET email=?, email_verified=0, email_mfa=0 WHERE id=?", (email, user["id"]))
+    conn.commit()
+    fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
+    audit.log("auth.email_changed", "medium", f"e-mail set to {mfa.mask(email)}, not yet confirmed", actor(user), ip_of(request), conn=conn)
+    ctx = {"ip": ip_of(request), "ua": request.headers.get("user-agent", "")}
+    return _guard(lambda: mfa.send_code(conn, fresh, "verify_email", "", ctx))
+
+
+class CodeBody(BaseModel):
+    code: str = Field(max_length=12)
+
+
+@router.post("/auth/email/verify")
+def verify_email(body: CodeBody, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
+    if not mfa.check_code(conn, fresh, "verify_email", body.code):
+        raise HTTPException(422, "That code is wrong or has expired. Ask for a new one.")
+    conn.execute("UPDATE users SET email_verified=1 WHERE id=?", (user["id"],))
+    conn.commit()
+    audit.log("auth.email_verified", "info", f"{mfa.mask(fresh['email'])} confirmed", actor(user), ip_of(request), conn=conn)
+    return {"ok": True}
+
+
+class Toggle(BaseModel):
+    enabled: bool
+
+
+@router.put("/auth/mfa/email")
+def toggle_email(body: Toggle, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
+    if body.enabled and not (fresh["email"] and fresh["email_verified"]):
+        raise HTTPException(409, "Confirm your e-mail address first.")
+    if body.enabled and not mfa.policy(conn)["allowed"].get("email", True):
+        raise HTTPException(409, "Your administrator has turned e-mail codes off.")
+    conn.execute("UPDATE users SET email_mfa=? WHERE id=?", (int(body.enabled), user["id"]))
+    conn.commit()
+    audit.log("auth.email_mfa_changed", "medium", "e-mail codes " + ("turned on" if body.enabled else "turned off"), actor(user), ip_of(request), conn=conn)
+    return {"ok": True}
+
+
+@router.put("/auth/mfa/push")
+def toggle_push(body: Toggle, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    if body.enabled and not mfa.policy(conn)["allowed"].get("push", True):
+        raise HTTPException(409, "Your administrator has turned push approval off.")
+    conn.execute("UPDATE users SET push_enabled=? WHERE id=?", (int(body.enabled), user["id"]))
+    conn.commit()
+    audit.log("auth.push_mfa_changed", "medium", "push approval " + ("turned on" if body.enabled else "turned off"), actor(user), ip_of(request), conn=conn)
+    return {"ok": True}
+
+
+@router.delete("/auth/trusted/{device_id}")
+def forget_device(device_id: int, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    n = conn.execute("DELETE FROM trusted_devices WHERE id=? AND user_id=?", (device_id, user["id"])).rowcount
+    conn.commit()
+    if not n:
+        raise HTTPException(404, "No such device.")
+    audit.log("auth.device_forgotten", "info", "a trusted device was removed", actor(user), ip_of(request), conn=conn)
+    return {"ok": True}
+
+
+@router.delete("/auth/trusted")
+def forget_all(request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    conn.execute("DELETE FROM trusted_devices WHERE user_id=?", (user["id"],))
+    conn.commit()
+    audit.log("auth.devices_forgotten", "medium", "every trusted device was removed", actor(user), ip_of(request), conn=conn)
+    return {"ok": True}
+
+
+# --------------------------------------------------------------- the approving device
+@router.get("/auth/push/pending")
+def push_pending(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    return {"requests": mfa.pending_for(conn, user)}
+
+
+class Answer(BaseModel):
+    number: int | None = Field(default=None, ge=0, le=99)
+
+
+@router.post("/auth/push/{cid}/answer")
+def push_answer(cid: str, body: Answer, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    return {"result": _guard(lambda: mfa.answer_push(conn, user, cid, body.number, actor(user), ip_of(request)))}
+
+
+# --------------------------------------------------------------- administrators
+@router.get("/admin/mfa/policy")
+def get_policy(user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    return {"policy": mfa.policy(conn), "methods": mfa.METHODS, "strengths": list(mfa.STRENGTH), "smtp_ready": mfa.smtp_ready(conn)}
+
+
+class PolicyIn(BaseModel):
+    password: str = Field(default="", max_length=200)
+    min_strength: dict[str, str] = Field(default_factory=dict)
+    allowed: dict[str, bool] = Field(default_factory=dict)
+    remember_days: int | None = Field(default=None, ge=0, le=30)
+    risk_based: bool | None = None
+    email_ttl_min: int | None = Field(default=None, ge=3, le=30)
+
+
+@router.put("/admin/mfa/policy")
+def put_policy(body: PolicyIn, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    _reauth(conn, user, body.password)
+    data = {k: v for k, v in body.model_dump().items() if k != "password" and v is not None}
+    new = _guard(lambda: mfa.save_policy(conn, data))
+    audit.log("admin.mfa_policy_changed", "high", "sign-in policy changed: " + ", ".join(sorted(data)), actor(user), ip_of(request), conn=conn)
+    # tell everyone who now falls short: they will be asked to enrol at their next request
+    return {"policy": new, "short": [u["username"] for u in mfa.assurance(conn) if not u["meets"]]}
+
+
+@router.get("/admin/mfa/users")
+def assurance(user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    return {"users": mfa.assurance(conn), "recovery": mfa.recovery_list(conn)}
+
+
+class Confirm(BaseModel):
+    password: str = Field(default="", max_length=200)
+
+
+@router.post("/admin/mfa/users/{uid}/reset")
+def reset(uid: int, body: Confirm, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    _reauth(conn, user, body.password)
+    target = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (uid,))
+    if not target:
+        raise HTTPException(404, "No such user.")
+    if target["id"] == user["id"]:
+        raise HTTPException(409, "Remove your own methods from Settings, Account, so you are never left without one by accident.")
+    mfa.reset_user(conn, target, user)
+    return {"ok": True}
+
+
+@router.post("/admin/mfa/recovery/{rid}/approve")
+def recovery_approve(rid: int, body: Confirm, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    _reauth(conn, user, body.password)
+    return _guard(lambda: mfa.approve_recovery(conn, rid, user))
+
+
+@router.post("/admin/mfa/recovery/{rid}/deny")
+def recovery_deny(rid: int, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    _guard(lambda: mfa.deny_recovery(conn, rid, user))
+    return {"ok": True}

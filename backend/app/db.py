@@ -90,6 +90,19 @@ CREATE TABLE IF NOT EXISTS network_nodes (id TEXT PRIMARY KEY, label TEXT NOT NU
 CREATE TABLE IF NOT EXISTS pki_certs (
     serial TEXT PRIMARY KEY, kind TEXT NOT NULL, cn TEXT NOT NULL, algo TEXT NOT NULL, usage TEXT NOT NULL DEFAULT '', pem TEXT NOT NULL, key_sealed TEXT NOT NULL DEFAULT '', fp TEXT NOT NULL,
     not_before REAL NOT NULL, not_after REAL NOT NULL, issued REAL NOT NULL, revoked REAL, reason TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS mfa_challenges (
+    id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, sid_hash TEXT NOT NULL DEFAULT '', secret TEXT NOT NULL DEFAULT '', number INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending', created REAL NOT NULL, expires REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, ip TEXT NOT NULL DEFAULT '', ua TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS trusted_devices (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '',
+    created REAL NOT NULL, last_used REAL NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS login_history (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, ts REAL NOT NULL, ip TEXT NOT NULL DEFAULT '', net TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '',
+    ua TEXT NOT NULL DEFAULT '', risk INTEGER NOT NULL DEFAULT 0, reasons TEXT NOT NULL DEFAULT '[]', outcome TEXT NOT NULL DEFAULT '', method TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS mfa_recovery (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, requested REAL NOT NULL, reason TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending', decided_by TEXT NOT NULL DEFAULT '', decided REAL, code_hash TEXT NOT NULL DEFAULT '', expires REAL);
+CREATE TABLE IF NOT EXISTS user_avatars (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, mime TEXT NOT NULL, data TEXT NOT NULL, updated REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS network_edges (id TEXT PRIMARY KEY, src TEXT NOT NULL, dst TEXT NOT NULL, proto TEXT NOT NULL DEFAULT 'any', port INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS snapshots (
     ts REAL PRIMARY KEY, posture INTEGER NOT NULL, residual INTEGER NOT NULL, live INTEGER NOT NULL, assessed INTEGER NOT NULL, risks_critical INTEGER NOT NULL, risks_high INTEGER NOT NULL,
@@ -210,6 +223,35 @@ MIGRATIONS = [
     ("answers", "reviewed_by", "TEXT NOT NULL DEFAULT ''"),
     ("incidents", "assignee", "TEXT NOT NULL DEFAULT ''"),
     ("users", "sso", "INTEGER NOT NULL DEFAULT 0"),
+    ("pki_certs", "owner", "INTEGER"),
+    ("pki_certs", "shared", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "full_name", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "job_title", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "department", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "phone", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "timezone", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "avatar_color", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "notice_signin", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "pronouns", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "location", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "employee_id", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "bio", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "time_format", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "date_format", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "landing_page", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "availability", "TEXT NOT NULL DEFAULT 'available'"),
+    ("users", "ooo_until", "DOUBLE PRECISION"),
+    ("users", "delegate_id", "INTEGER"),
+    ("users", "responsibilities", "TEXT NOT NULL DEFAULT '[]'"),
+    ("users", "show_phone", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "show_email", "INTEGER NOT NULL DEFAULT 1"),
+    ("users", "directory_visible", "INTEGER NOT NULL DEFAULT 1"),
+    ("sessions", "ip", "TEXT NOT NULL DEFAULT ''"),
+    ("sessions", "ua", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "email", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "email_verified", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "email_mfa", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "push_enabled", "INTEGER NOT NULL DEFAULT 0"),
     ("alerts", "count", "INTEGER NOT NULL DEFAULT 1"),
     ("alerts", "last_ts", "DOUBLE PRECISION"),
     ("tasks", "deleted", "DOUBLE PRECISION"),

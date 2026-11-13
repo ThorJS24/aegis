@@ -12,10 +12,10 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import audit, crypto, db, engine, lifecycle, ml, notify, siem
+from . import audit, crypto, db, engine, lifecycle, mailtpl, ml, notify, siem
 from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api", tags=["more"])
@@ -99,9 +99,52 @@ def put_notify(body: NotifyIn, request: Request, user=Depends(require("admin")),
     return notify.public(conn)
 
 
+@router.get("/settings/notify/templates")
+def mail_templates(user=Depends(require("admin"))):
+    return {"templates": [{"id": k, "label": v[0], "about": v[1]} for k, v in mailtpl.CATALOGUE.items()]}
+
+
+@router.get("/settings/notify/templates/{kind}")
+def mail_template(kind: str, user=Depends(require("admin"))):
+    if kind not in mailtpl.CATALOGUE:
+        raise HTTPException(404, "No such template.")
+    subject, text, html = mailtpl.render(kind, mailtpl.sample(kind))
+    return {"subject": subject, "text": text, "html": html}
+
+
+@router.get("/settings/notify/templates/{kind}/render")
+def mail_template_render(kind: str, scheme: Literal["light", "dark"] = "light", user=Depends(require("admin"))):
+    """The message as a mail client would show it, as its own document for the preview frame. It has its own policy: the application's forbids inline style blocks, which an
+    e-mail needs, so the frame would otherwise lose the message's phone and dark-mode rules. Here nothing can run, load or connect; only the message's own styles apply."""
+    if kind not in mailtpl.CATALOGUE:
+        raise HTTPException(404, "No such template.")
+    html = mailtpl.render(kind, mailtpl.sample(kind))[2]
+    # a mail client switches to the dark palette when the person's system is dark; in a preview the choice is made by the toggle instead
+    html = html.replace("@media (prefers-color-scheme:dark)", "@media all" if scheme == "dark" else "@media not all")
+    return HTMLResponse(html, headers={"content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'", "x-frame-options": "SAMEORIGIN", "cache-control": "no-store"})
+
+
+@router.post("/settings/notify/templates/{kind}/send")
+def mail_template_send(kind: str, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    """Mail a sample of one template to the configured alert recipients, so you can see it in your own mail client."""
+    if kind not in mailtpl.CATALOGUE:
+        raise HTTPException(404, "No such template.")
+    cfg = notify.load(conn)
+    to = [a.strip() for a in cfg["smtp_to"].split(",") if a.strip()]
+    if not (cfg["smtp_host"] and to):
+        raise HTTPException(409, "Set the mail server and the To address first.")
+    subject, text, html = mailtpl.render(kind, mailtpl.sample(kind))
+    try:
+        notify.send_mail(cfg, to, "[Sample] " + subject, text, html=html)
+    except Exception as exc:
+        raise HTTPException(502, f"The mail server refused the message: {type(exc).__name__}. Check the settings above.")
+    audit.log("admin.mail_sample_sent", "info", f"sample of the {kind} template sent", actor(user), ip_of(request), conn=conn)
+    return {"sent_to": len(to)}
+
+
 @router.post("/settings/notify/test")
 def test_notify(request: Request, user=Depends(require("admin"))):
-    res = notify.send("Test notification from Aegis", "If you can read this, alert delivery works.", 3, wait=True)
+    res = notify.send("Test notification from Aegis", "If you can read this, alert delivery works.", 3, wait=True, meta={"kind": "test"})
     if res is None:
         raise HTTPException(409, "Configure a webhook or e-mail first.")
     return res

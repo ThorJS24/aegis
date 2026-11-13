@@ -14,8 +14,27 @@ export function ago(ts: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-export const clock = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour12: false });
-export const dateTime = (ts: number) => new Date(ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+/** How this person wants times and dates written (set on their profile). Everything that shows a time goes through the helpers below, so one choice applies everywhere. */
+export interface FormatPrefs { timezone?: string; time_format?: string; date_format?: string }
+let fp: FormatPrefs = {};
+export const setFormatPrefs = (p?: FormatPrefs) => { fp = p ?? {}; };
+const zone = () => fp.timezone || undefined;
+const twelve = (): boolean | undefined => (fp.time_format === "12" ? true : fp.time_format === "24" ? false : undefined);
+const DATE_LOCALE: Record<string, string> = { dmy: "en-GB", mdy: "en-US", ymd: "sv-SE" };
+export const clock = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour12: twelve() ?? false, timeZone: zone() });
+/** A date and time written the way `p` asks. Used for the live example on the profile page, and by dateTime for the saved choice. */
+export function formatDate(ts: number, p: FormatPrefs): string {
+  const d = new Date(ts * 1000);
+  const tz = p.timezone || undefined;
+  const loc = DATE_LOCALE[p.date_format ?? ""];
+  return loc ? (p.date_format === "ymd" ? d.toLocaleDateString(loc, { timeZone: tz }) : d.toLocaleDateString(loc, { dateStyle: "medium", timeZone: tz })) : d.toLocaleDateString([], { dateStyle: "medium", timeZone: tz });
+}
+export function formatDateTime(ts: number, p: FormatPrefs): string {
+  const hour12 = p.time_format === "12" ? true : p.time_format === "24" ? false : undefined;
+  return `${formatDate(ts, p)}, ${new Date(ts * 1000).toLocaleTimeString([], { timeStyle: "short", hour12, timeZone: p.timezone || undefined })}`;
+}
+export const dateTime = (ts: number) => formatDateTime(ts, fp);
+export const dateOnly = (ts: number) => formatDate(ts, fp);
 
 export function countdown(deadline: number, now: number): { text: string; overdue: boolean; ratio: number } {
   const left = deadline - now;

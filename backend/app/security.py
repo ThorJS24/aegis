@@ -8,7 +8,7 @@ import time
 import pyotp
 from fastapi import Depends, HTTPException, Request
 
-from . import audit, config, crypto, db
+from . import audit, config, crypto, db, mfa
 
 COOKIE = "aegis_sid"
 RANK = {"viewer": 1, "analyst": 2, "admin": 3}
@@ -45,7 +45,7 @@ def has_second_factor(conn, user) -> bool:
 
 def new_session(conn, user_id: int, pending: bool = False):
     sid, csrf, now = secrets.token_urlsafe(32), secrets.token_urlsafe(24), time.time()
-    conn.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?)", (_hash(sid), user_id, csrf, now, now, int(pending)))
+    conn.execute("INSERT INTO sessions (sid_hash, user_id, csrf, created, last_seen, pending_mfa) VALUES (?,?,?,?,?,?)", (_hash(sid), user_id, csrf, now, now, int(pending)))
     conn.commit()
     return sid, csrf
 
@@ -73,7 +73,7 @@ def load_session(conn, request: Request):
         conn.execute("DELETE FROM sessions WHERE sid_hash=?", (row["sid_hash"],))
         conn.commit()
         return None
-    conn.execute("UPDATE sessions SET last_seen=? WHERE sid_hash=?", (now, row["sid_hash"]))
+    conn.execute("UPDATE sessions SET last_seen=?, ip=?, ua=? WHERE sid_hash=?", (now, ip_of(request), request.headers.get("user-agent", "")[:200], row["sid_hash"]))
     conn.commit()
     return row
 
@@ -117,7 +117,7 @@ def require(min_role: str = "viewer"):
             raise HTTPException(403, "You do not have permission for this action.")
         if user["must_change"] and not request.url.path.startswith("/api/auth/"):
             raise HTTPException(403, "password_change_required")
-        if user["role"] in ("admin", "analyst") and not has_second_factor(conn, user) and not request.url.path.startswith("/api/auth/"):
+        if not request.url.path.startswith("/api/auth/") and not mfa.meets_policy(conn, user):
             raise HTTPException(403, "mfa_setup_required")
         user["csrf"] = sess["csrf"]
         user["session_created"] = sess["created"]
@@ -145,6 +145,7 @@ def check_password(conn, user, password: str, ip: str = "-") -> str:
     if failed >= config.MAX_FAILS:
         conn.execute("UPDATE users SET failed=0, locked_until=? WHERE id=?", (time.time() + config.LOCK_SECONDS, user["id"]))
         audit.log("auth.account_locked", "high", f"{failed} failed attempts", actor(user), ip, conn=conn)
+        mfa.notify_user(conn, user, "account_locked", {"ip": ip, "minutes": config.LOCK_SECONDS // 60, "url": config.PUBLIC_URL})
     else:
         conn.execute("UPDATE users SET failed=? WHERE id=?", (failed, user["id"]))
         audit.log("auth.login_failed", "medium", f"attempt {failed}", actor(user), ip, conn=conn)

@@ -72,7 +72,7 @@ export function RoleDashboards({ me }: { me: Me }) {
   if (me.role !== "admin") return null;
   return (
     <Card>
-      <CardHeader title="Overview by role" sub="Choose what each role sees first on the Overview page. A person who customises their own page keeps their choice." />
+      <CardHeader title="Dashboard layout" sub="Choose what each role sees first on the Overview page. A person who customises their own page keeps their choice." />
       <div className="px-5 pb-5 space-y-4">
         <Segmented value={role} onChange={setRole} options={ROLES.map((r) => ({ value: r, label: r.charAt(0).toUpperCase() + r.slice(1) }))} />
         {!draft ? <Skeleton className="h-48" /> : <Editor widgets={data!.widgets} value={draft} onChange={setDraft} />}
