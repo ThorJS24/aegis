@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, KeyRound, Lock, Plus, Trash2, X } from "lucide-react";
+import { Check, KeyRound, Lock, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Toggle, useToast, GroupLabel } from "../components/ui";
 import { Integrations } from "../components/Integrations";
 import { AiSettings } from "../components/AiSettings";
-import { ApiAccess } from "../components/ApiAccess";
+import { ApiAccess, Webhooks } from "../components/ApiAccess";
 import { Backups } from "../components/Backups";
 import { KeysCard } from "../components/KeysCard";
 import { CapacityCard } from "../components/CapacityCard";
@@ -36,9 +36,9 @@ type Item = { id: Tab; label: string; need?: "analyst" | "admin" };
  * that is actually on a different page. */
 const GROUPS: { group: string; items: Item[] }[] = [
   { group: "Personal", items: [{ id: "profile", label: "Profile" }, { id: "methods", label: "Sign-in and security" }, { id: "appearance", label: "Appearance" }, { id: "sessions", label: "Sessions" }, { id: "mydata", label: "Your data" }, { id: "api", label: "API access" }] },
-  { group: "Workspace", items: [{ id: "org", label: "Organisation profile", need: "analyst" }, { id: "layout", label: "Dashboard layout", need: "admin" }, { id: "trash", label: "Recently deleted", need: "analyst" }] },
+  { group: "Workspace", items: [{ id: "org", label: "Organisation profile", need: "analyst" }, { id: "layout", label: "Dashboard layout", need: "admin" }, { id: "status", label: "Status page", need: "admin" }, { id: "trash", label: "Recently deleted", need: "analyst" }] },
   { group: "Security", items: [{ id: "security", label: "Security posture" }, { id: "policy", label: "Sign-in policy", need: "admin" }, { id: "users", label: "Users and roles", need: "admin" }, { id: "sso", label: "Single sign-on", need: "admin" }, { id: "keys", label: "Encryption keys", need: "admin" }] },
-  { group: "Integrations", items: [{ id: "intel", label: "Threat intelligence", need: "admin" }, { id: "ai", label: "AI assistant", need: "admin" }, { id: "notify", label: "Notifications", need: "admin" }, { id: "status", label: "Status page", need: "admin" }] },
+  { group: "Integrations", items: [{ id: "intel", label: "Threat intelligence", need: "admin" }, { id: "ai", label: "AI assistant", need: "admin" }, { id: "notify", label: "Notifications and webhooks", need: "admin" }] },
   { group: "System", items: [{ id: "health", label: "System health", need: "admin" }, { id: "capacity", label: "Capacity", need: "admin" }, { id: "backup", label: "Backup and restore", need: "admin" }, { id: "data", label: "Demo data", need: "admin" }] },
 ];
 
@@ -74,7 +74,7 @@ export default function SettingsPage({ me }: { me: Me }) {
       {tab === "security" && <Posture />}
       {tab === "org" && <OrgForm />}
       {tab === "users" && <Users me={me} />}
-      {tab === "notify" && <><Notifications /><MailTemplates /></>}
+      {tab === "notify" && <><Notifications /><Webhooks /><MailTemplates /></>}
       {tab === "sso" && <SsoSettings />}
       {tab === "ai" && <AiSettings />}
       {tab === "intel" && <Integrations />}
@@ -360,28 +360,15 @@ function DataDemo() {
     onSuccess: (r) => { qc.invalidateQueries(); toast(`Removed ${r.events} events, ${r.alerts} alerts, ${r.incidents} incidents`, "ok"); }, onError: (e) => toast((e as Error).message, "error"),
   });
   return (
-    <div className="grid lg:grid-cols-2 gap-4 items-start">
-      <Card className="p-6 space-y-5">
-        <div><h3 className="font-semibold">Demo data</h3><p className="text-sm text-muted mt-1">The simulator creates realistic background traffic and the attacks you trigger. Everything it makes is labelled Simulated.</p></div>
-        <dl className="grid grid-cols-3 gap-3">
-          {([["Simulated events", data?.simulated_events], ["Simulated alerts", data?.simulated_alerts], ["Real events", data?.real_events]] as const).map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="text-xl font-semibold num mt-0.5">{v ?? "–"}</dd></div>)}
-        </dl>
-        <label className="flex items-center justify-between gap-4 text-sm"><span>Background traffic simulator<span className="block text-xs text-muted">Turn off to see only real events</span></span>
-          <Toggle checked={!!data && !data.sim.paused && data.sim.running} onChange={(on) => pause.mutate(!on)} label="Background simulator" /></label>
-        <div className="pt-4 border-t border-line"><Button variant="danger" loading={reset.isPending} onClick={() => confirm("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.") && reset.mutate()}>Reset demo data</Button></div>
-        {data && data.dropped > 0 && <p className="text-xs text-high">{data.dropped} events were dropped because the write queue was full.</p>}
-      </Card>
-      <Card className="p-6 space-y-4">
-        <div><h3 className="font-semibold">Backup</h3><p className="text-sm text-muted mt-1">Download a consistent snapshot of the database. The encryption keys are separate files in the data folder and are not included. Store them safely and separately: without them sealed secrets cannot be read.</p></div>
-        {data?.backend === "postgresql" ? (
-          <p className="text-sm">This install stores its data in PostgreSQL, so it is backed up on the server with <code className="font-mono">pg_dump</code>, not from the browser. Keep the <code className="font-mono">/data</code> volume (keys and uploaded evidence) in the same backup.</p>
-        ) : (
-          <>
-            <a href="/api/admin/backup"><Button icon={<Download size={14} />}>Download database backup</Button></a>
-            <p className="text-xs text-muted">To restore, stop the app and replace <code className="font-mono">data/aegis.db</code>. Every download is recorded in the audit trail.</p>
-          </>
-        )}
-      </Card>
-    </div>
+    <Card className="p-6 space-y-5 max-w-2xl">
+      <div><h3 className="font-semibold">Demo data</h3><p className="text-sm text-muted mt-1">The simulator creates realistic background traffic and the attacks you trigger. Everything it makes is labelled Simulated.</p></div>
+      <dl className="grid grid-cols-3 gap-3">
+        {([["Simulated events", data?.simulated_events], ["Simulated alerts", data?.simulated_alerts], ["Real events", data?.real_events]] as const).map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="text-xl font-semibold num mt-0.5">{v ?? "–"}</dd></div>)}
+      </dl>
+      <label className="flex items-center justify-between gap-4 text-sm"><span>Background traffic simulator<span className="block text-xs text-muted">Turn off to see only real events</span></span>
+        <Toggle checked={!!data && !data.sim.paused && data.sim.running} onChange={(on) => pause.mutate(!on)} label="Background simulator" /></label>
+      <div className="pt-4 border-t border-line"><Button variant="danger" loading={reset.isPending} onClick={() => confirm("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.") && reset.mutate()}>Reset demo data</Button></div>
+      {data && data.dropped > 0 && <p className="text-xs text-high">{data.dropped} events were dropped because the write queue was full.</p>}
+    </Card>
   );
 }

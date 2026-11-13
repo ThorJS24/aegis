@@ -21,6 +21,10 @@ export function Backups({ me }: { me: Me }) {
       {pg && (
         <div className="flex gap-3 rounded-xl border border-high/40 bg-high/5 px-4 py-3 text-sm"><ShieldAlert size={18} className="text-high shrink-0 mt-0.5" /><span>This install runs on PostgreSQL. In-app backups cover SQLite installs only; back the database up with <code className="font-mono text-xs">pg_dump</code> (see the README) and keep the uploads folder and key files with it.</span></div>
       )}
+      <Card className="p-5 flex items-center justify-between gap-4 flex-wrap">
+        <div><h3 className="font-semibold text-sm">Quick snapshot</h3><p className="text-xs text-muted mt-0.5 max-w-xl">An unencrypted copy of just the database, for a fast local copy. Key files and uploaded evidence are not included, so it cannot restore a working install on its own; for that, use the encrypted backup below.</p></div>
+        <a href="/api/admin/backup"><Button icon={<Download size={14} />} disabled={pg}>Download database snapshot</Button></a>
+      </Card>
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <Create me={me} disabled={pg} toast={toast} />
         <Restore me={me} disabled={pg} toast={toast} />

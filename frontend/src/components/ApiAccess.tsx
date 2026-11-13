@@ -11,13 +11,12 @@ interface Ep { method: string; path: string; summary: string; tag: string; auth:
 interface Hook { id: number; url: string; events: string[]; enabled: number; created: number; last: { ts: number; ok: number; detail: string } | null }
 interface Hooks { hooks: Hook[]; events: string[]; log: { id: number; hook_id: number; ts: number; event: string; ok: number; detail: string }[]; verify: string }
 
-/** Personal API tokens, the API reference, and (for administrators) signed outbound webhooks. */
+/** Your own API tokens, and the API reference. Outbound webhooks are an integration, not a personal setting: see Settings, Integrations, Notifications. */
 export function ApiAccess({ me }: { me: Me }) {
   return (
     <div className="space-y-4">
       <Tokens me={me} />
       <Reference />
-      {me.role === "admin" && <Webhooks />}
     </div>
   );
 }
@@ -94,7 +93,8 @@ function Reference() {
   );
 }
 
-function Webhooks() {
+/** Outbound, signed webhook subscriptions: an integration with another system, grouped with the rest of Settings, Integrations rather than with personal API tokens. */
+export function Webhooks() {
   const qc = useQueryClient();
   const toast = useToast();
   const { data } = useQuery({ queryKey: ["webhooks"], queryFn: () => get<Hooks>("/api/webhooks") });
