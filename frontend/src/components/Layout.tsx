@@ -3,13 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {Globe, Building2, Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { NotificationBell, NotificationPanel } from "./NotificationCentre";
 import { Avatar } from "./Avatar";
 import { PushApproval } from "./PushApproval";
 import { ErrorBoundary, OfflineBar, SessionBanner } from "./Safety";
 import { QueryErrorBar } from "./states";
+import { NetworkActivity } from "./NetworkActivity";
+import { PageSkeleton } from "./ui";
 import { useLiveFeed } from "../lib/live";
 import { addNote, useNotes } from "../lib/notifications";
 import { documentTitle, pageTitle } from "../lib/titles";
@@ -276,10 +278,11 @@ export function Layout({ me }: { me: Me }) {
           <motion.div key={loc.pathname.split("/")[1] || "home"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
             <PrintFrame org={org?.name ?? ""} title={announce} />
             <QueryErrorBar />
-            <ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary>
+            <ErrorBoundary resetKey={loc.pathname}><Suspense fallback={<PageSkeleton />}><Outlet /></Suspense></ErrorBoundary>
           </motion.div>
         </main>
       </div>
+      <NetworkActivity />
       <TourHost />
       <PresenterBar />
       <HelpCenter open={help} onClose={() => setHelp(false)} />

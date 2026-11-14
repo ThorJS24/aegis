@@ -3,7 +3,7 @@ import { Check, Fingerprint, KeyRound, Mail, Smartphone, Trash2 } from "lucide-r
 import { useState } from "react";
 import { del, get, post, put } from "../lib/api";
 import { ago } from "../lib/format";
-import { Badge, Button, Card, CardHeader, cx, Input, Label, Toggle, useToast } from "./ui";
+import { Badge, Button, Card, CardHeader, cx, Input, Label, SkeletonCard, Toggle, useToast } from "./ui";
 
 export interface MethodsState {
   enrolled: string[]; usable: string[]; strength: string; required: string; email: string; email_verified: boolean; email_mfa: boolean; push_enabled: boolean; smtp_ready: boolean;
@@ -32,7 +32,7 @@ export function SignInMethods({ compact = false }: { compact?: boolean }) {
   const emailOn = useMutation({ mutationFn: (enabled: boolean) => put("/api/auth/mfa/email", { enabled }), onSuccess: refresh, onError: err });
   const pushOn = useMutation({ mutationFn: (enabled: boolean) => put("/api/auth/mfa/push", { enabled }), onSuccess: refresh, onError: err });
   const forget = useMutation({ mutationFn: (id: number | "all") => del(id === "all" ? "/api/auth/trusted" : `/api/auth/trusted/${id}`), onSuccess: refresh, onError: err });
-  if (!m) return null;
+  if (!m) return <SkeletonCard rows={4} />;
   const pending = !!m.email && !m.email_verified;
 
   return (

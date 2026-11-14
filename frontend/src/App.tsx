@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
-import { Skeleton } from "./components/ui";
+import { BootScreen } from "./components/NetworkActivity";
+import { PageSkeleton } from "./components/ui";
 import { LiveProvider, useAuth } from "./lib/state";
 import type { Me } from "./lib/types";
 import { ForceChange, Login, MfaGate, Setup, useSetupStatus } from "./pages/Auth";
@@ -53,9 +54,7 @@ const Brief = lazy(() => import("./pages/Brief"));
 const Design = lazy(() => import("./pages/Design"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
 
-const Loading = () => (
-  <div className="space-y-4"><Skeleton className="h-9 w-64" /><Skeleton className="h-40" /><div className="grid md:grid-cols-3 gap-4"><Skeleton className="h-56" /><Skeleton className="h-56" /><Skeleton className="h-56" /></div></div>
-);
+const Loading = () => <div className="p-6"><PageSkeleton /></div>;
 
 /** The one page that needs no sign-in is decided before any sign-in check runs. */
 export default function App() {
@@ -71,7 +70,7 @@ function AuthedApp() {
   const status = useSetupStatus();
   const onAuthed = (user: Me) => { qc.setQueryData(["me"], user); };
 
-  if (me.isLoading || status.isLoading) return <div className="min-h-full grid place-items-center"><Skeleton className="h-10 w-10 rounded-full" /></div>;
+  if (me.isLoading || status.isLoading) return <BootScreen />;
   if (!me.data) {
     if (status.data?.setup_needed) return <Setup profiles={status.data.profiles} onAuthed={onAuthed} />;
     return <Login onAuthed={onAuthed} />;

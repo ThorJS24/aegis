@@ -5,7 +5,7 @@ import { saveAs, sendRaw } from "../lib/api";
 import { dateTime } from "../lib/format";
 import { useDemo } from "../lib/queries";
 import type { Me } from "../lib/types";
-import { Badge, Button, Card, CardHeader, Input, Label, useToast } from "./ui";
+import { Badge, Button, Card, CardHeader, Input, Label, useDone, useToast } from "./ui";
 
 interface Inspect { applied: boolean; created: number; uploads: number; keys: string[]; users: number; audit_entries: number; incidents: number; kept_aside?: string; relogin?: boolean }
 
@@ -47,6 +47,7 @@ function Create({ me, disabled, toast }: { me: Me; disabled: boolean; toast: Ret
     onError: (e) => toast((e as Error).message, "error"),
   });
   const ok = pass.length >= MIN && pass === again && (me.sso || pw.length > 0) && !disabled;
+  const madeDone = useDone(make.isSuccess);
   return (
     <Card>
       <CardHeader title="Create an encrypted backup" icon={<DatabaseBackup size={16} />} sub="Downloads a single file you can restore from." />
@@ -55,7 +56,7 @@ function Create({ me, disabled, toast }: { me: Me; disabled: boolean; toast: Ret
         <div><Label htmlFor="bk2">Repeat the passphrase</Label><Input id="bk2" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} maxLength={200} aria-invalid={!!again && again !== pass} />
           {again && again !== pass && <p className="text-xs text-crit mt-1">The two passphrases differ.</p>}</div>
         {!me.sso && <div><Label htmlFor="bk3">Your account password</Label><Input id="bk3" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} maxLength={200} /></div>}
-        <Button type="submit" variant="primary" icon={<Download size={14} />} loading={make.isPending} disabled={!ok}>Create and download</Button>
+        <Button type="submit" variant="primary" icon={<Download size={14} />} loading={make.isPending} done={madeDone} disabled={!ok}>Create and download</Button>
       </form>
     </Card>
   );
@@ -80,6 +81,7 @@ function Restore({ me, disabled, toast }: { me: Me; disabled: boolean; toast: Re
     onError: (e) => toast((e as Error).message, "error"),
   });
   const ready = !!file && pass.length > 0 && (me.sso || pw.length > 0) && !disabled;
+  const checkedDone = useDone(check.isSuccess);
   return (
     <Card>
       <CardHeader title="Restore from a backup" icon={<RotateCcw size={16} />} sub="Replaces everything in this install with the backup's contents." />
@@ -94,7 +96,7 @@ function Restore({ me, disabled, toast }: { me: Me; disabled: boolean; toast: Re
         </div>
         <div><Label htmlFor="rs1">Backup passphrase</Label><Input id="rs1" type="password" autoComplete="off" value={pass} onChange={(e) => { setPass(e.target.value); setInfo(null); }} maxLength={200} /></div>
         {!me.sso && <div><Label htmlFor="rs2">Your account password</Label><Input id="rs2" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} maxLength={200} /></div>}
-        <Button onClick={() => check.mutate()} loading={check.isPending} disabled={!ready}>Check the backup</Button>
+        <Button onClick={() => check.mutate()} loading={check.isPending} done={checkedDone} disabled={!ready}>Check the backup</Button>
 
         {info && !info.applied && (
           <div className="rounded-xl border border-line p-4 space-y-3" role="status">

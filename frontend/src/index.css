@@ -98,7 +98,7 @@ body {
 @keyframes blink { 50% { opacity: 0.35; } }
 .live-dot { animation: blink 1.6s ease-in-out infinite; }
 @keyframes row-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-.row-in { animation: row-in 0.2s ease-out; }
+.row-in { animation: row-in 0.2s var(--ease-out); }
 @keyframes shimmer { 100% { transform: translateX(100%); } }
 .skeleton { position: relative; overflow: hidden; background: var(--surface2); border-radius: 8px; }
 .skeleton::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink) 6%, transparent), transparent); animation: shimmer 1.4s infinite; }
@@ -128,19 +128,56 @@ body {
 .term { font-family: var(--font-mono); font-size: 12.5px; line-height: 1.55; background: var(--term-bg); color: var(--term-ink); }
 .term .dim { color: var(--term-dim); } .term .ok { color: var(--term-ok); } .term .warn { color: var(--term-warn); } .term .crit { color: var(--term-crit); }
 
+/* Motion rules: UI stays under 300 ms, nothing eases in, exits run ~20% faster than entrances, nothing grows from scale(0). */
+:root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1); --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1); }
+
 /* Radix dialog / drawer transitions */
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes slide-left-in { from { transform: translateX(100%); } }
 @keyframes slide-left-out { to { transform: translateX(100%); } }
-@keyframes pop-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } }
-@keyframes pop-out { to { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } }
-.ov[data-state="open"] { animation: fade-in 0.16s ease-out; }
-.ov[data-state="closed"] { animation: fade-out 0.12s ease-in; }
-.drawer[data-state="open"] { animation: slide-left-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.drawer[data-state="closed"] { animation: slide-left-out 0.16s ease-in; }
-.modal[data-state="open"] { animation: pop-in 0.16s ease-out; }
-.modal[data-state="closed"] { animation: pop-out 0.12s ease-in; }
+@keyframes pop-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); } }
+@keyframes pop-out { to { opacity: 0; transform: translate(-50%, -49%) scale(0.98); } }
+.ov[data-state="open"] { animation: fade-in 0.2s var(--ease-out); }
+.ov[data-state="closed"] { animation: fade-out 0.16s var(--ease-out) forwards; }
+.drawer[data-state="open"] { animation: slide-left-in 0.28s var(--ease-drawer); }
+.drawer[data-state="closed"] { animation: slide-left-out 0.22s var(--ease-drawer) forwards; }
+.modal[data-state="open"] { animation: pop-in 0.22s var(--ease-out); }
+.modal[data-state="closed"] { animation: pop-out 0.16s var(--ease-out) forwards; }
+
+/* press feedback: anything you can click gives a little under the finger */
+button:not(:disabled), [role="button"], summary, a.press { transition-property: color, background-color, border-color, opacity, box-shadow, transform; transition-duration: 0.16s; transition-timing-function: var(--ease-out); }
+button:not(:disabled):active, [role="button"]:active, a.press:active { transform: scale(0.97); }
+button[role="tab"]:active, button[role="radio"]:active, [cmdk-item]:active { transform: none; }
+
+/* a section that opens grows into place instead of appearing; also the content of a native <details> */
+@keyframes expand-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.expand-in, details[open] > :not(summary) { animation: expand-in 0.22s var(--ease-out); }
+@keyframes fade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.fade-rise { animation: fade-rise 0.28s var(--ease-out) both; }
+.step-in { animation: fade-rise 0.2s var(--ease-out) both; }
+
+/* a count that goes up pops once */
+@keyframes badge-pop { 0% { transform: scale(0.7); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.badge-pop { animation: badge-pop 0.28s var(--ease-out); }
+
+/* spinner turns into a tick when the work is done */
+@keyframes tick-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+.tick-draw { stroke-dasharray: 24; animation: tick-draw 0.28s var(--ease-out) both; }
+@keyframes tick-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* toasts: slide in from the corner and a thin bar shows how long they will stay */
+[data-sonner-toast] { --toast-bar: 3.5s; }
+[data-sonner-toast].toast-d7 { --toast-bar: 7s; }
+[data-sonner-toast].toast-d9 { --toast-bar: 9s; }
+@keyframes toast-bar { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+[data-sonner-toast]::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: 0; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--brand) 55%, transparent); transform-origin: left; animation: toast-bar var(--toast-bar) linear forwards; }
+[data-sonner-toast]:hover::after { animation-play-state: paused; }
+
+/* page-level reassurance while something is slow */
+@keyframes progress-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.net-progress { position: fixed; inset: 0 0 auto 0; height: 2px; z-index: 90; overflow: hidden; pointer-events: none; }
+.net-progress::before { content: ""; position: absolute; inset: 0; width: 40%; background: var(--brand); animation: progress-run 1.2s var(--ease-in-out) infinite; }
 
 /* cmdk command palette */
 [cmdk-root] { display: flex; flex-direction: column; }
@@ -152,8 +189,17 @@ body {
 [cmdk-item][data-selected="true"] { background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--ink); }
 [cmdk-empty] { padding: 36px 0; text-align: center; font-size: 13px; color: var(--muted); }
 
+/* Reduced motion means gentler, not none: fades stay (they say something changed), movement and looping go. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  .expand-in, .fade-rise, .step-in, .row-in, details[open] > :not(summary) { animation-name: fade-in !important; animation-duration: 0.15s !important; }
+  .drawer[data-state], .modal[data-state] { animation-name: fade-in !important; animation-duration: 0.15s !important; }
+  .drawer[data-state="closed"], .modal[data-state="closed"] { animation-name: fade-out !important; }
+  .badge-pop, .tick-draw { animation: none !important; }
+  .flow, .flow-fast, .graph-sweep, .net-progress::before { animation: none !important; }
+  .skeleton::after { animation-duration: 2.4s !important; }
+  button:not(:disabled):active, [role="button"]:active, a.press:active { transform: none; }
+  [data-sonner-toast]::after { animation: none; }
 }
 @media print {
   /* Paper is always light, whatever theme the screen is in: dark-theme greys on white paper are unreadable. */

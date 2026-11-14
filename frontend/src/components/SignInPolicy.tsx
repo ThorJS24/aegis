@@ -3,7 +3,7 @@ import { Check, ShieldCheck, UserX, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { get, post, put } from "../lib/api";
 import { ago } from "../lib/format";
-import { Badge, Button, Card, CardHeader, cx, Empty, Input, Label, Modal, Select, Toggle, useToast } from "./ui";
+import { Badge, Button, Card, CardHeader, cx, Empty, Input, Label, Modal, Select, SkeletonCard, Toggle, useToast } from "./ui";
 
 interface Policy { min_strength: Record<string, string>; allowed: Record<string, boolean>; remember_days: number; risk_based: boolean; email_ttl_min: number }
 interface PolicyResp { policy: Policy; methods: Record<string, { label: string; strength: number; note: string }>; strengths: string[]; smtp_ready: boolean }
@@ -31,7 +31,7 @@ export function SignInPolicy() {
   const approve = useMutation({ mutationFn: (id: number) => post<{ code: string; emailed: boolean; to: string }>(`/api/admin/mfa/recovery/${id}/approve`, { password: pw }), onSuccess: (r) => { const rec = ask?.kind === "approve" ? ask.rec.user : ""; setIssued({ ...r, user: rec }); done(); }, onError: fail });
   const deny = useMutation({ mutationFn: (id: number) => post(`/api/admin/mfa/recovery/${id}/deny`), onSuccess: done, onError: fail });
 
-  if (!data || !draft) return null;
+  if (!data || !draft) return <SkeletonCard rows={5} />;
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.policy);
   const pending = (who?.recovery ?? []).filter((r) => r.status === "pending");
   const set = (p: Partial<Policy>) => setDraft({ ...draft, ...p });

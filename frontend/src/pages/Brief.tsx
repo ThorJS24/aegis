@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { DeviceGlyph, type Led } from "../components/DeviceGlyph";
-import { Badge, Bar, Card, CardHeader, cx, PageHeader, Skeleton, Tabs, type Tone } from "../components/ui";
+import { Badge, Bar, Card, CardHeader, cx, PageHeader, Reveal, Skeleton, Tabs, type Tone } from "../components/ui";
 import { get } from "../lib/api";
 
 type Ctl = { id: string; title: string; level: number; type?: string };
@@ -236,7 +236,7 @@ function PrivacyTab() {
           const [tone, label] = STATUS[x.status];
           const isOpen = open === x.key;
           return (
-            <Card key={x.key}>
+            <Reveal key={x.key}><Card>
               <button type="button" onClick={() => setOpen(isOpen ? null : x.key)} aria-expanded={isOpen} className="w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="font-semibold min-w-0 break-words">{x.name}</span>
                 <Badge tone={tone} className="shrink-0">{label}</Badge>
@@ -244,7 +244,7 @@ function PrivacyTab() {
                 <span className="ml-auto flex items-center gap-2 w-32 shrink-0"><div className="flex-1 min-w-0"><Bar value={x.coverage * 100} color={`var(--${tone})`} /></div><span className="num text-xs">{Math.round(x.coverage * 100)}%</span></span>
               </button>
               {isOpen && (
-                <div className="px-5 pb-5 grid md:grid-cols-2 gap-5 text-sm border-t border-line pt-4">
+                <div className="expand-in px-5 pb-5 grid md:grid-cols-2 gap-5 text-sm border-t border-line pt-4">
                   <div className="space-y-3">
                     <p>{x.statement}</p>
                     <div><div className="font-medium">What we do</div><ol className="mt-1 space-y-1 list-decimal pl-5 text-muted">{x.steps.map((t) => <li key={t}>{t}</li>)}</ol></div>
@@ -258,7 +258,7 @@ function PrivacyTab() {
                   </div>
                 </div>
               )}
-            </Card>
+            </Card></Reveal>
           );
         })}
       </div>

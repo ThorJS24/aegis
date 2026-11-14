@@ -63,8 +63,21 @@ export function Badge({ tone = "neutral", children, className, dot }: { tone?: T
   );
 }
 
-type BtnProps = ComponentProps<"button"> & { variant?: "primary" | "ghost" | "outline" | "danger"; size?: "sm" | "md"; loading?: boolean; icon?: ReactNode };
-export function Button({ variant = "outline", size = "md", loading, icon, className, children, disabled, ...rest }: BtnProps) {
+/** True for a moment after `success` turns true: feed it a mutation's isSuccess and hand the result to Button's `done`. */
+export function useDone(success: boolean, ms = 1400) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!success) return;
+    setOn(true);
+    const t = setTimeout(() => setOn(false), ms);
+    return () => clearTimeout(t);
+  }, [success, ms]);
+  return on;
+}
+
+type BtnProps = ComponentProps<"button"> & { variant?: "primary" | "ghost" | "outline" | "danger"; size?: "sm" | "md"; loading?: boolean; done?: boolean; icon?: ReactNode };
+/** `done` swaps the icon for a drawn tick for a moment: the spinner that was turning is replaced by proof it finished. */
+export function Button({ variant = "outline", size = "md", loading, done, icon, className, children, disabled, ...rest }: BtnProps) {
   const base = "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none select-none";
   const sizes = { sm: "h-8 px-3 text-xs", md: "h-9 px-4 text-sm" };
   const variants = {
@@ -75,7 +88,7 @@ export function Button({ variant = "outline", size = "md", loading, icon, classN
   };
   return (
     <button className={cx(base, sizes[size], variants[variant], className)} disabled={disabled || loading} {...rest}>
-      {loading ? <span className="size-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : icon}
+      {loading ? <span className="size-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" /> : done ? <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="var(--low)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path className="tick-draw" d="M3 8.5l3.2 3.2L13 4.8" /></svg> : icon}
       {children}
     </button>
   );
@@ -178,11 +191,42 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
   );
 }
 
+const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 export function Skeleton({ className }: { className?: string }) { return <div className={cx("skeleton", className)} />; }
+
+/** What a card or a list looks like before it has data: same footprint, so nothing jumps when the real content arrives. */
+export function SkeletonCard({ rows = 3, className }: { rows?: number; className?: string }) {
+  return (
+    <div className={cx("card p-5 space-y-3", className)} aria-hidden>
+      <Skeleton className="h-4 w-40" />
+      {SLOTS.slice(0, rows).map((i) => <Skeleton key={i} className={cx("h-3", i === rows - 1 ? "w-2/3" : "w-full")} />)}
+    </div>
+  );
+}
+
+/** A whole page's worth of grey blocks, announced once to a screen reader instead of once per block. */
+export function PageSkeleton({ cards = 6 }: { cards?: number }) {
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" className="space-y-6">
+      <span className="sr-only">Loading</span>
+      <div aria-hidden className="space-y-2"><Skeleton className="h-8 w-64" /><Skeleton className="h-4 w-96 max-w-full" /></div>
+      <div aria-hidden className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">{SLOTS.slice(0, cards).map((i) => <SkeletonCard key={i} rows={i % 2 ? 4 : 3} />)}</div>
+    </div>
+  );
+}
+
+/** Content that rises into place the first time it scrolls into view (once; never again on the way back up). */
+export function Reveal({ children, className, delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
+  return (
+    <motion.div className={className} initial={{ opacity: 0, y: 10 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "0px 0px -8% 0px" }} transition={{ duration: 0.28, delay, ease: [0.23, 1, 0.32, 1] }}>
+      {children}
+    </motion.div>
+  );
+}
 
 export function Empty({ icon, title, hint, action }: { icon?: ReactNode; title: string; hint?: string; action?: ReactNode }) {
   return (
-    <div className="grid place-items-center text-center py-14 px-6">
+    <div className="grid place-items-center text-center py-14 px-6 fade-rise">
       {icon && <div className="size-11 rounded-xl bg-surface2 grid place-items-center text-muted mb-3">{icon}</div>}
       <div className="text-sm font-medium">{title}</div>
       {hint && <div className="text-xs text-muted mt-1 max-w-sm">{hint}</div>}
@@ -270,7 +314,8 @@ export const useToast = () => useContext(ToastCtx);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback<ToastFn>((text, tone = "info", action) => {
-    const opts = { duration: action ? 9000 : tone === "alert" ? 7000 : 3500, ...(action ? { action: { label: action.label, onClick: action.onClick } } : {}) };
+    const ms = action ? 9000 : tone === "alert" ? 7000 : 3500;
+    const opts = { duration: ms, className: ms === 9000 ? "toast-d9" : ms === 7000 ? "toast-d7" : "toast-d3", ...(action ? { action: { label: action.label, onClick: action.onClick } } : {}) };
     if (tone === "error") sonner.error(text, opts);
     else if (tone === "ok") sonner.success(text, opts);
     else if (tone === "alert") sonner.warning(text, opts);
@@ -287,6 +332,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (v: T) => void; tabs: { id: T; label: ReactNode; count?: number }[] }) {
   const bar = useRef<HTMLDivElement>(null);
+  const uid = useId();
   const [edge, setEdge] = useState({ left: false, right: false });
   const measure = useCallback(() => {
     const el = bar.current;
@@ -317,7 +363,7 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
         <button type="button" key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
           className={cx("relative px-3 h-10 text-sm font-medium whitespace-nowrap transition-colors", value === t.id ? "text-ink" : "text-muted hover:text-ink")}>
           <span className="flex items-center gap-2">{t.label}{t.count !== undefined && <span className="text-xs px-1.5 rounded bg-surface2 text-muted num">{t.count}</span>}</span>
-          {value === t.id && <span className="absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-brand" />}
+          {value === t.id && <motion.span layoutId={`tab-${uid}`} transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }} className="absolute left-2 right-2 -bottom-px h-0.5 rounded-full bg-brand" />}
         </button>
       ))}
     </div>
