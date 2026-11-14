@@ -1,11 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Link } from "react-router";
+import { PACKET_LESSON } from "../lib/callouts";
+import { LESSONS } from "../lib/lessons";
+import { IsoIcon } from "./IsoDevice";
+import type { Run } from "./AttackRun";
 import { get, post } from "../lib/api";
 import { MalwarePanel } from "./MalwarePanel";
 import { useStructure } from "./StructureView";
 import { Badge, Button, cx, GroupLabel, Segmented, useToast } from "./ui";
+
+const AttackRun = lazy(() => import("./AttackRun"));
 
 export interface Target { id: string; label: string; kind: string; zone: string; host: string; ip: string; scenarios: string[]; recent_events: number }
 interface TargetsResp { targets: Target[]; scenarios: Record<string, { label: string; kinds: string[] }> }
@@ -32,6 +38,7 @@ export function AttackPanel({ canAct }: { canAct: boolean }) {
   const attack = useAttack();
   const [mode, setMode] = useState<"org" | "nodes" | "malware">("org");
   const [pick, setPick] = useState<Set<string>>(new Set());
+  const [live, setLive] = useState<Run | null>(null);
   const targets = data?.targets ?? [];
   const chosen = targets.filter((t) => pick.has(t.id));
   const zones = useMemo(() => [...new Set(targets.map((t) => t.zone))].sort(), [targets]);
@@ -40,7 +47,16 @@ export function AttackPanel({ canAct }: { canAct: boolean }) {
   const toggle = (id: string) => setPick((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const labelOf = (k: string) => data?.scenarios[k]?.label ?? k;
   const scenarios = Object.keys(data?.scenarios ?? {});
-  const run = (k: string) => attack.mutate({ scenario: k, targets: mode === "org" ? [] : chosen.map((t) => t.id), label: labelOf(k) });
+  const run = (k: string) => {
+    const targets = mode === "org" ? [] : chosen.map((t) => t.id);
+    attack.mutate({ scenario: k, targets, label: labelOf(k) }, { onSuccess: () => setLive({ scenario: k, label: labelOf(k), at: Date.now(), targets }) });
+  };
+  // what the picture on each card shows: the attacker, then the kind of thing it is aimed at (the chosen nodes when there are some)
+  const iconsFor = (k: string): string[] => {
+    const kinds = mode === "nodes" && chosen.length ? chosen.map((t) => t.kind) : data?.scenarios[k]?.kinds ?? [];
+    const fallback = LESSONS.find((l) => l.scenario === k)?.nodes.filter((n) => n.kind !== "ids" && n.kind !== "internet").map((n) => n.kind) ?? [];
+    return [...new Set(["internet", ...(kinds.length ? kinds : fallback)])].slice(0, 4);
+  };
 
   return (
     <div className="px-5 pb-5 space-y-5">
@@ -77,15 +93,25 @@ export function AttackPanel({ canAct }: { canAct: boolean }) {
       )}
       {mode !== "malware" && <div>
         <GroupLabel hint={mode === "nodes" ? (chosen.length ? "only attacks that make sense against every selected node" : "choose at least one node") : undefined}>Attack</GroupLabel>
-        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
-          {scenarios.map((k) => (
-            <button type="button" key={k} disabled={!canAct || attack.isPending || !fits(k)} onClick={() => run(k)}
-              className="flex items-center justify-between h-10 px-3 rounded-lg border border-line text-sm hover:bg-surface2 disabled:opacity-40 disabled:pointer-events-none transition-colors">
-              <span className="truncate">{labelOf(k)}</span><Play size={13} className="text-muted shrink-0" />
-            </button>
-          ))}
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          {scenarios.map((k) => {
+            const lesson = LESSONS.find((l) => l.scenario === k), off = !canAct || attack.isPending || !fits(k), packets = lesson ? PACKET_LESSON[lesson.id] : undefined;
+            return (
+              <div key={k} className={cx("rounded-xl border border-line bg-surface p-3 flex flex-col gap-2 transition-colors", off && "opacity-60")}>
+                <div className="flex items-end gap-0.5 h-[58px] overflow-hidden rounded-lg bg-surface2 px-2 pt-1" aria-hidden>{iconsFor(k).map((kind) => <IsoIcon key={kind} kind={kind} size={52} led={kind === "internet" ? "bad" : "off"} />)}</div>
+                <div className="text-sm font-medium leading-tight">{labelOf(k)}</div>
+                {lesson && <p className="text-xs text-muted leading-snug line-clamp-2">{lesson.tagline}</p>}
+                <div className="flex items-center gap-2 mt-auto pt-1">
+                  {lesson && <Badge>{lesson.mitre.split(" ")[0]}</Badge>}
+                  {packets && <Link to={`/protocols?p=${packets}&g=attacks`} className="text-xs text-brand hover:underline">Packets</Link>}
+                  <Button size="sm" variant="outline" className="ml-auto" disabled={off} onClick={() => run(k)} icon={<Play size={13} />}>Run</Button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>}
+      {live && <Suspense fallback={<div className="skeleton h-64" />}><AttackRun run={live} onClose={() => setLive(null)} /></Suspense>}
     </div>
   );
 }

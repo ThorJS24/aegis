@@ -1,4 +1,6 @@
 import { Handle, MarkerType, Position, type Edge, type Node, type NodeProps } from "@xyflow/react";
+import { useSyncExternalStore } from "react";
+import { IsoIcon } from "./IsoDevice";
 import { DeviceGlyph, type Led } from "./DeviceGlyph";
 import { cx } from "./ui";
 import type { NodeState } from "../lib/lessons";
@@ -6,6 +8,17 @@ import type { NetEdge, NetNode, NetworkState } from "../lib/types";
 
 export const ZONE_COLOR: Record<string, string> = { internet: "var(--crit)", dmz: "var(--high)", corp: "var(--brand)", servers: "var(--accent)", iot: "var(--med)", guest: "var(--muted)", cloud: "var(--low)", mgmt: "var(--ink)", ot: "var(--crit)" };
 export const RISKY = new Set([22, 23, 135, 139, 445, 1433, 3306, 3389, 5432, 5900]);
+
+/** Whether map devices are drawn as the flat icons or as isometric devices. A tiny shared store, so the toolbar switch and every node on the map agree without passing props through the map. */
+export type MapIcons = "flat" | "iso";
+const iconListeners = new Set<() => void>();
+let iconStyle: MapIcons = (() => { try { return localStorage.getItem("aegis:map-icons") === "iso" ? "iso" : "flat"; } catch { return "flat"; } })();
+export const mapIcons = {
+  get: () => iconStyle,
+  set: (v: MapIcons) => { iconStyle = v; try { localStorage.setItem("aegis:map-icons", v); } catch { /* the choice just is not remembered */ } for (const l of iconListeners) l(); },
+  subscribe: (l: () => void) => { iconListeners.add(l); return () => { iconListeners.delete(l); }; },
+};
+export const useMapIcons = (): MapIcons => useSyncExternalStore(mapIcons.subscribe, mapIcons.get, () => "flat");
 
 export type NData = { label: string; kind: string; zone: string; kindLabel: string; zoneLabel: string; flagged: boolean; led: Led; play?: NodeState; hits?: number };
 export type NNode = Node<NData, "net">;
@@ -15,12 +28,13 @@ const PLAY_RING: Record<NodeState, string> = { ok: "", warn: "var(--med)", crit:
 const PLAY_TEXT: Record<NodeState, string> = { ok: "", warn: "Under attack", crit: "Compromised", blocked: "Protected", seen: "Watching" };
 function NetNodeView({ data, selected }: NodeProps<NNode>) {
   const ring = data.play ? PLAY_RING[data.play] : "";
+  const iso = useMapIcons() === "iso";
   return (
     <div className={cx("relative rounded-lg border bg-surface pl-2 pr-3 py-2 min-w-44 shadow-sm flex items-center gap-2.5", selected ? "border-brand" : "border-line", data.flagged && "ring-2 ring-crit", !data.flagged && !!data.hits && "ring-2 ring-high")} style={{ borderLeft: `4px solid ${ZONE_COLOR[data.zone] ?? "var(--line)"}`, ...(ring ? { outline: `3px solid ${ring}`, outlineOffset: 2 } : {}) }}>
       {!!data.hits && <span className="absolute -top-2.5 left-2 px-1.5 h-4 rounded text-[10px] font-semibold text-white grid place-items-center num" style={{ background: "var(--high)" }} title="Simulated events on this node in the last 30 minutes">{data.hits > 99 ? "99+" : data.hits} events</span>}
       {ring && <span className="absolute -top-2.5 right-2 px-1.5 h-4 rounded text-[10px] font-semibold text-[var(--on-brand)] grid place-items-center" style={{ background: ring }}>{PLAY_TEXT[data.play!]}</span>}
       <Handle type="target" position={Position.Left} className="!bg-muted !size-2" />
-      <DeviceGlyph kind={data.kind} size={34} led={data.led} className="text-ink" />
+      {iso ? <IsoIcon kind={data.kind} size={60} led={data.led === "crit" || data.led === "warn" ? "bad" : "off"} className="-my-1" /> : <DeviceGlyph kind={data.kind} size={34} led={data.led} className="text-ink" />}
       <div className="min-w-0">
         <div className="text-[13px] font-medium leading-tight">{data.label}</div>
         <div className="text-[11px] text-muted mt-0.5">{data.kindLabel} · {data.zoneLabel}</div>
