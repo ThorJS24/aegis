@@ -4,7 +4,7 @@ import type { Flow, LNode } from "./lessons";
  * Geometry of the attack-lesson drawing. Lessons give rough positions on a 600 x 300 sketch; this turns them into a roomier drawing,
  * routes each link around any device in its way, and gives every label a spot that clears the devices, the markers and the other labels.
  */
-export const W = 760, H = 352, NW = 84, NH = 78;
+export const W = 760, H = 380, NW = 84, NH = 90;
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Pt { x: number; y: number }
 export const PILL_PAD = 14, LABEL_FONT_PX = 10, LABEL_LINE = 11, LABEL_MAX_LINE = 66;

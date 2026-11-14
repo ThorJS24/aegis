@@ -1,6 +1,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {Globe, Building2, Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
+  Waypoints,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -62,6 +63,7 @@ export const NAV = [
   ] },
   { group: "Learn", hint: "how it works", items: [
     { to: "/learn", label: "Walkthrough", icon: Compass, keywords: "tour guide demo lesson attack cause learn teach tutorial walkthrough" },
+    { to: "/protocols", label: "How the internet works", icon: Waypoints, keywords: "protocol packet dns tcp tls http arp icmp traceroute handshake wireshark bytes osi layers internet network learn" },
     { to: "/architecture", label: "Tech stack", icon: Layers, keywords: "architecture database schema er diagram api endpoints stack shield crypto how it works" },
     { to: "/design", label: "Design system", icon: Palette, keywords: "components layout primitives truncate stack row grid empty error states documentation style" },
   ] },

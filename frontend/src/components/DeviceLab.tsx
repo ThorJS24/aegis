@@ -5,7 +5,8 @@ import { ArrowUpCircle, Check, Crosshair, ShieldAlert, TerminalSquare, X } from 
 import { useEffect, useMemo, useState } from "react";
 import { get, post } from "../lib/api";
 import { cpeOf, links, profileOf, type Comp, type Ctx } from "../lib/devices";
-import { DeviceGlyph, type Led } from "./DeviceGlyph";
+import { type Led } from "./DeviceGlyph";
+import { IsoIcon } from "./IsoDevice";
 import { Terminal } from "./Terminal";
 import { NodeAttack } from "./AttackPanel";
 import { Provenance } from "./Provenance";
@@ -36,7 +37,7 @@ export function DeviceLab({ ctx, canEdit, patched, onPatch, onReset }: { ctx: Ct
   return (
     <div>
       <div data-tour="device-hero" className="flex items-center gap-4 p-5 border-b border-line">
-        <div className="size-[72px] rounded-xl bg-surface2 grid place-items-center text-ink"><DeviceGlyph kind={ctx.node.kind} size={52} led={led} /></div>
+        <div className="h-[104px] w-[132px] rounded-xl bg-surface2 grid place-items-center overflow-hidden shrink-0"><IsoIcon kind={ctx.node.kind} size={92} led={led === "crit" || led === "warn" ? "bad" : "off"} /></div>
         <div className="min-w-0">
           <div className="font-semibold leading-tight truncate">{ctx.node.label}</div>
           <div className="text-xs text-muted mt-0.5">{ctx.kinds[ctx.node.kind] ?? ctx.node.kind} · {ctx.zones[ctx.node.zone] ?? ctx.node.zone}</div>

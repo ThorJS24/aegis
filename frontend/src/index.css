@@ -233,3 +233,7 @@ button[role="tab"]:active, button[role="radio"]:active, [cmdk-item]:active { tra
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 /* The one rule Cytoscape would otherwise inject as an un-nonced <style> element, which the page security policy blocks. */
 .__________cytoscape_container { position: relative; }
+
+/* Isometric devices on the protocol stage: three shaded faces per box, lit from above, in both themes. */
+.iso-stage { --iso-stroke: color-mix(in srgb, var(--brand) 58%, var(--ink)); --iso-top: color-mix(in srgb, var(--surface) 88%, var(--brand)); --iso-left: color-mix(in srgb, var(--surface) 78%, var(--brand)); --iso-right: color-mix(in srgb, var(--surface) 64%, var(--brand)); --iso-glass: color-mix(in srgb, var(--surface) 68%, var(--brand)); --iso-shadow: color-mix(in srgb, var(--ink) 9%, transparent); }
+.dark .iso-stage { --iso-stroke: color-mix(in srgb, var(--brand) 78%, var(--ink)); --iso-top: color-mix(in srgb, var(--surface) 58%, var(--brand)); --iso-left: color-mix(in srgb, var(--surface) 72%, var(--brand)); --iso-right: color-mix(in srgb, var(--surface) 84%, var(--brand)); --iso-glass: color-mix(in srgb, var(--surface) 80%, var(--brand)); --iso-shadow: color-mix(in srgb, #000 35%, transparent); }

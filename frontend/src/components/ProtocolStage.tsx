@@ -1,0 +1,207 @@
+// biome-ignore-all lint/suspicious/noArrayIndexKey: rings, trail dots and burst rays are short-lived and drawn in order
+import { type MutableRefObject, useEffect, useMemo, useReducer, useRef } from "react";
+import type { Pkt, PNode, Protocol, PTone } from "../lib/protocols";
+import { deviceTop, IsoDevice } from "./IsoDevice";
+
+/**
+ * The stage: an isometric scene with a camera. Devices slide in the first time a conversation reaches them, links draw themselves
+ * between devices that are present, the camera glides to frame whoever is talking, and the packet is a dot with a comet trail,
+ * a tag and a shadow on the floor that bounces each device it passes and rings the one it reaches. All motion is driven by one
+ * frame loop that reads the playback position from `mref`, so the page around it does not have to redraw 60 times a second.
+ */
+interface Pt { x: number; y: number }
+export interface Playback { pos: number; t: number; hold: number }
+
+const ASPECT = 2, MIN_W = 460, PAD = 26, EDGE = 44, TONE: Record<PTone, string> = { out: "var(--brand)", in: "var(--ink)", ctl: "var(--muted)", bad: "var(--crit)" };
+const ease = (x: number) => 1 - (1 - x) ** 3;
+const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+
+/** The shortest chain of devices between two nodes. Packets follow it, passing through every device on the way. */
+export function routeNodes(nodes: PNode[], edges: [string, string][], a: string, b: string): PNode[] {
+  const by = new Map(nodes.map((n) => [n.id, n]));
+  const adj = new Map<string, string[]>();
+  for (const [x, y] of edges) { adj.set(x, [...(adj.get(x) ?? []), y]); adj.set(y, [...(adj.get(y) ?? []), x]); }
+  const prev = new Map<string, string>([[a, ""]]), q = [a];
+  for (let i = 0; i < q.length && !prev.has(b); i++) for (const n of adj.get(q[i]) ?? []) if (!prev.has(n)) { prev.set(n, q[i]); q.push(n); }
+  const chain: string[] = [];
+  for (let c: string | undefined = b; c; c = prev.get(c) || undefined) chain.unshift(c);
+  return chain.map((id) => by.get(id)).filter((n): n is PNode => !!n);
+}
+const segLens = (p: Pt[]) => p.slice(1).map((q, i) => Math.hypot(q.x - p[i].x, q.y - p[i].y));
+export const routeLength = (p: Pt[]) => segLens(p).reduce((s, v) => s + v, 0);
+function pointAt(p: Pt[], d: number): Pt {
+  const ls = segLens(p);
+  let left = Math.max(0, d);
+  for (let i = 0; i < ls.length; i++) { if (left <= ls[i] || i === ls.length - 1) { const f = ls[i] ? Math.min(1, left / ls[i]) : 0; return { x: p[i].x + (p[i + 1].x - p[i].x) * f, y: p[i].y + (p[i + 1].y - p[i].y) * f }; } left -= ls[i]; }
+  return p[0];
+}
+const distToNode = (p: Pt[], n: Pt) => { let d = 0; const ls = segLens(p); for (let i = 0; i < p.length; i++) { if (p[i].x === n.x && p[i].y === n.y) return d; d += ls[i] ?? 0; } return -1; };
+
+/** How far along its route a packet travels: to the far device, or only as far as the place it is lost or discarded. */
+function stopDistance(p: Pkt, nodes: PNode[]): number {
+  const pts = nodes.map((n) => ({ x: n.x, y: n.y })), L = routeLength(pts);
+  if (p.drop === undefined) return L - EDGE;
+  if (typeof p.drop === "number") return EDGE + p.drop * (L - 2 * EDGE);
+  const at = nodes.find((n) => n.id === p.drop), d = at ? distToNode(pts, at) : -1;
+  return d < 0 ? L - EDGE : Math.max(EDGE, d - EDGE);
+}
+
+/** The box a device and its label need, so the camera can frame a set of devices. */
+const boxOf = (n: PNode) => ({ x0: n.x - 92, x1: n.x + 92, y0: n.y - deviceTop(n.kind) - 34, y1: n.y + 88 });
+function frameFor(nodes: PNode[]): { x: number; y: number; w: number; h: number } {
+  const bs = nodes.map(boxOf);
+  const x0 = Math.min(...bs.map((b) => b.x0)) - PAD, x1 = Math.max(...bs.map((b) => b.x1)) + PAD, y0 = Math.min(...bs.map((b) => b.y0)) - PAD, y1 = Math.max(...bs.map((b) => b.y1)) + PAD;
+  const w = Math.max(MIN_W, x1 - x0, (y1 - y0) * ASPECT), h = w / ASPECT;
+  return { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h };
+}
+
+interface Ring { x: number; y: number; color: string; t0: number; burst?: boolean }
+export interface StageProps { proto: Protocol; mref: MutableRefObject<Playback>; cur: Pkt | null; routes: PNode[][]; visible: Set<string>; frame: string[]; still: boolean; badNodes: Set<string> }
+
+export function ProtocolStage(props: StageProps) {
+  const { proto, mref, cur, routes, visible, frame, still, badNodes } = props;
+  const [, tick] = useReducer((x: number) => x + 1, 0);
+  const P = useRef(props); P.current = props;
+  const cam = useRef(frameFor(proto.nodes.filter((n) => frame.includes(n.id) || frame.length === 0)));
+  const np = useRef<Record<string, number>>({}), lp = useRef<Record<string, number>>({}), up = useRef<Record<string, boolean>>({});
+  const rings = useRef<Ring[]>([]), lastPos = useRef(-9), fired = useRef(true);
+  const sorted = useMemo(() => [...proto.nodes].sort((a, b) => a.y - b.y || a.x - b.x), [proto]);
+  const pr = useMemo(() => routes.map((r) => r.map((n) => ({ x: n.x, y: n.y }))), [routes]);
+
+  useEffect(() => {
+    let raf = 0, last = performance.now();
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      if (document.hidden) { last = now; return; }
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const p = P.current, s = p.mref.current;
+      let dirty = false;
+      // the camera glides to whoever is on stage
+      const fnodes = p.frame.length ? p.proto.nodes.filter((n) => p.frame.includes(n.id)) : p.proto.nodes;
+      const tgt = frameFor(fnodes.length ? fnodes : p.proto.nodes), c = cam.current, k = p.still ? 1 : 1 - Math.exp(-dt * 4.6);
+      const nx = c.x + (tgt.x - c.x) * k, ny = c.y + (tgt.y - c.y) * k, nw = c.w + (tgt.w - c.w) * k;
+      if (Math.abs(tgt.x - nx) + Math.abs(tgt.y - ny) + Math.abs(tgt.w - nw) > 0.25) dirty = true;
+      cam.current = { x: nx, y: ny, w: nw, h: nw / ASPECT };
+      // devices slide in and out
+      for (const n of p.proto.nodes) {
+        const want = p.visible.has(n.id) ? 1 : 0, cur0 = np.current[n.id];
+        if (cur0 === undefined) { np.current[n.id] = want; up.current[n.id] = want === 1; continue; }
+        const v = p.still ? want : clamp(cur0 + (want ? dt / 0.65 : -dt / 0.38));
+        if (v !== cur0) { dirty = true; np.current[n.id] = v; }
+        if (v >= 1 && !up.current[n.id]) { up.current[n.id] = true; if (!p.still) rings.current.push({ x: n.x, y: n.y, color: "var(--brand)", t0: now }); }
+        if (v <= 0) up.current[n.id] = false;
+      }
+      // links draw themselves between devices that are both present
+      for (const [a, b] of p.proto.edges) {
+        const key = `${a}>${b}`, want = (np.current[a] ?? 0) >= 0.95 && (np.current[b] ?? 0) >= 0.95 ? 1 : 0, cur0 = lp.current[key] ?? want;
+        const v = p.still ? want : clamp(cur0 + (want ? dt / 0.52 : -dt / 0.3));
+        if (v !== lp.current[key]) { lp.current[key] = v; dirty = true; }
+      }
+      // a packet arriving (or dying) rings the device it reaches
+      if (s.pos !== lastPos.current) { lastPos.current = s.pos; fired.current = false; }
+      if (!fired.current && s.pos >= 0 && s.t >= 1) {
+        fired.current = true;
+        if (p.cur && !p.still) {
+          const color = TONE[p.cur.tone];
+          if (p.cur.drop !== undefined) { const spot = dropSpot(p.cur, p.routes); if (spot) rings.current.push({ ...spot, color: "var(--crit)", t0: now, burst: true }); }
+          else for (const r of p.routes) { const n = r[r.length - 1]; if (n) rings.current.push({ x: n.x, y: n.y, color, t0: now }); }
+        }
+      }
+      rings.current = rings.current.filter((r) => now - r.t0 < 900);
+      if (rings.current.length || (s.pos >= 0 && s.t < 1)) dirty = true;
+      if (dirty) tick();
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const c = cam.current, s = mref.current, t = s.t, now = performance.now();
+  const lanesOn = new Set(routes.flatMap((r) => r.slice(1).map((n, i) => [r[i].id, n.id].sort().join("|"))));
+  const flight = cur && !still ? t : 1;
+
+  // where each device is along the packet's route, for the bounce as it passes
+  const bounce = (n: PNode) => {
+    if (!cur || still || t >= 1) return 0;
+    let best = 0;
+    pr.forEach((r, i) => { const dn = distToNode(r, n); if (dn < 0) return; const d = EDGE + (stopDistance(cur, routes[i]) - EDGE) * t; best = Math.max(best, clamp(1 - Math.abs(d - dn) / 60)); });
+    return -5 * Math.sin(Math.PI * best);
+  };
+
+  return (
+    <svg viewBox={`${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}`} preserveAspectRatio="xMidYMid meet" className="iso-stage w-full h-auto block" style={{ aspectRatio: `${ASPECT} / 1` }} role="img" aria-label={cur ? `${proto.name}. ${cur.say}` : `${proto.name}: ${proto.nodes.map((n) => n.label).join(", ")}`}>
+      <defs>
+        <pattern id="iso-grid" width="62.354" height="36" patternUnits="userSpaceOnUse" x="9" y="4"><path d="M0,0 L62.354,36 M62.354,0 L0,36" stroke="var(--line)" strokeWidth="1" fill="none" /></pattern>
+        <radialGradient id="iso-fade" gradientUnits="userSpaceOnUse" cx={proto.nodes.reduce((a, n) => a + n.x, 0) / proto.nodes.length} cy={proto.nodes.reduce((a, n) => a + n.y, 0) / proto.nodes.length} r="620">
+          <stop offset="0" stopColor="var(--surface)" stopOpacity="0" /><stop offset="0.6" stopColor="var(--surface)" stopOpacity="0.45" /><stop offset="1" stopColor="var(--surface)" stopOpacity="1" />
+        </radialGradient>
+        {(["out", "in", "ctl", "bad"] as const).map((k) => <marker key={k} id={`pa-${k}`} viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,.6 L10,5 L0,9.4z" fill={TONE[k]} /></marker>)}
+      </defs>
+      <rect x="-700" y="-700" width="2600" height="1800" fill="url(#iso-grid)" />
+      <rect x="-700" y="-700" width="2600" height="1800" fill="url(#iso-fade)" />
+
+      {proto.edges.map(([a, b]) => {
+        const A = proto.nodes.find((n) => n.id === a), B = proto.nodes.find((n) => n.id === b), p = lp.current[`${a}>${b}`] ?? 1;
+        if (!A || !B || p <= 0.005) return null;
+        const len = Math.hypot(B.x - A.x, B.y - A.y), hot = lanesOn.has([a, b].sort().join("|"));
+        return <line key={`${a}-${b}`} x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke="var(--line)" strokeWidth={hot ? 3.5 : 3} strokeLinecap="round" strokeDasharray={`${len} ${len}`} strokeDashoffset={len * (1 - ease(p))} opacity={hot ? 1 : 0.9} />;
+      })}
+      {cur && routes.map((r, i) => r.slice(1).map((n, j) => {
+        const a = r[j], len = Math.hypot(n.x - a.x, n.y - a.y), ux = (n.x - a.x) / len, uy = (n.y - a.y) / len, k = cur.tone;
+        return <line key={`${i}-${j}`} x1={a.x + ux * 52} y1={a.y + uy * 52} x2={n.x - ux * 52} y2={n.y - uy * 52} stroke={TONE[k]} strokeWidth={2.4} strokeLinecap="round" markerEnd={`url(#pa-${k})`} opacity={0.75} />;
+      }))}
+
+      {sorted.map((n) => {
+        const p = np.current[n.id] ?? (visible.has(n.id) ? 1 : 0);
+        if (p <= 0.004) return null;
+        const e = ease(p), active = !!cur && routes.some((r) => r[0]?.id === n.id || r[r.length - 1]?.id === n.id), bad = badNodes.has(n.id);
+        return (
+          <g key={n.id} transform={`translate(${n.x} ${(n.y - 46 * (1 - e) + bounce(n)).toFixed(1)})`} opacity={Math.min(1, p * 2.4)}>
+            {active && <ellipse cx="0" cy="0" rx="78" ry="45" fill="color-mix(in srgb, var(--brand) 9%, transparent)" stroke="var(--brand)" strokeWidth="1.8" />}
+            <IsoDevice kind={n.kind} led={bad ? "bad" : active ? "ok" : "off"} />
+            <text y="62" textAnchor="middle" fontSize="15" fontWeight="650" fill="var(--ink)" stroke="var(--surface)" strokeWidth="5" paintOrder="stroke" strokeLinejoin="round">{n.label}</text>
+            {n.sub && <text y="80" textAnchor="middle" fontSize="12" fill="var(--muted)" stroke="var(--surface)" strokeWidth="5" paintOrder="stroke" strokeLinejoin="round" className="font-mono">{n.sub}</text>}
+          </g>
+        );
+      })}
+
+      {rings.current.map((r, i) => {
+        const x = clamp((now - r.t0) / (r.burst ? 650 : 800));
+        if (r.burst) return <g key={i} transform={`translate(${r.x} ${r.y - 26})`} opacity={1 - x}>{Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2; return <line key={k} x1={Math.cos(a) * (8 + x * 8)} y1={Math.sin(a) * (8 + x * 8)} x2={Math.cos(a) * (14 + x * 30)} y2={Math.sin(a) * (14 + x * 30)} stroke={r.color} strokeWidth="2.4" strokeLinecap="round" />; })}</g>;
+        const rx = 34 + ease(x) * 74;
+        return <ellipse key={i} cx={r.x} cy={r.y} rx={rx} ry={rx * 0.577} fill="none" stroke={r.color} strokeWidth="2" opacity={0.7 * (1 - x)} />;
+      })}
+
+      {cur && routes.map((_, i) => <PacketMark key={i} pkt={cur} pts={pr[i]} stop={stopDistance(cur, routes[i])} t={flight} />)}
+    </svg>
+  );
+}
+
+/** Where a lost packet dies, as a point on the floor. */
+function dropSpot(p: Pkt, routes: PNode[][]): Pt | null {
+  const r = routes[0];
+  if (!r || p.drop === undefined) return null;
+  return pointAt(r.map((n) => ({ x: n.x, y: n.y })), stopDistance(p, r));
+}
+
+function PacketMark({ pkt, pts, stop, t }: { pkt: Pkt; pts: Pt[]; stop: number; t: number }) {
+  const lost = pkt.drop !== undefined, color = TONE[pkt.tone];
+  const d = EDGE + (stop - EDGE) * clamp(t), at = pointAt(pts, d), grow = clamp(t / 0.07);
+  const LIFT = 34, w = 18 + pkt.label.length * 6.6;
+  const trail = t < 1 ? [10, 21, 33].map((back, k) => ({ p: pointAt(pts, Math.max(EDGE, d - back)), r: 4.4 - k * 1.1, o: 0.5 - k * 0.14 })) : [];
+  const gone = lost && t >= 1;
+  return (
+    <g aria-hidden>
+      <ellipse cx={at.x} cy={at.y} rx={9 * grow} ry={4.6 * grow} fill="var(--iso-shadow)" style={{ ["--iso-shadow" as string]: "color-mix(in srgb, var(--ink) 22%, transparent)" }} />
+      {trail.map((q, k) => <circle key={k} cx={q.p.x} cy={q.p.y - LIFT} r={q.r} fill={color} opacity={q.o} />)}
+      {gone ? (
+        <g transform={`translate(${at.x} ${at.y - LIFT})`}><circle r="11" fill="var(--surface)" stroke="var(--crit)" strokeWidth="2" /><path d="M-4 -4l8 8M4 -4l-8 8" stroke="var(--crit)" strokeWidth="2.2" strokeLinecap="round" /></g>
+      ) : (
+        <g transform={`translate(${at.x} ${at.y - LIFT}) scale(${grow})`}>
+          <circle r="14" fill={color} opacity="0.18" /><circle r="6.5" fill={color} stroke="var(--surface)" strokeWidth="2" />
+          <g transform="translate(0 -24)"><rect x={-w / 2} y={-11} width={w} height={22} rx={5} fill={color} />
+            <text textAnchor="middle" y="4" fontSize="11" fontWeight="650" fill={pkt.tone === "in" ? "var(--surface)" : pkt.tone === "ctl" ? "var(--surface)" : "#fff"} style={{ letterSpacing: "0.05em" }}>{pkt.label}</text></g>
+        </g>
+      )}
+    </g>
+  );
+}
