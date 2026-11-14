@@ -130,7 +130,7 @@ function AuthedApp() {
             <Route path="audit" element={<Audit me={me.data} />} />
             <Route path="learn" element={<Learn me={me.data} />} />
             <Route path="learn/print" element={<LessonPrint />} />
-            <Route path="protocols" element={<Protocols />} />
+            <Route path="protocols" element={<Protocols me={me.data} />} />
             <Route path="architecture" element={<Architecture />} />
             <Route path="organisation" element={<Brief />} />
             <Route path="scope" element={<Scope />} />

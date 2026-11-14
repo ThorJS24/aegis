@@ -1,19 +1,34 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
-import { Network, Pause, Play, RotateCcw, SkipBack, SkipForward, Waypoints } from "lucide-react";
+import { useMutation } from "@tanstack/react-query";
+import { Columns2, Maximize2, Minus, Network, Pause, Play, Plus, RotateCcw, ShieldAlert, SkipBack, SkipForward, Waypoints } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { frameLen, type Pkt, type Protocol } from "../lib/protocols";
 import { frameBytes, layerBytes } from "../lib/wire";
-import { type Playback, ProtocolStage, routeLength, routeNodes } from "./ProtocolStage";
+import { hasKeys, KeyMeter } from "./KeyMeter";
+import { ALL_DETAILS, type DetailOpts, type Playback, ProtocolStage, routeLength, routeNodes } from "./ProtocolStage";
 import { SequenceView } from "./SequenceView";
-import { Button, cx, Segmented } from "./ui";
+import { post } from "../lib/api";
+import { DetailsMenu, loadChoices, saveChoices } from "./DetailsMenu";
+import { Button, cx, Segmented, useToast } from "./ui";
 
+/** The extra details the stage can show, and what each one is. The viewer picks which; the choice is remembered. */
+const DETAILS: { id: keyof DetailOpts; label: string; hint: string }[] = [
+  { id: "card", label: "Packet card", hint: "Protocol, size, who to whom, the decoded line and its layers" },
+  { id: "states", label: "Device states", hint: "SYN-SENT, port blocked, tunnel up" },
+  { id: "tables", label: "Tables on devices", hint: "ARP cache, NAT table, DNS cache, key store, counters" },
+  { id: "ttl", label: "TTL at each router", hint: "The number dropping by one at every hop" },
+  { id: "links", label: "Link labels", hint: "The transport and ports on the link, like UDP 53 or TCP 443" },
+  { id: "keys", label: "Key progress", hint: "No keys, keys agreed, encrypted" },
+];
+const loadDetails = (): DetailOpts => loadChoices("aegis:protocol-details", ALL_DETAILS);
+const BOX_MIN = 240, BOX_MAX = 1200, BOX_DEFAULT = 420;
 const FLIGHT_MIN = 0.8, FLIGHT_MAX = 2.1, GAP = 0.5, STEP_GAP = 1.5;
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const OSI: [2 | 3 | 4 | 7, string][] = [[7, "Application"], [4, "Transport"], [3, "Network"], [2, "Link"]];
 const tint = (i: number) => `color-mix(in srgb, var(--brand) ${6 + i * 6}%, transparent)`;
 
-export function ProtocolPlayer({ proto }: { proto: Protocol }) {
+export function ProtocolPlayer({ proto, canRun = false }: { proto: Protocol; canRun?: boolean }) {
   const flat = useMemo(() => proto.steps.flatMap((s, si) => s.pkts.map((p) => ({ p, si }))), [proto]);
   const first = useMemo(() => proto.steps.map((_, si) => flat.findIndex((f) => f.si === si)), [proto, flat]);
   const n = flat.length;
@@ -26,6 +41,18 @@ export function ProtocolPlayer({ proto }: { proto: Protocol }) {
   const [speed, setSpeed] = useState<0.5 | 1 | 2>(1);
   const speedRef = useRef<number>(1);
   const [sel, setSel] = useState<number | null>(null);
+  const [opts, setOptsRaw] = useState<DetailOpts>(loadDetails);
+  const setOpts = (o: DetailOpts) => { setOptsRaw(o); saveChoices("aegis:protocol-details", o); };
+  const toast = useToast();
+  const simulate = useMutation({ mutationFn: () => post("/api/siem/simulate", { scenario: proto.scenario }), onSuccess: () => toast("Attack started. Alerts will appear on the SIEM page within seconds.", "ok"), onError: (e) => toast((e as Error).message, "error") });
+  const packets = useMemo(() => flat.map((f) => f.p), [flat]);
+  const [boxH, setBoxHRaw] = useState<number>(() => { try { const v = Number(localStorage.getItem("aegis:protocol-height")); return v >= BOX_MIN && v <= BOX_MAX ? v : BOX_DEFAULT; } catch { return BOX_DEFAULT; } });
+  const boxRef = useRef(boxH);
+  const setBoxH = (h: number) => { const v = Math.round(Math.min(BOX_MAX, Math.max(BOX_MIN, h))); boxRef.current = v; setBoxHRaw(v); try { localStorage.setItem("aegis:protocol-height", String(v)); } catch { /* the size just is not remembered */ } };
+  const drag = useRef<{ y: number; h: number } | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null), seqH = useRef(0);
+  const [wide, setWideRaw] = useState<boolean>(() => { try { return localStorage.getItem("aegis:protocol-wide") === "1"; } catch { return false; } });
+  const setWide = (v: boolean) => { setWideRaw(v); try { localStorage.setItem("aegis:protocol-wide", v ? "1" : "0"); } catch { /* not remembered */ } };
   const [view, setViewRaw] = useState<"network" | "sequence">(() => { try { return localStorage.getItem("aegis:protocol-view") === "sequence" ? "sequence" : "network"; } catch { return "network"; } });
   const setView = (v: "network" | "sequence") => { setViewRaw(v); try { localStorage.setItem("aegis:protocol-view", v); } catch { /* the choice just is not remembered */ } };
   const [pick, setPick] = useState<{ li: number; fi: number } | null>(null);
@@ -95,7 +122,7 @@ export function ProtocolPlayer({ proto }: { proto: Protocol }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+      <div className={cx("grid gap-4 items-start", !wide && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
         <section className="card overflow-hidden" aria-label="Network diagram">
           <div className="flex items-center gap-1.5 px-4 pt-3 flex-wrap">
             {OSI.map(([l, name]) => {
@@ -104,9 +131,24 @@ export function ProtocolPlayer({ proto }: { proto: Protocol }) {
             })}
             <Segmented size="sm" className="ml-auto" value={view} onChange={setView} options={[{ value: "network", label: <span className="inline-flex items-center gap-1.5"><Network size={12} />Network</span>, title: "Devices and links (V)" }, { value: "sequence", label: <span className="inline-flex items-center gap-1.5"><Waypoints size={12} />Sequence</span>, title: "One arrow per packet, time running down (V)" }]} />
           </div>
-          {view === "network"
-            ? <ProtocolStage proto={proto} mref={m} cur={cur} routes={routes} visible={visible} frame={frame} still={still} badNodes={badNodes} />
-            : <SequenceView proto={proto} flat={flat} mref={m} sel={sel} onSelect={(i) => { setPlay(false); setSel(i); setPick(null); }} still={still} />}
+          <div ref={wrapRef} style={{ height: boxH }} className="relative min-w-0">
+            {opts.keys && hasKeys(proto, packets) && <KeyMeter proto={proto} packets={packets} mref={m} still={still} />}
+            {view === "network"
+            ? <ProtocolStage proto={proto} mref={m} cur={cur} routes={routes} visible={visible} frame={frame} still={still} badNodes={badNodes} packets={packets} opts={opts} />
+                           : <SequenceView onHeight={(h) => { seqH.current = h; }} proto={proto} flat={flat} mref={m} sel={sel} onSelect={(i) => { setPlay(false); setSel(i); setPick(null); }} still={still} />}
+          </div>
+          {/* biome-ignore lint/a11y/useSemanticElements: a draggable divider is a separator widget; <hr> cannot take focus or a value */}
+          <div role="separator" aria-orientation="horizontal" aria-label="Resize the diagram: drag, or use the up and down arrow keys. Double-click to reset." aria-valuemin={BOX_MIN} aria-valuemax={BOX_MAX} aria-valuenow={boxH} tabIndex={0}
+            title="Drag to resize. Double-click to reset."
+            className="group h-6 cursor-row-resize grid place-items-center border-t border-line bg-surface2/60 touch-none select-none hover:bg-surface2 focus-visible:bg-surface2"
+            onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y: e.clientY, h: boxRef.current }; }}
+            onPointerMove={(e) => { if (drag.current) setBoxH(drag.current.h + e.clientY - drag.current.y); }}
+            onPointerUp={(e) => { drag.current = null; e.currentTarget.releasePointerCapture(e.pointerId); }}
+            onPointerCancel={() => { drag.current = null; }}
+            onDoubleClick={() => setBoxH(BOX_DEFAULT)}
+            onKeyDown={(e) => { const step = e.shiftKey ? 96 : 24; if (e.key === "ArrowDown") { e.preventDefault(); setBoxH(boxRef.current + step); } else if (e.key === "ArrowUp") { e.preventDefault(); setBoxH(boxRef.current - step); } else if (e.key === "Home") { e.preventDefault(); setBoxH(BOX_DEFAULT); } }}>
+            <span className="flex items-center gap-2 text-[10px] text-muted group-hover:text-ink"><span className="h-1 w-8 rounded-full bg-muted/50 group-hover:bg-muted group-focus-visible:bg-brand transition-colors" />drag to resize<span className="h-1 w-8 rounded-full bg-muted/50 group-hover:bg-muted group-focus-visible:bg-brand transition-colors" /></span>
+          </div>
           <div className="px-4 pb-3 min-h-[3.25rem] flex items-center text-[13px]" aria-live="polite">
             {cur ? <p><span className="font-medium">{proto.nodes.find((x) => x.id === cur.from)?.label}</span><span className="text-muted"> · {cur.say}</span></p> : <p className="text-muted">Press play, or step through with the arrow keys. Select any packet below to take it apart.</p>}
             <span className="ml-auto pl-4 text-[11px] text-muted hidden md:block shrink-0">Capture point: {proto.capture}</span>
@@ -116,7 +158,15 @@ export function ProtocolPlayer({ proto }: { proto: Protocol }) {
             <Button size="sm" variant="primary" icon={playing ? <Pause size={14} /> : <Play size={14} />} onClick={toggle}>{playing ? "Pause" : pos < 0 ? "Play" : finished ? "Play again" : "Play"}</Button>
             <Button size="sm" variant="ghost" icon={<SkipForward size={14} />} onClick={next} aria-label="Next step">Next</Button>
             <Button size="sm" variant="ghost" icon={<RotateCcw size={14} />} onClick={replay} disabled={pos < 0}>Replay</Button>
-            <Segmented size="sm" className="ml-auto" value={speed} onChange={setSpeed} options={[{ value: 0.5, label: "0.5×" }, { value: 1, label: "1×" }, { value: 2, label: "2×" }]} />
+            {proto.scenario && <Button size="sm" variant="outline" icon={<ShieldAlert size={14} />} loading={simulate.isPending} disabled={!canRun} onClick={() => simulate.mutate()} title={canRun ? "Runs this same attack through the real detection engine and raises simulated alerts" : "Analyst or administrator role required"}>Run in the simulator</Button>}
+            <DetailsMenu className="ml-auto" items={DETAILS} value={opts} onChange={setOpts} />
+            <div className="flex items-center gap-1">
+              <Button size="sm" variant="ghost" icon={<Minus size={14} />} onClick={() => setBoxH(boxRef.current - 120)} aria-label="Make the diagram shorter" title="Shorter">Shorter</Button>
+              <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setBoxH(boxRef.current + 120)} aria-label="Make the diagram taller" title="Taller">Taller</Button>
+              <Button size="sm" variant="ghost" icon={<Maximize2 size={14} />} onClick={() => setBoxH(view === "sequence" && seqH.current ? seqH.current + 2 : (wrapRef.current?.clientWidth ?? 800) / 2)} title="Size the diagram to show everything at once">Fit</Button>
+              <Button size="sm" variant={wide ? "outline" : "ghost"} icon={<Columns2 size={14} />} onClick={() => setWide(!wide)} aria-pressed={wide} title="Use the full width: the explanation moves below">Wide</Button>
+            </div>
+            <Segmented size="sm" value={speed} onChange={setSpeed} options={[{ value: 0.5, label: "0.5×" }, { value: 1, label: "1×" }, { value: 2, label: "2×" }]} />
           </div>
         </section>
 

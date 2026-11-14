@@ -8,15 +8,30 @@ export interface Pkt {
   layers: Layer[]; src: string; dst: string;
   /** Where the packet dies: a fraction of the route (a lost segment) or the id of the node that discards it (an expired TTL). */
   drop?: number | string; capture?: string;
+  /** What changes in the world once this packet has landed: device states, small tables, how far key agreement has got. */
+  after?: World;
 }
+export type DTone = "ok" | "bad" | "warn";
+export interface Chip { text: string; tone?: DTone }
+export interface TableData { title: string; rows: [string, string, DTone?][] }
+/** How far a secure channel has got: 0 nothing agreed, 1 keys agreed, 2 traffic encrypted. */
+export type KeyStage = 0 | 1 | 2;
+/** A change to what the stage shows. A device or table set to null is cleared. */
+export interface World { states?: Record<string, Chip | null>; tables?: Record<string, TableData | null>; keys?: KeyStage }
 export interface PStep { title: string; desc: string; detail: string; facts: [string, string][]; security?: string; pkts: Pkt[] }
 export interface Protocol {
-  id: string; name: string; title: string; osi: 2 | 3 | 4 | 7; group: "core" | "application" | "security"; blurb: string; facts: [string, string][];
+  id: string; name: string; title: string; osi: 2 | 3 | 4 | 7; group: "core" | "application" | "security" | "attacks"; blurb: string; facts: [string, string][];
   nodes: PNode[]; edges: [string, string][]; steps: PStep[]; outro: { title: string; text: string; facts: [string, string][] };
   /** Where an analyser would be listening to see exactly these frames. */
   capture: string;
   /** Left-to-right order of the lines in the sequence view, when the order of the devices on the map would put a long arrow across the others. */
   lanes?: string[];
+  /** What the stage shows before the first packet: starting states and tables. */
+  initial?: World;
+  /** Names for the three stages of the key meter, when the defaults ("no keys", "keys agreed", "encrypted") do not fit. */
+  keyLabels?: [string, string, string];
+  /** The simulator scenario that plays this attack through the real detection engine, when there is one. */
+  scenario?: string;
 }
 
 export const LAP = { ip: "192.168.1.10", mac: "02:00:5e:10:00:0a" }, GW = { ip: "192.168.1.1", mac: "02:00:5e:10:00:01" };
@@ -30,12 +45,12 @@ export const flagWords = (f: string) => [...f].map((c) => ({ F: "FIN", S: "SYN",
 /** One TCP connection: tracks both sequence numbers so every segment carries the right ones, and prints the line an analyser would. */
 export class Conn {
   cSeq: number; sSeq: number;
-  constructor(readonly cport: number, readonly sport: number, readonly c0: number, readonly s0: number, readonly cip = LAP.ip, readonly sip = SRV, readonly nid = ids()) { this.cSeq = c0; this.sSeq = s0; }
+  constructor(readonly cport: number, readonly sport: number, readonly c0: number, readonly s0: number, readonly cip = LAP.ip, readonly sip = SRV, readonly nid = ids(), readonly hosts?: { c2s: Hosts; s2c: Hosts }) { this.cSeq = c0; this.sSeq = s0; }
   send(from: "c" | "s", flags: string, app?: Layer[], o: { seq?: number; ack?: number; opts?: number[]; win?: number; optNote?: string; sack?: [number, number] } = {}) {
     const c = from === "c", mine = c ? this.cSeq : this.sSeq, theirs = c ? this.sSeq : this.cSeq;
     const seq = o.seq ?? mine, ack = flags.includes("A") ? (o.ack ?? theirs) : 0, len = app ? frameBytes(app).length : 0;
     const bs = c ? this.c0 : this.s0, bo = c ? this.s0 : this.c0, win = o.win ?? 64240;
-    const layers = tcpFrame(c ? out(this.sip) : back(this.sip), this.nid(), { sport: c ? this.cport : this.sport, dport: c ? this.sport : this.cport, seq, ack, flags, win, opts: o.opts, app, relSeq: (seq - bs) >>> 0, relAck: flags.includes("A") ? (ack - bo) >>> 0 : undefined, optNote: o.optNote });
+    const layers = tcpFrame(this.hosts ? (c ? this.hosts.c2s : this.hosts.s2c) : c ? out(this.sip) : back(this.sip), this.nid(), { sport: c ? this.cport : this.sport, dport: c ? this.sport : this.cport, seq, ack, flags, win, opts: o.opts, app, relSeq: (seq - bs) >>> 0, relAck: flags.includes("A") ? (ack - bo) >>> 0 : undefined, optNote: o.optNote });
     if (o.seq === undefined) { if (c) this.cSeq += len + (/[SF]/.test(flags) ? 1 : 0); else this.sSeq += len + (/[SF]/.test(flags) ? 1 : 0); }
     const rel = (seq - bs) >>> 0, rack = (ack - bo) >>> 0;
     const ports = c ? `${this.cport} → ${this.sport}` : `${this.sport} → ${this.cport}`;

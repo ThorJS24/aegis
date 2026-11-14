@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: rings, trail dots and burst rays are short-lived and drawn in order
 import { type MutableRefObject, useEffect, useMemo, useReducer, useRef } from "react";
-import type { Pkt, PNode, Protocol, PTone } from "../lib/protocols";
+import type { Chip, DTone, Pkt, PNode, Protocol, PTone, TableData } from "../lib/protocolkit";
+import { worldAt } from "../lib/protocoldetails";
 import { deviceTop, IsoDevice } from "./IsoDevice";
 
 /**
@@ -11,6 +12,13 @@ import { deviceTop, IsoDevice } from "./IsoDevice";
  */
 interface Pt { x: number; y: number }
 export interface Playback { pos: number; t: number; hold: number }
+/** Which extra details the stage shows. Each can be turned off on its own. */
+export interface DetailOpts { card: boolean; states: boolean; tables: boolean; ttl: boolean; links: boolean; keys: boolean }
+export const ALL_DETAILS: DetailOpts = { card: true, states: true, tables: true, ttl: true, links: true, keys: true };
+/** How far to slide something centred on `x`, half of it `half` wide, so it stays inside what the camera shows. */
+const slide = (x: number, half: number, view: { x: number; w: number }) => Math.min(view.x + view.w - half, Math.max(view.x + half, x)) - x;
+const ROUTERS = new Set(["router", "firewall", "vpn"]);
+const TONE_VAR: Record<DTone | "none", string> = { ok: "var(--low)", bad: "var(--crit)", warn: "var(--med)", none: "var(--muted)" };
 
 const ASPECT = 2, MIN_W = 460, PAD = 26, EDGE = 44, TONE: Record<PTone, string> = { out: "var(--brand)", in: "var(--ink)", ctl: "var(--muted)", bad: "var(--crit)" };
 const ease = (x: number) => 1 - (1 - x) ** 3;
@@ -47,24 +55,26 @@ function stopDistance(p: Pkt, nodes: PNode[]): number {
 }
 
 /** The box a device and its label need, so the camera can frame a set of devices. */
-const boxOf = (n: PNode) => ({ x0: n.x - 92, x1: n.x + 92, y0: n.y - deviceTop(n.kind) - 34, y1: n.y + 88 });
-function frameFor(nodes: PNode[]): { x: number; y: number; w: number; h: number } {
-  const bs = nodes.map(boxOf);
+const boxOf = (n: PNode, below = 0) => ({ x0: n.x - 92, x1: n.x + 92, y0: n.y - deviceTop(n.kind) - 34, y1: n.y + 88 + below });
+function frameFor(nodes: PNode[], aspect = ASPECT, below: (id: string) => number = () => 0): { x: number; y: number; w: number; h: number } {
+  const bs = nodes.map((n) => boxOf(n, below(n.id)));
   const x0 = Math.min(...bs.map((b) => b.x0)) - PAD, x1 = Math.max(...bs.map((b) => b.x1)) + PAD, y0 = Math.min(...bs.map((b) => b.y0)) - PAD, y1 = Math.max(...bs.map((b) => b.y1)) + PAD;
-  const w = Math.max(MIN_W, x1 - x0, (y1 - y0) * ASPECT), h = w / ASPECT;
+  const w = Math.max(MIN_W, x1 - x0, (y1 - y0) * aspect), h = w / aspect;
   return { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h };
 }
 
 interface Ring { x: number; y: number; color: string; t0: number; burst?: boolean }
-export interface StageProps { proto: Protocol; mref: MutableRefObject<Playback>; cur: Pkt | null; routes: PNode[][]; visible: Set<string>; frame: string[]; still: boolean; badNodes: Set<string> }
+export interface StageProps { proto: Protocol; mref: MutableRefObject<Playback>; cur: Pkt | null; routes: PNode[][]; visible: Set<string>; frame: string[]; still: boolean; badNodes: Set<string>; packets: Pkt[]; opts: DetailOpts }
 
 export function ProtocolStage(props: StageProps) {
-  const { proto, mref, cur, routes, visible, frame, still, badNodes } = props;
+  const { proto, mref, cur, routes, visible, frame, still, badNodes, packets, opts } = props;
   const [, tick] = useReducer((x: number) => x + 1, 0);
   const P = useRef(props); P.current = props;
   const cam = useRef(frameFor(proto.nodes.filter((n) => frame.includes(n.id) || frame.length === 0)));
   const np = useRef<Record<string, number>>({}), lp = useRef<Record<string, number>>({}), up = useRef<Record<string, boolean>>({});
   const rings = useRef<Ring[]>([]), lastPos = useRef(-9), fired = useRef(true);
+  // the camera frames to the shape of the box it is drawn in, so a panel dragged taller or wider shows more of the scene instead of leaving bands
+  const svgRef = useRef<SVGSVGElement>(null), aspect = useRef(ASPECT), tablesAt = useRef<Set<string>>(new Set());
   const sorted = useMemo(() => [...proto.nodes].sort((a, b) => a.y - b.y || a.x - b.x), [proto]);
   const pr = useMemo(() => routes.map((r) => r.map((n) => ({ x: n.x, y: n.y }))), [routes]);
 
@@ -78,10 +88,10 @@ export function ProtocolStage(props: StageProps) {
       let dirty = false;
       // the camera glides to whoever is on stage
       const fnodes = p.frame.length ? p.proto.nodes.filter((n) => p.frame.includes(n.id)) : p.proto.nodes;
-      const tgt = frameFor(fnodes.length ? fnodes : p.proto.nodes), c = cam.current, k = p.still ? 1 : 1 - Math.exp(-dt * 4.6);
+      const tgt = frameFor(fnodes.length ? fnodes : p.proto.nodes, aspect.current, (id) => (tablesAt.current.has(id) ? 92 : 0)), c = cam.current, k = p.still ? 1 : 1 - Math.exp(-dt * 4.6);
       const nx = c.x + (tgt.x - c.x) * k, ny = c.y + (tgt.y - c.y) * k, nw = c.w + (tgt.w - c.w) * k;
       if (Math.abs(tgt.x - nx) + Math.abs(tgt.y - ny) + Math.abs(tgt.w - nw) > 0.25) dirty = true;
-      cam.current = { x: nx, y: ny, w: nw, h: nw / ASPECT };
+      cam.current = { x: nx, y: ny, w: nw, h: nw / aspect.current };
       // devices slide in and out
       for (const n of p.proto.nodes) {
         const want = p.visible.has(n.id) ? 1 : 0, cur0 = np.current[n.id];
@@ -112,12 +122,19 @@ export function ProtocolStage(props: StageProps) {
       if (dirty) tick();
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    const el = svgRef.current, ro = typeof ResizeObserver !== "undefined" && el ? new ResizeObserver(() => { const r = el.getBoundingClientRect(); if (r.width > 40 && r.height > 40) { aspect.current = r.width / r.height; tick(); } }) : null;
+    if (el) ro?.observe(el);
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); };
   }, []);
 
   const c = cam.current, s = mref.current, t = s.t, now = performance.now();
+  const zoom = (svgRef.current?.getBoundingClientRect().width ?? 800) / c.w;
   const lanesOn = new Set(routes.flatMap((r) => r.slice(1).map((n, i) => [r[i].id, n.id].sort().join("|"))));
   const flight = cur && !still ? t : 1;
+  const world = worldAt(proto.initial, packets, s.pos, t >= 1 || still);
+  tablesAt.current = new Set(opts.tables ? Object.keys(world.tables) : []);
+  const ttl = opts.ttl && cur ? ttlChips(cur, routes, flight) : new Map<string, { text: string; bad: boolean }>();
+  const small = clamp(1.02 / Math.max(zoom, 0.01), 0.7, 1.45);
 
   // where each device is along the packet's route, for the bounce as it passes
   const bounce = (n: PNode) => {
@@ -128,7 +145,7 @@ export function ProtocolStage(props: StageProps) {
   };
 
   return (
-    <svg viewBox={`${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}`} preserveAspectRatio="xMidYMid meet" className="iso-stage w-full h-auto block" style={{ aspectRatio: `${ASPECT} / 1` }} role="img" aria-label={cur ? `${proto.name}. ${cur.say}` : `${proto.name}: ${proto.nodes.map((n) => n.label).join(", ")}`}>
+    <svg viewBox={`${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}`} preserveAspectRatio="xMidYMid meet" ref={svgRef} className="iso-stage w-full h-full block" role="img" aria-label={cur ? `${proto.name}. ${cur.say}` : `${proto.name}: ${proto.nodes.map((n) => n.label).join(", ")}`}>
       <defs>
         <pattern id="iso-grid" width="62.354" height="36" patternUnits="userSpaceOnUse" x="9" y="4"><path d="M0,0 L62.354,36 M62.354,0 L0,36" stroke="var(--line)" strokeWidth="1" fill="none" /></pattern>
         <radialGradient id="iso-fade" gradientUnits="userSpaceOnUse" cx={proto.nodes.reduce((a, n) => a + n.x, 0) / proto.nodes.length} cy={proto.nodes.reduce((a, n) => a + n.y, 0) / proto.nodes.length} r="620">
@@ -160,6 +177,9 @@ export function ProtocolStage(props: StageProps) {
             <IsoDevice kind={n.kind} led={bad ? "bad" : active ? "ok" : "off"} />
             <text y="62" textAnchor="middle" fontSize="15" fontWeight="650" fill="var(--ink)" stroke="var(--surface)" strokeWidth="5" paintOrder="stroke" strokeLinejoin="round">{n.label}</text>
             {n.sub && <text y="80" textAnchor="middle" fontSize="12" fill="var(--muted)" stroke="var(--surface)" strokeWidth="5" paintOrder="stroke" strokeLinejoin="round" className="font-mono">{n.sub}</text>}
+            {opts.states && world.states[n.id] && <StateChip chip={world.states[n.id]} y={-deviceTop(n.kind) - 20} s={small} nx={n.x} view={c} />}
+            {ttl.get(n.id) && <TtlChip text={ttl.get(n.id)?.text ?? ""} bad={ttl.get(n.id)?.bad ?? false} y={-deviceTop(n.kind) - 46} s={small} nx={n.x} view={c} />}
+            {opts.tables && world.tables[n.id] && <TableCard data={world.tables[n.id]} y={96} s={small} nx={n.x} view={c} />}
           </g>
         );
       })}
@@ -171,7 +191,8 @@ export function ProtocolStage(props: StageProps) {
         return <ellipse key={i} cx={r.x} cy={r.y} rx={rx} ry={rx * 0.577} fill="none" stroke={r.color} strokeWidth="2" opacity={0.7 * (1 - x)} />;
       })}
 
-      {cur && routes.map((_, i) => <PacketMark key={i} pkt={cur} pts={pr[i]} stop={stopDistance(cur, routes[i])} t={flight} />)}
+      {opts.links && cur && routes.map((r, i) => <LinkLabel key={`l${i}`} pkt={cur} pts={pr[i]} nodes={r} s={small} />)}
+      {cur && routes.map((_, i) => <PacketMark key={i} pkt={cur} pts={pr[i]} stop={stopDistance(cur, routes[i])} t={flight} zoom={zoom} view={c} full={opts.card} />)}
     </svg>
   );
 }
@@ -183,12 +204,32 @@ function dropSpot(p: Pkt, routes: PNode[][]): Pt | null {
   return pointAt(r.map((n) => ({ x: n.x, y: n.y })), stopDistance(p, r));
 }
 
-function PacketMark({ pkt, pts, stop, t }: { pkt: Pkt; pts: Pt[]; stop: number; t: number }) {
+const SHORT: Record<string, string> = { "Ethernet II": "Eth", "IEEE 802.11": "802.11", "802.11 SAE": "SAE", "802.11 Beacon": "Beacon", "802.11 Association": "Assoc", "802.11 protected data": "CCMP", "EAPOL / EAP": "EAP", "EAPOL-Key": "EAPOL", "TLS 1.3": "TLS", "HTTP response (part)": "HTTP", "HTTP request": "HTTP", "HTTP response": "HTTP" };
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * The packet in flight: a dot with a comet trail and a shadow on the floor, and above it a small card saying what it is: the protocol and size,
+ * who sent it to whom, the decoded summary, and a bar showing how it nests (Ethernet, IP, TCP, data). The card is scaled against the camera zoom
+ * so it reads at about the same size whether the camera is far out or close in on one device.
+ */
+function PacketMark({ pkt, pts, stop, t, zoom, view, full }: { pkt: Pkt; pts: Pt[]; stop: number; t: number; zoom: number; view: { x: number; w: number }; full: boolean }) {
   const lost = pkt.drop !== undefined, color = TONE[pkt.tone];
   const d = EDGE + (stop - EDGE) * clamp(t), at = pointAt(pts, d), grow = clamp(t / 0.07);
-  const LIFT = 34, w = 18 + pkt.label.length * 6.6;
+  const LIFT = 34;
   const trail = t < 1 ? [10, 21, 33].map((back, k) => ({ p: pointAt(pts, Math.max(EDGE, d - back)), r: 4.4 - k * 1.1, o: 0.5 - k * 0.14 })) : [];
   const gone = lost && t >= 1;
+  const card = useMemo(() => {
+    const sizes = pkt.layers.map((l) => l.fields.reduce((a, f) => a + f.bytes.length, 0)), total = sizes.reduce((a, v) => a + v, 0) || 1;
+    const secret = pkt.layers.some((l) => l.fields.some((f) => /^encrypted|^ciphertext|protected/i.test(f.name) || /encrypted/i.test(l.name))), lines = [`${pkt.proto}  ·  ${total} bytes${secret ? "  ·  encrypted" : ""}`, `${clip(pkt.src, 18)} → ${clip(pkt.dst, 18)}`, clip(pkt.info, 42)];
+    const w = Math.min(300, Math.max(160, 40 + pkt.label.length * 6.8, ...lines.map((l) => 20 + l.length * 6.5)));
+    const inner = w - 20, raw = sizes.map((n) => Math.max(10, (inner * n) / total)), k = inner / raw.reduce((a, v) => a + v, 0);
+    let acc = 0;
+    const segs = raw.map((v, i) => { const seg = { x: acc, w: v * k, name: SHORT[pkt.layers[i].name] ?? clip(pkt.layers[i].name, 6) }; acc += v * k; return seg; });
+    return { segs, lines, w, secret, h: 22 + 12 + lines.length * 14 + 16 };
+  }, [pkt]);
+  const s = clamp(1.05 / Math.max(zoom, 0.01), 0.42, 1.5);
+  // keep the card inside what the camera shows: near an edge it slides along instead of running off the stage
+  const half = (card.w / 2) * s + 10, shift = Math.min(view.x + view.w - half, Math.max(view.x + half, at.x)) - at.x, fg = pkt.tone === "in" || pkt.tone === "ctl" ? "var(--surface)" : "#fff";
   return (
     <g aria-hidden>
       <ellipse cx={at.x} cy={at.y} rx={9 * grow} ry={4.6 * grow} fill="var(--iso-shadow)" style={{ ["--iso-shadow" as string]: "color-mix(in srgb, var(--ink) 22%, transparent)" }} />
@@ -198,10 +239,108 @@ function PacketMark({ pkt, pts, stop, t }: { pkt: Pkt; pts: Pt[]; stop: number; 
       ) : (
         <g transform={`translate(${at.x} ${at.y - LIFT}) scale(${grow})`}>
           <circle r="14" fill={color} opacity="0.18" /><circle r="6.5" fill={color} stroke="var(--surface)" strokeWidth="2" />
-          <g transform="translate(0 -24)"><rect x={-w / 2} y={-11} width={w} height={22} rx={5} fill={color} />
-            <text textAnchor="middle" y="4" fontSize="11" fontWeight="650" fill={pkt.tone === "in" ? "var(--surface)" : pkt.tone === "ctl" ? "var(--surface)" : "#fff"} style={{ letterSpacing: "0.05em" }}>{pkt.label}</text></g>
+          <g transform={`translate(${shift / Math.max(grow, 0.001)} -30) scale(${s})`}>
+            <g transform={`translate(0 ${full ? -card.h : -22})`}>
+              {full && <rect x={-card.w / 2} y={0} width={card.w} height={card.h} rx={7} fill="var(--surface)" stroke={color} strokeWidth={1.6} />}
+              <path d={`M${-card.w / 2},22 L${-card.w / 2},7 Q${-card.w / 2},0 ${-card.w / 2 + 7},0 L${card.w / 2 - 7},0 Q${card.w / 2},0 ${card.w / 2},7 L${card.w / 2},22 Z`} fill={color} />
+              <text x={-card.w / 2 + 10} y="15" fontSize="11.5" fontWeight="700" fill={fg} style={{ letterSpacing: "0.05em" }}>{pkt.label}</text>
+              {card.secret && <g transform={`translate(${card.w / 2 - 20} 5)`} fill="none" stroke={fg} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3.2 6V4.2a3.4 3.4 0 0 1 6.8 0V6" /><rect x="1.6" y="6" width="10" height="7.2" rx="1.6" fill={fg} /></g>}
+              {full && card.lines.map((l, i) => <text key={i} x={-card.w / 2 + 10} y={22 + 18 + i * 14} fontSize="10.5" fill={i === 2 ? "var(--ink)" : "var(--muted)"} fontWeight={i === 0 ? 600 : 400} className="font-mono">{l}</text>)}
+              {full && card.segs.map((g, i) => (
+                <g key={i}>
+                  <rect x={-card.w / 2 + 10 + g.x} y={card.h - 15} width={Math.max(2, g.w - 1.5)} height={9} rx={2} fill={`color-mix(in srgb, ${color} ${14 + i * 14}%, var(--surface))`} stroke={color} strokeWidth={0.6} />
+                  {g.w > 30 && <text x={-card.w / 2 + 10 + g.x + (g.w - 1.5) / 2} y={card.h - 8} textAnchor="middle" fontSize="7" fontWeight="600" fill="var(--ink)">{g.name}</text>}
+                </g>
+              ))}
+            </g>
+          </g>
         </g>
       )}
+    </g>
+  );
+}
+
+/** A short word on a device for what it is doing right now: SYN-SENT, port blocked, tunnel up. */
+function StateChip({ chip, y, s, nx, view }: { chip: Chip; y: number; s: number; nx: number; view: { x: number; w: number } }) {
+  const w = 18 + chip.text.length * 6.6, c = TONE_VAR[chip.tone ?? "none"];
+  return (
+    <g transform={`translate(${slide(nx, (w / 2) * s + 6, view)} ${y}) scale(${s})`}>
+      <rect x={-w / 2} y={-10} width={w} height={20} rx={10} fill="var(--surface)" stroke={c} strokeWidth={1.5} />
+      <circle cx={-w / 2 + 9} cy={0} r={3} fill={c} />
+      <text x={-w / 2 + 17} y={4} fontSize="10.5" fontWeight="650" fill="var(--ink)" className="font-mono">{chip.text}</text>
+    </g>
+  );
+}
+
+/** A small table of something the device keeps: a cache, a NAT mapping, a key store. */
+function TableCard({ data, y, s, nx, view }: { data: TableData; y: number; s: number; nx: number; view: { x: number; w: number } }) {
+  const kw = Math.max(...data.rows.map(([k]) => k.length)) * 6.3 + 8, vw = Math.max(...data.rows.map(([, v]) => v.length)) * 6.3;
+  const w = Math.max(132, 22 + kw + vw, 14 + data.title.length * 6.8), h = 24 + data.rows.length * 15 + 4;
+  return (
+    <g transform={`translate(${slide(nx, (w / 2) * s + 6, view)} ${y}) scale(${s})`}>
+      <rect x={-w / 2} y={0} width={w} height={h} rx={6} fill="var(--surface)" stroke="var(--line)" strokeWidth={1.3} />
+      <path d={`M${-w / 2},20 L${-w / 2},6 Q${-w / 2},0 ${-w / 2 + 6},0 L${w / 2 - 6},0 Q${w / 2},0 ${w / 2},6 L${w / 2},20 Z`} fill="var(--surface2)" />
+      <text x={-w / 2 + 8} y={14} fontSize="10.5" fontWeight="700" fill="var(--ink)">{data.title}</text>
+      {data.rows.map(([k, v, tone], i) => (
+        <g key={`${k}${i}`}>
+          <text x={-w / 2 + 8} y={36 + i * 15} fontSize="10" fill="var(--muted)" className="font-mono">{k}</text>
+          <text x={-w / 2 + 8 + kw} y={36 + i * 15} fontSize="10" fontWeight={tone ? 650 : 400} fill={tone ? TONE_VAR[tone] : "var(--ink)"} className="font-mono">{v}</text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function TtlChip({ text, bad, y, s, nx, view }: { text: string; bad: boolean; y: number; s: number; nx: number; view: { x: number; w: number } }) {
+  const w = 16 + text.length * 6.4, c = bad ? "var(--crit)" : "var(--muted)";
+  return (
+    <g transform={`translate(${slide(nx, (w / 2) * s + 6, view)} ${y}) scale(${s})`}>
+      <rect x={-w / 2} y={-9} width={w} height={18} rx={4} fill="var(--surface)" stroke={c} strokeWidth={1.3} />
+      <text x={0} y={4} textAnchor="middle" fontSize="10" fontWeight="650" fill={bad ? "var(--crit)" : "var(--ink)"} className="font-mono">{text}</text>
+    </g>
+  );
+}
+
+/** The time-to-live a packet carries, as each router it has reached sees it: one lower at every router, and gone at zero. Read from the packet's own IPv4 header. */
+function ttlChips(pkt: Pkt, routes: PNode[][], progress: number): Map<string, { text: string; bad: boolean }> {
+  const out = new Map<string, { text: string; bad: boolean }>();
+  const ip = pkt.layers.find((l) => l.name === "IPv4"), field = ip?.fields.find((f) => f.name === "Time to live");
+  const start = Number(field?.value);
+  if (!field || Number.isNaN(start)) return out;
+  for (const r of routes) {
+    const pts = r.map((n) => ({ x: n.x, y: n.y })), stop = stopDistance(pkt, r), d = EDGE + (stop - EDGE) * clamp(progress);
+    out.set(r[0].id, { text: `TTL ${start}`, bad: false });
+    let hops = 0;
+    r.forEach((n, i) => {
+      if (i === 0 || !ROUTERS.has(n.kind)) return;
+      const dn = distToNode(pts, n);
+      if (dn < 0 || d < dn - EDGE - 1) return;
+      hops += 1;
+      const left = start - hops;
+      out.set(n.id, left <= 0 ? { text: "TTL 0: dropped", bad: true } : { text: `TTL ${left}`, bad: false });
+    });
+  }
+  return out;
+}
+
+/** What to call the link a packet is on: the transport and ports when it has them, otherwise the protocol. */
+function linkText(pkt: Pkt): string {
+  const l4 = pkt.layers.find((l) => l.name === "TCP" || l.name === "UDP");
+  if (l4) { const sp = l4.fields.find((f) => f.name === "Source port")?.value, dp = l4.fields.find((f) => f.name === "Destination port")?.value; return `${l4.name} ${sp} → ${dp}`; }
+  if (pkt.layers.some((l) => l.name === "ESP")) return "ESP · IP protocol 50";
+  if (pkt.layers.some((l) => l.name === "ICMP")) return "ICMP";
+  return pkt.proto;
+}
+
+/** A small pill on the link a packet is crossing, saying what runs over it: UDP 53211 → 53, TCP 51514 → 80. */
+function LinkLabel({ pkt, pts, nodes, s }: { pkt: Pkt; pts: Pt[]; nodes: PNode[]; s: number }) {
+  if (pts.length < 2 || nodes.length < 2) return null;
+  const ls = segLens(pts), k = ls.indexOf(Math.max(...ls)), a = pts[k], b = pts[k + 1];
+  const text = linkText(pkt), w = 16 + text.length * 6.4;
+  return (
+    <g transform={`translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + 22}) scale(${s})`} aria-hidden>
+      <rect x={-w / 2} y={-9} width={w} height={18} rx={9} fill="var(--surface)" stroke={TONE[pkt.tone]} strokeWidth={1.3} />
+      <text textAnchor="middle" y="4" fontSize="10" fontWeight="600" fill="var(--ink)" className="font-mono">{text}</text>
     </g>
   );
 }

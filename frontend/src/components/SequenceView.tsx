@@ -37,13 +37,15 @@ export function layoutSequence(proto: Protocol, flat: { p: Pkt; si: number }[], 
   return { ids, xs, width: w, height: y + 22, arrows, steps };
 }
 
-export interface SeqProps { proto: Protocol; flat: { p: Pkt; si: number }[]; mref: MutableRefObject<Playback>; sel: number | null; onSelect: (i: number) => void; still: boolean }
+export interface SeqProps { onHeight?: (h: number) => void; proto: Protocol; flat: { p: Pkt; si: number }[]; mref: MutableRefObject<Playback>; sel: number | null; onSelect: (i: number) => void; still: boolean }
 
-export function SequenceView({ proto, flat, mref, sel, onSelect, still }: SeqProps) {
+export function SequenceView({ proto, flat, mref, sel, onSelect, still, onHeight }: SeqProps) {
   const [, tick] = useReducer((x: number) => x + 1, 0);
   const box = useRef<HTMLDivElement>(null);
   const [cw, setCw] = useState(640);
+  const reportHeight = useRef(onHeight); reportHeight.current = onHeight;
   const lay = useMemo(() => layoutSequence(proto, flat, cw), [proto, flat, cw]);
+  useEffect(() => { reportHeight.current?.(lay.height); }, [lay.height]);
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -74,7 +76,7 @@ export function SequenceView({ proto, flat, mref, sel, onSelect, still }: SeqPro
   const { pos, t } = mref.current;
   const W = lay.width, H = lay.height;
   return (
-    <section ref={box} className="relative h-[min(26rem,60vh)] overflow-auto" tabIndex={0} aria-label="Sequence diagram: one arrow per packet, time runs downward">
+    <section ref={box} className="relative h-full overflow-y-auto" style={{ overflowX: lay.width > cw + 1 ? "auto" : "hidden" }} tabIndex={0} aria-label="Sequence diagram: one arrow per packet, time runs downward">
       <svg viewBox={`0 0 ${W} ${HEAD}`} width={W} height={HEAD} className="block min-w-full sticky top-0 z-10 bg-surface" style={{ minWidth: W }} aria-hidden>
         <rect width={W} height={HEAD} fill="var(--surface)" />
         {lay.ids.map((id, k) => {

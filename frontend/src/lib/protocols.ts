@@ -1,5 +1,7 @@
 import { arpFrame, ascii, BROADCAST, ccs, clientHello, dns, filler, frameBytes, icmpFrame, type Layer, optSack, OPT_SYN, sealed, serverHello, textLayer, udpFrame, } from "./wire";
+import { annotate } from "./protocoldetails";
 import { SECURITY } from "./protocols2";
+import { ATTACKS } from "./protocols3";
 import { back, Conn, frameLen, GW, htmlBody, ids, lorem, LAP, mk, out, PRN, ROGUE, SRV, type Built, type Pkt, type PStep, type Protocol, type PTone } from "./protocolkit";
 export type { Pkt, PNode, PStep, Protocol, PTone } from "./protocolkit";
 export { frameLen };
@@ -217,4 +219,4 @@ function icmpLesson(): Protocol {
   };
 }
 
-export const PROTOCOLS: Protocol[] = [arpLesson(), icmpLesson(), tcpLesson(), dnsLesson(), httpLesson(), tlsLesson(), ...SECURITY];
+export const PROTOCOLS: Protocol[] = annotate([arpLesson(), icmpLesson(), tcpLesson(), dnsLesson(), httpLesson(), tlsLesson(), ...SECURITY, ...ATTACKS]);
