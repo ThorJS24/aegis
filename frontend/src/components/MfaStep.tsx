@@ -1,3 +1,4 @@
+import { CodeTimer } from "./CodeTimer";
 import { Check, ChevronLeft, KeyRound, LifeBuoy, Mail, MessageSquare, Smartphone, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, get, post, setCsrf } from "../lib/api";
@@ -7,7 +8,7 @@ import { Button, cx, Input, useToast } from "./ui";
 export interface MfaInfo { methods: string[]; risk?: { level: string; reasons: string[] }; remember_days?: number; email_to?: string; phone_to?: string }
 type Method = "totp" | "email" | "sms" | "push" | "backup";
 const LABEL: Record<Method, { text: string; icon: ReactNode }> = {
-  totp: { text: "Authenticator", icon: <KeyRound size={14} /> }, email: { text: "E-mail", icon: <Mail size={14} /> }, sms: { text: "Text message", icon: <MessageSquare size={14} /> },
+  totp: { text: "Authenticator", icon: <KeyRound size={14} /> }, email: { text: "E-mail", icon: <Mail size={14} /> }, sms: { text: "Phone or Telegram", icon: <MessageSquare size={14} /> },
   push: { text: "Other device", icon: <Smartphone size={14} /> }, backup: { text: "Recovery code", icon: <LifeBuoy size={14} /> },
 };
 
@@ -56,10 +57,10 @@ export function MfaStep({ info, onBack, onAuthed }: { info: MfaInfo; onBack: () 
   useEffect(() => { if (!sent || sent.wait <= 0) return; const t = setTimeout(() => setSent({ ...sent, wait: sent.wait - 1 }), 1000); return () => clearTimeout(t); }, [sent]);
 
   /* phone number */
-  const [sentSms, setSentSms] = useState<{ to: string; wait: number; route: string } | null>(null);
+  const [sentSms, setSentSms] = useState<{ to: string; wait: number; route: string; expires: number } | null>(null);
   const sendText = async () => {
     setBusy(true); setError("");
-    try { const r = await post<{ sent_to: string; resend_after: number; route: string }>("/api/auth/mfa/sms/send"); setSentSms({ to: r.sent_to, wait: r.resend_after, route: r.route }); }
+    try { const r = await post<{ sent_to: string; resend_after: number; route: string; expires_in: number }>("/api/auth/mfa/sms/send"); setSentSms({ to: r.sent_to, wait: r.resend_after, route: r.route, expires: Date.now() / 1000 + r.expires_in }); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   useEffect(() => { if (!sentSms || sentSms.wait <= 0) return; const t = setTimeout(() => setSentSms({ ...sentSms, wait: sentSms.wait - 1 }), 1000); return () => clearTimeout(t); }, [sentSms]);
@@ -142,7 +143,7 @@ export function MfaStep({ info, onBack, onAuthed }: { info: MfaInfo; onBack: () 
         {method === "sms" && (
           <div className="space-y-3">
             {!sentSms ? (<><p className="text-sm text-muted">We will send a 6-digit code to {info.phone_to || "your phone"}.</p><Button variant="primary" className="w-full" loading={busy} icon={<MessageSquare size={14} />} onClick={sendText}>Text me a code</Button></>) : (
-              <><p className="text-sm text-muted" role="status">Code sent to <span className="text-ink font-medium">{sentSms.to}</span>{sentSms.route === "telegram" ? " on Telegram" : sentSms.route === "callmebot" ? " on WhatsApp" : sentSms.route === "demo" ? " (demo mode: an administrator reads it in Settings, Sign-in policy)" : ""}. It lasts a few minutes and works once.</p><SixDigits onComplete={(c) => verify(c, "sms")} busy={busy} />
+              <><p className="text-sm text-muted" role="status">Code sent to <span className="text-ink font-medium">{sentSms.to}</span>{sentSms.route === "telegram" ? " on Telegram" : sentSms.route === "callmebot" ? " on WhatsApp" : sentSms.route === "demo" ? " (demo mode: an administrator reads it in Settings, Sign-in policy)" : ""}. It lasts a few minutes and works once.</p><CodeTimer expires={sentSms.expires} /><SixDigits onComplete={(c) => verify(c, "sms")} busy={busy} />
                 <button type="button" disabled={sentSms.wait > 0 || busy} onClick={sendText} className="text-sm text-brand hover:underline disabled:text-muted disabled:no-underline">{sentSms.wait > 0 ? `Send again in ${sentSms.wait}s` : "Send a new code"}</button></>
             )}
           </div>

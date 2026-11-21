@@ -54,6 +54,9 @@ async def lifespan(app: FastAPI):
         from . import maintenance
 
         maintenance.start()
+    from . import tgbot
+
+    tgbot.start()  # answers the Telegram bot's buttons and commands while a Telegram route is set up
     shield.start_gauge_flusher()  # with Redis, publishes this worker's counters once a second for the Tech stack page
     if has_users:  # the simulator starts at setup on a fresh install
         siem.start_background()

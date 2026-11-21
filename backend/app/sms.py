@@ -12,6 +12,7 @@ refuse or limit it). So this module does not pretend there is one answer. It off
 A phone number is a weaker factor than an authenticator app or a passkey (numbers can be taken over by a SIM swap), and the policy says so.
 Secrets (bot token, API keys) are sealed with AES-256-GCM like the SMTP password, and are never sent back to the browser or written to the audit log.
 """
+import html
 import json
 import logging
 import re
@@ -30,6 +31,7 @@ PROVIDERS = ("demo", "telegram", "callmebot", "twilio", "http")
 DEFAULTS = {"provider": "demo", "default_region": "IN", "telegram_token": "", "callmebot_key": "", "twilio_sid": "", "twilio_token": "", "twilio_from": "", "http_url": "", "http_method": "POST",
             "http_body": "phone={to}&message={text}&key={key}", "http_headers": "", "http_key": ""}
 SECRETS = ("telegram_token", "callmebot_key", "twilio_token", "http_key")
+POLLER = {"on": False}  # True while the background bot is running, so nothing else reads Telegram updates
 log = logging.getLogger("aegis.sms")
 
 
@@ -105,6 +107,8 @@ def normalize(number: str, region: str | None = None) -> str:
 
 
 def mask(number: str) -> str:
+    if number.startswith("tg:"):
+        return "Telegram"
     return f"{number[:3]}••••{number[-3:]}" if len(number) > 6 else number
 
 
@@ -182,17 +186,12 @@ def _json(text: str) -> dict:
         return {}
 
 
-def _tg_say(token: str, chat_id, text: str, markup: dict) -> None:
-    """Best effort: a reply that fails must never stop the sign-in."""
-    try:
-        _call(urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", method="POST",
-                                     data=urllib.parse.urlencode({"chat_id": chat_id, "text": text, "reply_markup": json.dumps(markup)}).encode()))
-    except Exception:
-        pass
-
-
 def _telegram_contacts(conn, token: str) -> None:
-    """Learn which chat belongs to which phone number: a person who shares their own contact with the bot proves the number is theirs (Telegram only allows sharing your own)."""
+    """Pick up any waiting Telegram messages (contact shares, link tokens, button taps). The background bot does this all the time; this is the fallback for a server where it is not running."""
+    if POLLER["on"]:
+        return
+    from . import tgbot
+
     off = conn.execute("SELECT value FROM settings WHERE key='sms_tg_offset'").fetchone()
     status, body = _call(urllib.request.Request(f"https://api.telegram.org/bot{token}/getUpdates?timeout=0&offset={int(off['value']) if off else 0}"))
     data = _json(body)
@@ -201,40 +200,43 @@ def _telegram_contacts(conn, token: str) -> None:
     last = None
     for u in data.get("result", []):
         last = u["update_id"]
-        m = u.get("message") or {}
-        c = m.get("contact")
-        if c and c.get("user_id") and c["user_id"] == (m.get("from") or {}).get("id"):
-            num = "+" + re.sub(r"\D", "", c.get("phone_number", ""))
-            conn.execute("INSERT OR REPLACE INTO tg_contacts (phone, chat_id, created) VALUES (?,?,?)", (num, str(m["chat"]["id"]), time.time()))
-            _tg_say(token, m["chat"]["id"], f"Linked {num}. Go back to Aegis and ask for the code again.", {"remove_keyboard": True})
-        elif not c and (m.get("text") or "").startswith("/start") and m.get("chat"):  # Start alone shows no button, so offer one
-            _tg_say(token, m["chat"]["id"], "To send you sign-in codes I need your phone number. Tap the button below. Telegram only shares your own number.",
-                    {"keyboard": [[{"text": "Share my phone number", "request_contact": True}]], "resize_keyboard": True, "one_time_keyboard": True})
+        try:
+            tgbot.handle(conn, token, u)
+        except Exception:
+            log.warning("telegram update failed")
     if last is not None:
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('sms_tg_offset', ?)", (str(last + 1),))
     conn.commit()
 
 
-def send(conn, to: str, text: str) -> str:
+def send(conn, to: str, text, user_id: int | None = None) -> str:
     """Deliver one message. Returns the provider's name. Raises SmsError with a reason that is safe to show: never a key, never the message."""
     cfg = load(conn)
     p = cfg["provider"]
     if p == "demo":
-        conn.execute("INSERT INTO sms_demo (created, to_number, body) VALUES (?,?,?)", (time.time(), to, text))
+        conn.execute("INSERT INTO sms_demo (created, to_number, body) VALUES (?,?,?)", (time.time(), to, str(text)))
         conn.execute("DELETE FROM sms_demo WHERE id NOT IN (SELECT id FROM sms_demo ORDER BY id DESC LIMIT 20)")
         conn.commit()
         return "demo"
     if p == "telegram":
         token = _secret(cfg, "telegram_token")
         _telegram_contacts(conn, token)
-        row = conn.execute("SELECT chat_id FROM tg_contacts WHERE phone=?", (to,)).fetchone()
+        row = (conn.execute("SELECT chat_id FROM tg_links WHERE user_id=?", (user_id,)).fetchone() if user_id else None) or conn.execute("SELECT chat_id FROM tg_contacts WHERE phone=?", (to,)).fetchone()
         if not row:
             raise SmsError("This number has not been linked to the Telegram bot yet. Open the bot, press Start, tap the “Share my phone number” button it shows, then ask for the code again.", 409)
-        body = urllib.parse.urlencode({"chat_id": row["chat_id"], "text": text}).encode()
-        status, resp = _call(urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=body, method="POST"))
+        fields = {"chat_id": row["chat_id"], "text": getattr(text, "plain", text)}
+        if hasattr(text, "html"):  # a composed message has a Telegram layout: bold title, tap-to-copy code
+            fields.update({"text": text.html, "parse_mode": "HTML", "link_preview_options": '{"is_disabled":true}'})
+        status, resp = _call(urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=urllib.parse.urlencode(fields).encode(), method="POST"))
+        if (status != 200 or not _json(resp).get("ok")) and hasattr(text, "html"):  # never lose a code over a formatting problem: send it plain
+            fields = {"chat_id": row["chat_id"], "text": text.plain}
+            status, resp = _call(urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=urllib.parse.urlencode(fields).encode(), method="POST"))
         if status != 200 or not _json(resp).get("ok"):
             raise SmsError("Telegram would not deliver the message.")
         return "telegram"
+    text = str(text)  # every other route carries plain text
+    if to.startswith("tg:"):
+        raise SmsError("This account receives codes on Telegram, but the delivery route is no longer Telegram. Ask an administrator, or add a phone number.")
     if p == "callmebot":
         q = urllib.parse.urlencode({"phone": to, "text": text, "apikey": _secret(cfg, "callmebot_key")})
         status, resp = _call(urllib.request.Request(f"https://api.callmebot.com/whatsapp.php?{q}"))

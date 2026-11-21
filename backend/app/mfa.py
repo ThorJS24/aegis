@@ -16,7 +16,7 @@ import secrets
 import threading
 import time
 
-from . import audit, config, crypto, db, mailtpl, notify, sms
+from . import audit, config, crypto, db, mailtpl, notify, sms, smsfmt
 
 STRENGTH = {"none": 0, "weak": 1, "strong": 2, "phishing_resistant": 3}
 STRENGTH_LABEL = {0: "none", 1: "weak", 2: "strong", 3: "phishing-resistant"}
@@ -249,6 +249,9 @@ def check_code(conn, user, kind: str, code: str, sid_hash: str | None = None) ->
 
 
 # ------------------------------------------------------------------ phone codes
+SMS_TTL = 5 * 60  # a phone code is short-lived: five minutes, one use
+
+
 def send_sms_code(conn, user, kind: str, sid_hash: str, ctx: dict) -> dict:
     """The same six-digit code as the e-mail one (hash stored, five tries, short life, limited asking), delivered to a phone by whichever route the administrator chose.
     kind: 'sms' (a sign-in step) or 'verify_phone' (proving the number belongs to this person)."""
@@ -266,14 +269,14 @@ def send_sms_code(conn, user, kind: str, sid_hash: str, ctx: dict) -> dict:
         raise MfaError(f"A code was just sent. Wait {int(30 - (now - same[0]['created'])) + 1} seconds before asking for another.", 429)
     if len(recent) >= 5:
         raise MfaError("Too many codes were requested in the last 15 minutes. Wait a while, or use another method.", 429)
-    ttl = 10 * 60
+    ttl = SMS_TTL
     conn.execute("UPDATE mfa_challenges SET status='expired' WHERE user_id=? AND kind=? AND status='pending'", (user["id"], kind))
     cid, code = secrets.token_urlsafe(12), f"{secrets.randbelow(10 ** 6):06d}"
     conn.execute("INSERT INTO mfa_challenges (id, user_id, kind, sid_hash, secret, status, created, expires, ip, ua) VALUES (?,?,?,?,?,'pending',?,?,?,?)",
                  (cid, user["id"], kind, sid_hash, _hash(cid, code), now, now + ttl, ctx.get("ip", ""), ctx.get("ua", "")))
     conn.commit()
     try:
-        route = sms.send(conn, user["mfa_phone"], f"Aegis code: {code}. It works for {ttl // 60} minutes. If you did not ask for it, ignore this message and tell your administrator.")
+        route = sms.send(conn, user["mfa_phone"], user_id=user["id"], text=smsfmt.code(code, ttl, ctx.get("ip", ""), "sign-in" if kind == "sms" else "phone confirmation"))
     except sms.SmsError as e:  # the reason, never the key and never the code
         conn.execute("UPDATE mfa_challenges SET status='expired' WHERE id=?", (cid,))
         conn.commit()
@@ -304,6 +307,9 @@ def start_push(conn, user, sid_hash: str, ip: str, ua: str) -> dict:
                  (cid, user["id"], sid_hash, number, now, now + PUSH_TTL, ip, ua))
     conn.commit()
     audit.log("auth.push_requested", "info", f"approval requested from {ip}", _actor(user), ip, conn=conn)
+    from . import tgbot  # imported here: the bot module uses this one
+
+    tgbot.push_request(user["id"], cid)
     return {"id": cid, "number": number, "expires_in": PUSH_TTL}
 
 
@@ -414,6 +420,10 @@ def record(conn, user_id: int, ip: str, ua: str, risk: dict | None, outcome: str
     risk = risk or {"score": 0, "reasons": [], "device": ""}
     conn.execute("INSERT INTO login_history (user_id, ts, ip, net, device, ua, risk, reasons, outcome, method) VALUES (?,?,?,?,?,?,?,?,?,?)",
                  (user_id, _now(), ip, net_of(ip), risk.get("device", ""), (ua or "")[:200], risk["score"], json.dumps(risk["reasons"]), outcome, method))
+    if outcome in ("success", "trusted"):
+        from . import tgbot
+
+        tgbot.login_alert(user_id, ip, ua)
     conn.execute("DELETE FROM login_history WHERE user_id=? AND id NOT IN (SELECT id FROM login_history WHERE user_id=? ORDER BY ts DESC LIMIT 200)", (user_id, user_id))
     conn.commit()
 

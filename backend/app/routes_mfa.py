@@ -5,7 +5,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from . import audit, config, crypto, db, mfa, notify, security, sms
+from . import audit, config, crypto, db, mfa, notify, security, sms, smsfmt, tgbot
 from .routes_data import _reauth
 from .security import actor, ip_of, require
 
@@ -80,6 +80,46 @@ def recovery_status(request: Request, conn=Depends(db.get_conn)):
 
 
 # --------------------------------------------------------------- the signed-in user's own methods
+def _code_expiry(conn, uid: int) -> float:
+    """When the newest phone code still waiting for an answer stops working (0 when none), so the page can count down."""
+    row = conn.execute("SELECT expires FROM mfa_challenges WHERE user_id=? AND kind='verify_phone' AND status='pending' AND expires > ? ORDER BY created DESC LIMIT 1", (uid, time.time())).fetchone()
+    return row["expires"] if row else 0
+
+
+class LinkIn(BaseModel):
+    password: str = Field(default="", max_length=200)
+
+
+@router.post("/auth/telegram/link")
+def telegram_link(body: LinkIn, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    """A one-time link that opens the bot and ties that chat to this account. The password is asked again, because a link is a way into the account."""
+    _reauth(conn, user, body.password)
+    return _guard(lambda: tgbot.make_link(conn, user))
+
+
+@router.get("/auth/telegram/status")
+def telegram_status(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    return tgbot.status(conn, user["id"])
+
+
+@router.delete("/auth/telegram")
+def telegram_unlink(request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    tgbot.unlink(conn, user["id"])
+    audit.log("auth.telegram_unlinked", "medium", "Telegram disconnected", actor(user), ip_of(request), conn=conn)
+    return {"ok": True}
+
+
+class AlertsIn(BaseModel):
+    enabled: bool
+
+
+@router.put("/auth/telegram/alerts")
+def telegram_alerts(body: AlertsIn, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    conn.execute("UPDATE users SET tg_alerts=? WHERE id=?", (int(body.enabled), user["id"]))
+    conn.commit()
+    return {"ok": True}
+
+
 @router.get("/auth/mfa/methods")
 def my_methods(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     pol = mfa.policy(conn)
@@ -88,7 +128,7 @@ def my_methods(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     devices = db.rows(conn, "SELECT id, label, ip, created, last_used, expires FROM trusted_devices WHERE user_id=? AND expires > ? ORDER BY last_used DESC", (user["id"], now))
     return {"enrolled": mfa.enrolled(conn, fresh), "usable": mfa.usable(pol, mfa.enrolled(conn, fresh)), "strength": mfa.STRENGTH_LABEL[mfa.strength(conn, fresh, pol)],
             "required": mfa.STRENGTH_LABEL[mfa.required(pol, fresh["role"])], "email": fresh["email"], "email_verified": bool(fresh["email_verified"]), "email_mfa": bool(fresh["email_mfa"]),
-            "push_enabled": bool(fresh["push_enabled"]), "phone": sms.mask(fresh["mfa_phone"]) if fresh["mfa_phone"] else "", "phone_verified": bool(fresh["phone_verified"]), "sms_mfa": bool(fresh["sms_mfa"]), "sms_ready": sms.ready(sms.load(conn)), "sms_route": sms.load(conn)["provider"], "smtp_ready": mfa.smtp_ready(conn), "remember_days": pol["remember_days"], "methods": mfa.METHODS, "allowed": pol["allowed"],
+            "push_enabled": bool(fresh["push_enabled"]), "phone": sms.mask(fresh["mfa_phone"]) if fresh["mfa_phone"] else "", "phone_verified": bool(fresh["phone_verified"]), "phone_code_expires": _code_expiry(conn, user["id"]), "telegram": {**tgbot.status(conn, user["id"]), "alerts": bool(fresh["tg_alerts"])}, "sms_mfa": bool(fresh["sms_mfa"]), "sms_ready": sms.ready(sms.load(conn)), "sms_route": sms.load(conn)["provider"], "smtp_ready": mfa.smtp_ready(conn), "remember_days": pol["remember_days"], "methods": mfa.METHODS, "allowed": pol["allowed"],
             "trusted_devices": devices, "history": mfa.history(conn, user["id"])}
 
 
@@ -194,7 +234,7 @@ def resend_phone(request: Request, user=Depends(require("viewer")), conn=Depends
 def verify_phone(body: CodeBody, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
     if not mfa.check_code(conn, fresh, "verify_phone", body.code):
-        raise HTTPException(422, "That code is wrong or has expired. Ask for a new one.")
+        raise HTTPException(422, "That code is wrong, or it has expired (codes last five minutes). Ask for a new one.")
     conn.execute("UPDATE users SET phone_verified=1 WHERE id=?", (user["id"],))
     conn.commit()
     audit.log("auth.phone_verified", "info", f"{sms.mask(fresh['mfa_phone'])} confirmed", actor(user), ip_of(request), conn=conn)
@@ -253,7 +293,7 @@ class SmsTest(BaseModel):
 def sms_test(body: SmsTest, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
     try:
         number = sms.normalize(body.phone, _region(conn, body.region))
-        route = sms.send(conn, number, "Aegis test message: phone codes are working.")
+        route = sms.send(conn, number, smsfmt.test())
     except ValueError as e:
         raise HTTPException(422, str(e))
     except sms.SmsError as e:

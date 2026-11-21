@@ -185,7 +185,7 @@ class Phone(Base):
         r = self.client.post("/api/auth/mfa/sms/test", headers=self.h, json={"phone": "+91 98765 43210"})
         self.assertEqual(r.status_code, 200, r.text)
         inbox = self.client.get("/api/auth/mfa/sms/config", headers=self.h).json()["demo_inbox"]
-        self.assertTrue(inbox and "test message" in inbox[0]["body"])
+        self.assertTrue(inbox and "test message" in inbox[0]["body"].lower())
 
     # ------------------------------------------------------------ the delivery routes, with the network replaced
     def with_network(self, handler):
@@ -304,3 +304,159 @@ class Phone(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Format(unittest.TestCase):
+    def test_code_message_leads_with_the_code_and_is_plain_ascii(self):
+        from app import smsfmt
+        m = smsfmt.code("123456", 600, "1.2.3.4")
+        self.assertTrue(m.plain.startswith("123456 is your Aegis sign-in code."))
+        self.assertIn("10 minutes", m.plain)
+        self.assertTrue(m.plain.isascii())
+
+    def test_telegram_layout_has_a_copyable_code_and_escapes_values(self):
+        from app import smsfmt
+        m = smsfmt.alert("Odd <b>", "a & b", "<1.2.3.4>")
+        self.assertNotIn("<1.2.3.4>", m.html)
+        self.assertIn("&lt;1.2.3.4&gt;", m.html)
+        self.assertIn("<code>654321</code>", smsfmt.code("654321", 300).html)
+
+    def test_origin_line_is_last_when_the_public_address_is_known(self):
+        from app import config, smsfmt
+        old = config.PUBLIC_URL
+        config.PUBLIC_URL = "https://aegis.example.org"
+        try:
+            self.assertTrue(smsfmt.code("111222", 600).plain.endswith("@aegis.example.org #111222"))
+        finally:
+            config.PUBLIC_URL = old
+
+
+class TelegramBot(Phone):
+    """The Telegram bot: one-time link, approvals with number matching, sessions, settings, and code expiry. The Bot API is mocked."""
+
+    def setUp(self):
+        super().setUp()
+        self.sent = []
+
+        def handler(req):
+            self.sent.append((req.full_url.rsplit("/", 1)[-1], dict(__import__("urllib.parse", fromlist=["x"]).parse_qsl((req.data or b"").decode()))))
+            return 200, json.dumps({"ok": True, "result": [] if "getUpdates" in req.full_url else {"username": "aegis_test_bot"}})
+        self.with_network(handler)
+        import urllib.request as ur
+        from app import tgbot
+        self._orig = (ur.urlopen,)
+        self.tgbot = tgbot
+        conn = db.connect()
+        sms.save(conn, {"provider": "telegram", "telegram_token": "123:abc"})
+        conn.execute("DELETE FROM tg_links")
+        conn.execute("DELETE FROM tg_link_tokens")
+        conn.commit()
+        conn.close()
+
+    def link(self, name):
+        c, _, h = self.session(name)
+        r = c.post("/api/auth/telegram/link", headers=h, json={"password": PW})
+        self.assertEqual(r.status_code, 200, r.text)
+        secret = r.json()["url"].split("start=")[1]
+        conn = db.connect()
+        chat = 5000 + sum(map(ord, name))
+        self.tgbot.handle(conn, "123:abc", {"update_id": 1, "message": {"chat": {"id": chat, "type": "private"}, "from": {"id": chat, "username": name}, "text": f"/start {secret}"}})
+        conn.close()
+        return c, h, chat, secret
+
+    def test_a_one_time_link_ties_the_chat_to_the_account_and_works_once(self):
+        self.make_user("kiran")
+        c, h, chat, secret = self.link("kiran")
+        st = c.get("/api/auth/telegram/status", headers=h).json()
+        self.assertTrue(st["linked"])
+        conn = db.connect()
+        self.tgbot.handle(conn, "123:abc", {"update_id": 2, "message": {"chat": {"id": 777, "type": "private"}, "from": {"id": 777}, "text": f"/start {secret}"}})
+        self.assertIsNone(conn.execute("SELECT 1 FROM tg_links WHERE chat_id='777'").fetchone(), "a used link cannot be used again")
+        conn.close()
+        r = c.post("/api/auth/telegram/link", headers=h, json={"password": "wrong"})
+        self.assertEqual(r.status_code, 403, "asking for a link needs the password")
+
+    def test_codes_go_to_the_linked_chat_without_a_phone_number(self):
+        self.make_user("meera")
+        c, h, chat, _ = self.link("meera")
+        self.assertEqual(c.put("/api/auth/mfa/sms", headers=h, json={"enabled": True}).status_code, 200)
+        c2, body, _ = self.session("meera")
+        self.assertIn("sms", body["methods"])
+        self.sent.clear()
+        self.assertEqual(c2.post("/api/auth/mfa/sms/send", headers=H).status_code, 200)
+        msg = [p for m, p in self.sent if m == "sendMessage" and p.get("chat_id") == str(chat)]
+        self.assertTrue(msg and "<code>" in msg[-1]["text"] and msg[-1].get("parse_mode") == "HTML")
+
+    def test_approving_from_telegram_needs_the_right_number(self):
+        self.make_user("nila")
+        c, h, chat, _ = self.link("nila")
+        self.assertEqual(c.put("/api/auth/mfa/push", headers=h, json={"enabled": True}).status_code, 200)
+        c2, body, _ = self.session("nila")
+        self.assertEqual(c2.post("/api/auth/mfa/push/start", headers=H).status_code, 200)
+        conn = db.connect()
+        row = conn.execute("SELECT id, number FROM mfa_challenges WHERE kind='push' AND status='pending' ORDER BY created DESC LIMIT 1").fetchone()
+        cb = lambda n, d: {"update_id": n, "callback_query": {"id": str(n), "data": d, "message": {"message_id": 1, "chat": {"id": chat}}}}  # noqa: E731
+        wrong = (row["number"] % 80) + 10
+        wrong = wrong if wrong != row["number"] else wrong + 1
+        self.tgbot.handle(conn, "123:abc", cb(10, f"ap:{row['id']}:{wrong}"))
+        self.assertEqual(conn.execute("SELECT status FROM mfa_challenges WHERE id=?", (row["id"],)).fetchone()["status"], "denied", "a wrong number refuses the sign-in")
+        conn.close()
+
+    def test_sessions_and_settings_from_telegram_and_a_stranger_chat_does_nothing(self):
+        self.make_user("omar")
+        c, h, chat, _ = self.link("omar")
+        self.session("omar")
+        conn = db.connect()
+        cb = lambda n, d, ch=chat: {"update_id": n, "callback_query": {"id": str(n), "data": d, "message": {"message_id": 1, "chat": {"id": ch}}}}  # noqa: E731
+        uid = conn.execute("SELECT id FROM users WHERE username='omar'").fetchone()["id"]
+        before = conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (uid,)).fetchone()[0]
+        self.tgbot.handle(conn, "123:abc", cb(20, "so", 424242))  # a chat that is not linked
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (uid,)).fetchone()[0], before)
+        self.tgbot.handle(conn, "123:abc", cb(21, "st:al"))
+        self.assertEqual(conn.execute("SELECT tg_alerts FROM users WHERE id=?", (uid,)).fetchone()[0], 0)
+        self.tgbot.handle(conn, "123:abc", cb(22, "so"))
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (uid,)).fetchone()[0], 0)
+        conn.close()
+
+    def test_the_background_bot_can_run_one_round(self):
+        """The poll loop swallows its own errors, so a wrong import would fail silently: run one round and check it registered the commands."""
+        import threading
+        calls = []
+        orig = self.tgbot.api
+        done = threading.Event()
+
+        def fake(token, method, **p):
+            calls.append(method)
+            if method == "getUpdates":
+                done.set()
+                raise SystemExit  # stop the loop after one round
+            return {"ok": True, "result": []}
+        self.tgbot.api = fake
+        self.addCleanup(setattr, self.tgbot, "api", orig)
+        t = threading.Thread(target=self.tgbot._run, daemon=True)
+        t.start()
+        self.assertTrue(done.wait(5), f"the loop never reached getUpdates: {calls}")
+        self.assertIn("setMyCommands", calls)
+
+    def test_a_phone_code_stops_working_after_five_minutes(self):
+        self.make_user("rhea")
+        conn = db.connect()
+        sms.save(conn, {"provider": "demo"})
+        conn.close()
+        c, _, h = self.session("rhea")
+        self.assertEqual(c.post("/api/auth/phone", headers=h, json={"phone": "+91 98765 43210", "password": PW}).status_code, 200)
+        exp = c.get("/api/auth/mfa/methods", headers=h).json()["phone_code_expires"]
+        import time
+        self.assertTrue(0 < exp - time.time() <= 300)
+        conn = db.connect()
+        conn.execute("UPDATE mfa_challenges SET expires=? WHERE kind='verify_phone'", (time.time() - 1,))
+        conn.commit()
+        conn.close()
+        r = c.post("/api/auth/phone/verify", headers=h, json={"code": self.last_code()})
+        self.assertEqual(r.status_code, 422)
+        self.assertIn("five minutes", r.json()["detail"])
+
+
+for _n in dir(Phone):  # TelegramBot borrows Phone's helpers; it must not rerun Phone's own tests
+    if _n.startswith("test_") and _n not in TelegramBot.__dict__:
+        setattr(TelegramBot, _n, None)
