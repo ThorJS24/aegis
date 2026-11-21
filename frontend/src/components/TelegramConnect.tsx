@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { del, get, post, put } from "../lib/api";
 import { CodeTimer } from "./CodeTimer";
 import type { MethodsState } from "./SignInMethods";
-import { Badge, Button, Input, Label, Toggle, useToast } from "./ui";
+import { Badge, Button, Toggle, useToast } from "./ui";
+import { ConfirmField } from "./ConfirmField";
 
 interface Pairing { url: string; bot: string; code: string; expires: number }
 
@@ -51,7 +52,7 @@ export function TelegramConnect({ m, refresh }: { m: MethodsState; refresh: () =
   if (!link) {
     return (
       <div className="pl-12 space-y-3 max-w-md">
-        <div><Label htmlFor="tg-pw" hint="a way into your account needs your password">Your password</Label><Input id="tg-pw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></div>
+        <ConfirmField id="tg-pw" label="Your password" hint="a way into your account needs your password" value={pw} onChange={(v) => setPw(v)} />
         <Button size="sm" variant="primary" icon={<Send size={14} />} loading={make.isPending} disabled={!pw} onClick={() => make.mutate()}>Connect Telegram</Button>
       </div>
     );

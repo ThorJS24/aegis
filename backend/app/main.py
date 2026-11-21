@@ -17,6 +17,7 @@ from .routes_brief import router as brief_router
 from .routes_data import router as data_router
 from .routes_grc import router as grc_router
 from .routes_live import router as live_router
+from .routes_confirm import router as confirm_router
 from .routes_identity import router as identity_router, sso_router
 from .routes_reg import router as reg_router
 from .routes_platform import router as platform_router
@@ -72,6 +73,7 @@ app.include_router(brief_router)
 app.include_router(more_router)
 app.include_router(grc_router)
 app.include_router(identity_router)
+app.include_router(confirm_router)
 app.include_router(sso_router)
 app.include_router(reg_router)
 app.include_router(platform_router)

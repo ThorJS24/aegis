@@ -9,7 +9,7 @@ import pyotp
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import audit, config, crypto, db, kb, mailtpl, mfa, notify, security, siem, sms
+from . import audit, config, confirmtoken, crypto, db, kb, mailtpl, mfa, notify, security, siem, sms
 from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -267,8 +267,9 @@ class PasswordIn(BaseModel):
 @router.post("/password")
 def change_password(body: PasswordIn, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
-    if security.check_password(conn, fresh, body.current, ip_of(request)) != "ok":
-        raise HTTPException(403, "Current password is incorrect.")
+    # the current password, or a token from /api/auth/confirm (passkey, authenticator or e-mail code): someone who cannot recall the old password can still prove it is them
+    if not confirmtoken.consume(conn, user["id"], body.current) and security.check_password(conn, fresh, body.current, ip_of(request)) != "ok":
+        raise HTTPException(403, "Confirmation failed. Confirm it is you again.")
     problems = security.password_problems(body.new, user["username"])
     if problems:
         raise HTTPException(422, "Password needs: " + ", ".join(problems) + ".")
@@ -292,8 +293,8 @@ def new_backup_codes(body: PasswordConfirm, request: Request, user=Depends(requi
     fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
     if not fresh["mfa_enabled"]:
         raise HTTPException(409, "Enable two-step verification first.")
-    if security.check_password(conn, fresh, body.password, ip_of(request)) != "ok":
-        raise HTTPException(403, "Password is incorrect.")
+    if not confirmtoken.consume(conn, user["id"], body.password) and security.check_password(conn, fresh, body.password, ip_of(request)) != "ok":
+        raise HTTPException(403, "Confirmation failed. Confirm it is you again.")
     audit.log("auth.backup_codes_regenerated", "medium", "new recovery codes issued", actor(user), ip_of(request), conn=conn)
     return {"backup_codes": security.generate_backup_codes(conn, user["id"])}
 

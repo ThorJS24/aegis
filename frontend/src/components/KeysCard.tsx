@@ -4,7 +4,8 @@ import { useState } from "react";
 import { get, post } from "../lib/api";
 import { dateTime } from "../lib/format";
 import type { Me } from "../lib/types";
-import { Badge, Button, Card, CardHeader, Input, Label, Modal, Skeleton, useToast } from "./ui";
+import { Badge, Button, Card, CardHeader, Modal, Skeleton, useToast } from "./ui";
+import { ConfirmField } from "./ConfirmField";
 
 interface Retired { id: string; values: number; removable: boolean }
 interface KeyRow {
@@ -87,7 +88,7 @@ export function KeysCard({ me }: { me: Me }) {
             {act?.kind === "reseal" && "Re-encrypts every sealed value and uploaded file that is still under an older key. Safe to run again."}
             {act?.kind === "remove" && "Deletes the retired key from disk. Backups made before the rotation can only be restored if they carry this key."}
           </p>
-          {!me.sso && <div><Label htmlFor="kc-pw">Your account password</Label><Input id="kc-pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} maxLength={200} autoFocus /></div>}
+          {!me.sso && <ConfirmField id="kc-pw" label="Your account password" value={pw} onChange={(v) => setPw(v)} autoFocus />}
           <div className="flex justify-end gap-2"><Button type="button" onClick={() => setAct(null)}>Cancel</Button><Button type="submit" variant="primary" loading={run.isPending} disabled={!me.sso && !pw}>{act ? WORDS[act.kind] : ""}</Button></div>
         </form>
       </Modal>

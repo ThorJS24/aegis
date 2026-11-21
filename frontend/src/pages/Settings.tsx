@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, KeyRound, Lock, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Toggle, useToast, GroupLabel } from "../components/ui";
+import { ConfirmField } from "../components/ConfirmField";
 import { Integrations } from "../components/Integrations";
 import { AiSettings } from "../components/AiSettings";
 import { ApiAccess, Webhooks } from "../components/ApiAccess";
@@ -122,7 +123,7 @@ function AuthSettings({ me }: { me: Me }) {
       <Card className="p-6">
         <h3 className="font-semibold">Change password</h3>
         <form onSubmit={(e) => { e.preventDefault(); change.mutate(); }} className="mt-4 space-y-4">
-          <div><Label htmlFor="a1">Current password</Label><Input id="a1" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" required /></div>
+          <ConfirmField id="a1" label="Current password" value={cur} onChange={(v) => setCur(v)} />
           <div><Label htmlFor="a2">New password</Label><Input id="a2" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required /></div>
           <ul className="grid sm:grid-cols-2 gap-1.5 text-sm">{RULES.map(([l, f]) => { const g = f(next, me.username); return <li key={l} className={cx("flex items-center gap-2", g ? "text-low" : "text-muted")}>{g ? <Check size={14} /> : <X size={14} className="opacity-40" />}{l}</li>; })}</ul>
           <Button type="submit" variant="primary" loading={change.isPending} disabled={!ok || !cur}>Change password</Button>
@@ -145,7 +146,7 @@ function AuthSettings({ me }: { me: Me }) {
       <Modal open={regen} onClose={() => setRegen(false)} title="Generate new recovery codes">
         <form onSubmit={(e) => { e.preventDefault(); gen.mutate(); }} className="space-y-4">
           <p className="text-sm text-muted">Your current codes stop working. Confirm with your password.</p>
-          <div><Label htmlFor="rp">Password</Label><Input id="rp" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required autoFocus /></div>
+          <ConfirmField id="rp" label="Password" value={pw} onChange={(v) => setPw(v)} autoFocus />
           <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setRegen(false)}>Cancel</Button><Button type="submit" variant="primary" loading={gen.isPending}>Generate</Button></div>
         </form>
       </Modal>

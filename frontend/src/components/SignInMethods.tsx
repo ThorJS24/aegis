@@ -7,6 +7,7 @@ import { CodeTimer } from "./CodeTimer";
 import { PhoneField, type PhoneReading } from "./PhoneField";
 import { TelegramConnect } from "./TelegramConnect";
 import { Badge, Button, Card, CardHeader, cx, Input, Label, SkeletonCard, Toggle, useToast } from "./ui";
+import { ConfirmField } from "./ConfirmField";
 
 export interface MethodsState {
   enrolled: string[]; usable: string[]; strength: string; required: string; email: string; email_verified: boolean; email_mfa: boolean; push_enabled: boolean; smtp_ready: boolean; phone: string; phone_verified: boolean; phone_code_expires: number; telegram: { linked: boolean; username: string; alerts: boolean }; sms_mfa: boolean; sms_ready: boolean; sms_route: string;
@@ -73,7 +74,7 @@ export function SignInMethods({ compact = false }: { compact?: boolean }) {
               <div className="pl-12 space-y-3 max-w-md">
                 {!pending && !asked ? (<>
                   <div><Label htmlFor="sm-e">E-mail address</Label><Input id="sm-e" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" /></div>
-                  <div><Label htmlFor="sm-p">Your password</Label><Input id="sm-p" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></div>
+                  <ConfirmField id="sm-p" label="Your password" value={pw} onChange={(v) => setPw(v)} />
                   <Button size="sm" variant="primary" loading={sendConfirm.isPending} disabled={!email.includes("@") || !pw} onClick={() => sendConfirm.mutate()}>Send a confirmation code</Button>
                 </>) : (<>
                   <p className="text-xs text-muted">We sent a 6-digit code to <span className="text-ink font-medium">{m.email || email}</span>.</p>
@@ -97,7 +98,7 @@ export function SignInMethods({ compact = false }: { compact?: boolean }) {
             {!tg && m.allowed.sms && m.sms_ready && (!m.phone || changing) && (
               <div className="pl-12 space-y-3 max-w-md">
                 <PhoneField id="sm-ph" label={m.phone ? "New phone number" : "Phone number"} value={phone} onChange={setPhone} region={region} onRegion={setRegion} onReading={setReading} />
-                <div><Label htmlFor="sm-php">Your password</Label><Input id="sm-php" type="password" value={phonePw} onChange={(e) => setPhonePw(e.target.value)} autoComplete="current-password" /></div>
+                <ConfirmField id="sm-php" label="Your password" value={phonePw} onChange={(v) => setPhonePw(v)} />
                 <div className="flex flex-wrap gap-2"><Button size="sm" variant="primary" loading={sendPhone.isPending} disabled={!reading?.valid || !phonePw} onClick={() => sendPhone.mutate()}>Send a confirmation code</Button>{changing && m.phone && <Button size="sm" variant="ghost" onClick={() => setChanging(false)}>Keep {m.phone}</Button>}</div>
                 {changing && m.phone_verified && <p className="text-xs text-muted">Changing the number turns phone codes off until the new one is confirmed.</p>}
               </div>

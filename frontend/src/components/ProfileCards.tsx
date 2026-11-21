@@ -5,6 +5,7 @@ import { del, get, post } from "../lib/api";
 import { ago } from "../lib/format";
 import type { Me } from "../lib/types";
 import { Badge, Button, Card, CardHeader, Input, Label, Modal, useToast } from "./ui";
+import { ConfirmField } from "./ConfirmField";
 
 type Session = { id: string; created: number; last_seen: number; ip: string; device: string; current: boolean; waiting_for_second_step: boolean };
 
@@ -69,7 +70,7 @@ export function YourDataCard({ me }: { me: Me }) {
       <Modal open={open} onClose={() => { setOpen(false); setPw(""); setConfirm(""); }} title="Close your account?" width={460}>
         <div className="space-y-4">
           <p className="text-sm text-muted leading-relaxed">You will be signed out everywhere and will not be able to sign in again unless an administrator restores the account within 30 days. Download your data first if you want a copy.</p>
-          <div><Label htmlFor="dl-p">Your password</Label><Input id="dl-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+          <ConfirmField id="dl-p" label="Your password" value={pw} onChange={(v) => setPw(v)} />
           <div><Label htmlFor="dl-c" hint={`type ${me.username}`}>Confirm your username</Label><Input id="dl-c" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" /></div>
           <div className="flex justify-end gap-2"><Button onClick={() => { setOpen(false); setPw(""); setConfirm(""); }}>Keep my account</Button>
             <Button variant="danger" loading={close.isPending} disabled={!pw || confirm.trim().toLowerCase() !== me.username.toLowerCase()} onClick={() => close.mutate()}>Close account</Button></div>

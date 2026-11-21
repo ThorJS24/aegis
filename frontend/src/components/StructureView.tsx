@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { del, get, post, put } from "../lib/api";
 import type { Me } from "../lib/types";
 import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, Select, Textarea, useToast } from "./ui";
+import { ConfirmField } from "./ConfirmField";
 
 export interface Unit { id: number; name: string; kind: string; parent_id: number | null; line: string; line_label: string; description: string; headcount: number; head_id: number | null; head: string; systems: string[]; members: { id: number; name: string; title: string; responsibilities: string[] }[]; nodes: { id: string; label: string; kind: string }[] }
 export interface Structure {
@@ -126,7 +127,7 @@ export function StructureView({ me }: { me: Me }) {
       <Modal open={resetting} onClose={() => { setResetting(false); setPw(""); }} title="Reset the structure?" width={440}>
         <div className="space-y-4">
           <p className="text-sm text-muted leading-relaxed">This replaces the structure with the template for a {KIND_WORD[data.kind] ?? "organisation"}. Everyone&apos;s unit and every system&apos;s owner is cleared first and then filled in by kind. Your password confirms it.</p>
-          <div><Label htmlFor="rs-p">Your password</Label><Input id="rs-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+          <ConfirmField id="rs-p" label="Your password" value={pw} onChange={(v) => setPw(v)} />
           <div className="flex justify-end gap-2"><Button onClick={() => { setResetting(false); setPw(""); }}>Cancel</Button><Button variant="danger" loading={reset.isPending} disabled={!pw} onClick={() => reset.mutate()}>Reset</Button></div>
         </div>
       </Modal>
