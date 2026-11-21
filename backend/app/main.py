@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -97,12 +98,30 @@ app.add_middleware(shield.Shield)
 
 @app.exception_handler(HTTPException)
 async def http_error(_, exc: HTTPException):
-    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=getattr(exc, "headers", None))  # keeps Retry-After and the like
+
+
+_FIELD = {"missing": "is required", "string_too_short": "is too short", "string_too_long": "is too long", "value_error": "is not valid", "int_parsing": "must be a whole number",
+          "float_parsing": "must be a number", "bool_parsing": "must be yes or no", "greater_than_equal": "is too small", "less_than_equal": "is too large", "literal_error": "is not one of the allowed choices",
+          "json_invalid": "is not valid JSON"}
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(_, exc: RequestValidationError):
+    """Say which field is wrong and why in plain words, instead of a list of internal error objects."""
+    parts = []
+    for e in exc.errors()[:6]:
+        loc = [str(x) for x in e.get("loc", ()) if x not in ("body", "query", "path")]
+        why = _FIELD.get(e.get("type", ""), (e.get("msg") or "is not valid").removeprefix("Value error, "))
+        parts.append(f"{loc[-1].replace('_', ' ')} {why}" if loc else why.capitalize())
+    return JSONResponse({"detail": "; ".join(parts) or "Some of what was sent is not valid."}, status_code=422)
 
 
 @app.exception_handler(Exception)
-async def server_error(_, exc: Exception):  # never leak stack traces
-    return JSONResponse({"detail": "Internal server error."}, status_code=500)
+async def server_error(request, exc: Exception):  # never leak stack traces, but give the person a reference the log can be searched for
+    ref = secrets.token_hex(4)
+    logging.getLogger("aegis").error("unhandled error ref=%s %s %s: %s", ref, request.method, request.url.path, type(exc).__name__, exc_info=exc)
+    return JSONResponse({"detail": f"Something went wrong on the server. Nothing you did caused it. Quote reference {ref} if it keeps happening.", "ref": ref}, status_code=500)
 
 
 if (config.DIST / "assets").exists():

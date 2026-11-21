@@ -3,8 +3,9 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import clsx from "clsx";
 import { animate, motion } from "motion/react";
 import { Info as InfoIcon, X } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { Toaster, toast as sonner } from "sonner";
+import { ask } from "./AskConfirm";
 
 export const cx = clsx;
 
@@ -94,7 +95,7 @@ export function Button({ variant = "outline", size = "md", loading, done, icon, 
   );
 }
 
-const field = "rounded-lg border border-line bg-surface px-3 text-sm placeholder:text-muted/70 transition-colors focus:border-brand outline-none";
+const field = "rounded-lg border border-line bg-surface px-3 text-sm placeholder:text-muted/70 transition-colors focus:border-brand outline-none focus-visible:ring-2 focus-visible:ring-brand/40";
 const width = (c?: string) => (c && /(^|\s)w-/.test(c) ? "" : "w-full"); // full width unless the caller sets one
 export function Input({ className, ...rest }: ComponentProps<"input">) { return <input className={cx(field, width(className), "h-9", className)} {...rest} />; }
 export function Textarea({ className, ...rest }: ComponentProps<"textarea">) { return <textarea className={cx(field, width(className), "py-2 min-h-20 resize-y", className)} {...rest} />; }
@@ -282,11 +283,31 @@ export function Drawer({ open, onClose, title, sub, children, width = 520 }: { o
 }
 
 export function Modal({ open, onClose, title, children, width = 480 }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; width?: number }) {
+  // If something was typed into the dialog, closing it by the backdrop, Escape or the X asks first, so a stray click does not throw the text away.
+  // Closing because the work was saved (the page turns `open` off itself) does not ask. Passwords and one-time codes are not "work" and are ignored.
+  const typed = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `open` is the trigger: each time the dialog opens it starts clean
+  useEffect(() => { typed.current = false; }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: BeforeUnloadEvent) => { if (typed.current) { e.preventDefault(); e.returnValue = ""; } };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [open]);
+  const track = (e: FormEvent) => {
+    const t = e.target as HTMLInputElement;
+    if (t.type === "password" || t.autocomplete === "one-time-code" || t.type === "checkbox" || t.type === "radio" || t.type === "search") return;
+    typed.current = (t.value ?? "").trim().length > 0 || typed.current;
+  };
+  const tryClose = async () => {
+    if (typed.current && !(await ask("You have started typing here. Close it and lose what you wrote?", { title: "Discard what you typed?", action: "Discard" }))) return;
+    onClose();
+  };
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) void tryClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="ov fixed inset-0 z-50 bg-black/55" />
-        <Dialog.Content aria-describedby={undefined} className="modal card fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-2rem)] p-6 max-h-[90vh] overflow-y-auto outline-none" style={{ maxWidth: width }}>
+        <Dialog.Content onInput={track} aria-describedby={undefined} className="modal card fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100vw-2rem)] p-6 max-h-[90vh] overflow-y-auto outline-none" style={{ maxWidth: width }}>
           <div className="flex items-center justify-between mb-4">
             <Dialog.Title className="text-lg font-semibold tracking-tight">{title}</Dialog.Title>
             <Dialog.Close aria-label="Close" className="size-8 grid place-items-center rounded-lg hover:bg-surface2 text-muted"><X size={16} /></Dialog.Close>

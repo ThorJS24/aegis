@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fingerprint, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -35,7 +36,7 @@ export function Passkeys({ onChange }: { onChange?: () => void }) {
             <li key={k.id} className="px-4 py-3 flex items-center gap-3">
               <div className="flex-1 min-w-0"><div className="text-sm font-medium truncate">{k.name}</div><div className="text-xs text-muted">Added {ago(k.created)}{k.last_used ? ` · used ${ago(k.last_used)}` : " · not used yet"}</div></div>
               {k.backed_up ? <Badge tone="low">Synced</Badge> : <Badge>This device</Badge>}
-              <button type="button" aria-label={`Remove passkey ${k.name}`} onClick={() => confirm(`Remove the passkey "${k.name}"?`) && remove.mutate(k.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Remove passkey ${k.name}`} onClick={async () => { if (await ask(`Remove the passkey "${k.name}"?`, { action: "Remove" })) remove.mutate(k.id); }} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>

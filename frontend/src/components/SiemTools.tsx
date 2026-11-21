@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
@@ -120,7 +121,7 @@ export function Playbooks({ me }: { me: Me }) {
               <li key={p.id} className="px-5 py-3.5 flex flex-wrap items-center gap-3">
                 <div className="flex-1 min-w-56"><div className="font-medium text-sm">{p.name}</div><div className="text-xs text-muted">When {p.rule === "*" ? "any rule" : data.rules.find((r) => r.id === p.rule)?.title ?? p.rule} fires at severity {p.min_severity}+ → {p.actions.map((a) => ACTION_LABEL[a.type]).join(", then ")}</div></div>
                 {p.include_simulated ? <Badge tone="med">Includes simulated</Badge> : null}{!p.enabled && <Badge>Off</Badge>}
-                {me.role === "admin" && <><Button size="sm" variant="ghost" onClick={() => edit(p)}>Edit</Button><button type="button" aria-label={`Delete ${p.name}`} onClick={() => confirm(`Delete ${p.name}?`) && remove.mutate(p.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button></>}
+                {me.role === "admin" && <><Button size="sm" variant="ghost" onClick={() => edit(p)}>Edit</Button><button type="button" aria-label={`Delete ${p.name}`} onClick={async () => { if (await ask(`Delete ${p.name}?`, { action: "Delete" })) remove.mutate(p.id); }} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button></>}
               </li>
             ))}
           </ul>

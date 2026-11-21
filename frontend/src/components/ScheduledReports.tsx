@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Mail, Plus, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -46,7 +47,7 @@ export function ScheduledReports() {
               {s.last_status && <Badge tone={s.last_status === "sent" ? "low" : "crit"}>{s.last_status === "sent" ? "Last sent" : "Last failed"}</Badge>}
               <Button size="sm" icon={<Send size={13} />} loading={send.isPending && send.variables === s.id} onClick={() => send.mutate(s.id)}>Send now</Button>
               <Button size="sm" variant="ghost" onClick={() => setF({ ...s, recipients: s.recipients.join(", "), enabled: !!s.enabled })}>Edit</Button>
-              <button type="button" aria-label={`Delete ${s.name}`} onClick={() => confirm(`Delete ${s.name}?`) && remove.mutate(s.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Delete ${s.name}`} onClick={async () => { if (await ask(`Delete ${s.name}?`, { action: "Delete" })) remove.mutate(s.id); }} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>

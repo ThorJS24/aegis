@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Plus, Send, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
@@ -51,7 +52,7 @@ function Tokens({ me }: { me: Me }) {
             <li key={t.id} className="px-5 py-3 flex flex-wrap items-center gap-3">
               <div className="flex-1 min-w-48"><div className="text-sm font-medium">{t.name}</div><div className="text-xs text-muted num">{t.prefix}… · expires {new Date(t.expires * 1000).toLocaleDateString()} · {t.last_used ? `used ${ago(t.last_used)}` : "never used"}</div></div>
               <Badge tone={t.role === "analyst" ? "med" : "neutral"} className="capitalize">{t.role}{t.role === "analyst" ? " (can write)" : " (read-only)"}</Badge>
-              <button type="button" aria-label={`Revoke ${t.name}`} onClick={() => confirm(`Revoke ${t.name}? Anything using it stops working.`) && revoke.mutate(t.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Revoke ${t.name}`} onClick={async () => { if (await ask(`Revoke ${t.name}? Anything using it stops working.`, { action: "Revoke" })) revoke.mutate(t.id); }} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>
@@ -118,7 +119,7 @@ export function Webhooks() {
               <div className="flex-1 min-w-56"><div className="text-sm font-mono break-all">{h.url}</div><div className="text-xs text-muted">{h.events.join(", ")}{h.last ? ` · last ${h.last.ok ? "delivered" : "failed"} ${ago(h.last.ts)}` : " · no deliveries yet"}</div></div>
               {h.last && <Badge tone={h.last.ok ? "low" : "crit"}>{h.last.ok ? "OK" : "Failing"}</Badge>}
               <Button size="sm" icon={<Send size={13} />} loading={test.isPending && test.variables === h.id} onClick={() => test.mutate(h.id)}>Send test</Button>
-              <button type="button" aria-label={`Delete webhook ${h.url}`} onClick={() => confirm("Delete this webhook?") && remove.mutate(h.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Delete webhook ${h.url}`} onClick={async () => { if (await ask("Delete this webhook?", { action: "Delete" })) remove.mutate(h.id); }} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>

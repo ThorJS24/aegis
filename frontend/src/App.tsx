@@ -54,6 +54,7 @@ const Scope = lazy(() => import("./pages/Scope"));
 const Brief = lazy(() => import("./pages/Brief"));
 const Design = lazy(() => import("./pages/Design"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 const Loading = () => <div className="p-6"><PageSkeleton /></div>;
 
@@ -136,7 +137,7 @@ function AuthedApp() {
             <Route path="scope" element={<Scope />} />
             <Route path="design" element={<Design />} />
             <Route path="settings" element={<SettingsPage me={me.data} />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
       </Suspense>

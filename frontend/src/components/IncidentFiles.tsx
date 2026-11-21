@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Download, FileText, Paperclip, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -51,7 +52,7 @@ export function IncidentFiles({ id, files, canAct, isAdmin, closed, blocked = []
                 </div>
               </div>
               <button type="button" onClick={() => get(f)} aria-label={`Download ${f.name}`} title="Download" className="size-8 grid place-items-center rounded-lg text-muted hover:text-ink hover:bg-surface2"><Download size={15} /></button>
-              {canAct && (!closed || isAdmin) && <button type="button" onClick={() => confirm(`Remove ${f.name}? The audit trail keeps its hash.`) && remove.mutate(f.id)} aria-label={`Remove ${f.name}`} title="Remove" className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
+              {canAct && (!closed || isAdmin) && <button type="button" onClick={async () => { if (await ask(`Remove ${f.name}? The audit trail keeps its hash.`, { action: "Remove" })) remove.mutate(f.id); }} aria-label={`Remove ${f.name}`} title="Remove" className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>}
             </li>
           ))}
         </ul>

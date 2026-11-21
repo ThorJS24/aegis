@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Network, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
@@ -78,7 +79,7 @@ export function StructureView({ me }: { me: Me }) {
             <CardHeader title={unit.name} sub={`${unit.kind} · ${unit.line_label}${unit.headcount ? ` · ${unit.headcount} people` : ""}`}
               action={admin && <div className="flex gap-1.5"><Button size="sm" icon={<Plus size={13} />} onClick={() => blank(unit.id)}>Sub-unit</Button>
                 <Button size="sm" icon={<Pencil size={13} />} onClick={() => setForm({ id: unit.id, name: unit.name, kind: unit.kind, parent_id: unit.parent_id, line: unit.line, description: unit.description, headcount: unit.headcount, head_user_id: unit.head_id })}>Edit</Button>
-                {unit.parent_id !== null && <Button size="sm" variant="danger" icon={<Trash2 size={13} />} onClick={() => confirm(`Delete ${unit.name}? Its sub-units move up one level.`) && remove.mutate(unit.id)}>Delete</Button>}</div>} />
+                {unit.parent_id !== null && <Button size="sm" variant="danger" icon={<Trash2 size={13} />} onClick={async () => { if (await ask(`Delete ${unit.name}? Its sub-units move up one level.`, { action: "Delete" })) remove.mutate(unit.id); }}>Delete</Button>}</div>} />
             <div className="px-5 pb-5 space-y-5">
               <p className="text-sm leading-relaxed">{unit.description}</p>
               <dl className="grid sm:grid-cols-2 gap-4 text-sm">

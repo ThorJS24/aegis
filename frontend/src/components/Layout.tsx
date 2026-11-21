@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {Globe, Building2, Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
@@ -270,7 +271,7 @@ export function Layout({ me }: { me: Me }) {
             <span className="text-muted">Simulated traffic is running, so alerts and events you see may be simulated. Real events from this app and your devices are labelled separately.</span>
             <span className="flex items-center gap-2 ml-auto">
               {canAct && <button type="button" onClick={() => pause.mutate(true)} className="text-brand hover:underline">Pause simulator</button>}
-              {me.role === "admin" && <button type="button" onClick={() => confirm("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.") && reset.mutate()} className="text-brand hover:underline">Reset demo data</button>}
+              {me.role === "admin" && <button type="button" onClick={async () => { if (await ask("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.", { action: "Remove demo data" })) reset.mutate(); }} className="text-brand hover:underline">Reset demo data</button>}
               <button type="button" aria-label="Dismiss" onClick={() => { setBannerOff(true); try { sessionStorage.setItem("aegis-banner", "off"); } catch { /* ignore */ } }} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><X size={14} /></button>
             </span>
           </div>

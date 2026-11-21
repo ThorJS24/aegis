@@ -5,8 +5,9 @@ import { checksum, frameBytes, ipb, layerBytes } from "../lib/wire";
 const all = PROTOCOLS.flatMap((p) => p.steps.flatMap((s) => s.pkts.map((pk) => ({ p, pk }))));
 
 describe("protocol lessons build real packets", () => {
-  it("has six lessons with steps and packets", () => {
-    expect(PROTOCOLS.map((p) => p.id)).toEqual(["arp", "dns", "tcp", "tls", "http", "icmp"]);
+  it("has the lessons, each with steps and packets", () => {
+    expect(PROTOCOLS.map((p) => p.id)).toEqual(expect.arrayContaining(["arp", "dns", "tcp", "tls", "http", "icmp", "https", "ssh", "wireguard"]));
+    expect(new Set(PROTOCOLS.map((p) => p.id)).size).toBe(PROTOCOLS.length);
     for (const p of PROTOCOLS) { expect(p.steps.length).toBeGreaterThan(2); for (const s of p.steps) expect(s.pkts.length).toBeGreaterThan(0); }
   });
   it("every route endpoint is a node and every drop target exists", () => {

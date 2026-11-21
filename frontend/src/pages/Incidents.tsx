@@ -175,7 +175,7 @@ function Detail({ id, canAct, isAdmin }: { id: number; canAct: boolean; isAdmin:
         </Card>
         <Card className="p-6 min-w-0">
           <h3 className="font-semibold mb-4">Notes</h3>
-          <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => canAct && notes !== base.notes && upd.mutate({ notes, rev: base.rev })} disabled={!canAct} placeholder="What happened, decisions taken, who was told…" className="min-h-40" maxLength={2000} />
+          <Textarea aria-label="Incident notes" value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => canAct && notes !== base.notes && upd.mutate({ notes, rev: base.rev })} disabled={!canAct} placeholder="What happened, decisions taken, who was told…" className="min-h-40" maxLength={2000} />
           {changedUnderMe && <p role="alert" className="text-xs mt-2 rounded-lg border border-med/50 bg-med/5 px-2.5 py-1.5">Someone saved these notes while you were typing. Saving now will be refused so their words are not lost; copy yours, reload the page, and add them.</p>}
           <p className="text-xs text-muted mt-2">Saved when you click away. Every change is written to the audit trail.</p>
         </Card>
