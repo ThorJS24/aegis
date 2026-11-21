@@ -16,7 +16,7 @@ import secrets
 import threading
 import time
 
-from . import audit, config, crypto, db, mailtpl, notify
+from . import audit, config, crypto, db, mailtpl, notify, sms
 
 STRENGTH = {"none": 0, "weak": 1, "strong": 2, "phishing_resistant": 3}
 STRENGTH_LABEL = {0: "none", 1: "weak", 2: "strong", 3: "phishing-resistant"}
@@ -24,12 +24,13 @@ METHODS = {
     "passkey": {"label": "Passkey or security key", "strength": 3, "note": "Bound to this site, so a fake login page cannot collect it."},
     "totp": {"label": "Authenticator app", "strength": 2, "note": "A six-digit code that changes every 30 seconds."},
     "push": {"label": "Approve on a signed-in device", "strength": 2, "note": "Number matching: pick the number shown on the sign-in screen."},
+    "sms": {"label": "Text message (phone number)", "strength": 1, "note": "A six-digit code sent to your phone. Numbers can be taken over by a SIM swap, so treat it as a fallback, not your only factor."},
     "email": {"label": "E-mail code", "strength": 1, "note": "Only as secure as the mailbox. Good as a fallback, weak as the only factor."},
     "sso": {"label": "Single sign-on", "strength": 2, "note": "Your identity provider did the sign-in and its own second step."},
 }
 DEFAULT_POLICY = {
     "min_strength": {"admin": "strong", "analyst": "strong", "viewer": "none"},
-    "allowed": {"totp": True, "email": True, "push": True, "passkey": True},
+    "allowed": {"totp": True, "email": True, "sms": True, "push": True, "passkey": True},
     "remember_days": 0,      # 0 = never skip the second step; up to 30
     "risk_based": True,      # new device, new network, odd hour, recent failures, bad reputation
     "email_ttl_min": 10,
@@ -102,6 +103,8 @@ def enrolled(conn, user) -> list[str]:
         out.append("passkey")
     if user.get("email_verified") and user.get("email_mfa") and user.get("email"):
         out.append("email")
+    if user.get("phone_verified") and user.get("sms_mfa") and user.get("mfa_phone"):
+        out.append("sms")
     if user.get("push_enabled"):
         out.append("push")
     if user.get("sso"):
@@ -245,6 +248,41 @@ def check_code(conn, user, kind: str, code: str, sid_hash: str | None = None) ->
     return ok
 
 
+# ------------------------------------------------------------------ phone codes
+def send_sms_code(conn, user, kind: str, sid_hash: str, ctx: dict) -> dict:
+    """The same six-digit code as the e-mail one (hash stored, five tries, short life, limited asking), delivered to a phone by whichever route the administrator chose.
+    kind: 'sms' (a sign-in step) or 'verify_phone' (proving the number belongs to this person)."""
+    if not user.get("mfa_phone"):
+        raise MfaError("There is no phone number on this account yet. Add one under Settings, Sign-in methods.", 409)
+    if kind == "sms" and not (user.get("phone_verified") and user.get("sms_mfa")):
+        raise MfaError("Phone codes are not turned on for this account.", 409)
+    cfg = sms.load(conn)
+    if not sms.ready(cfg):
+        raise MfaError("Phone codes are not set up on this server. An administrator chooses a delivery route under Settings, Sign-in policy.", 409)
+    now = _now()
+    recent = conn.execute("SELECT created FROM mfa_challenges WHERE user_id=? AND kind IN ('sms','verify_phone') AND created > ?", (user["id"], now - 900)).fetchall()
+    same = conn.execute("SELECT created FROM mfa_challenges WHERE user_id=? AND kind=? AND created > ? ORDER BY created DESC", (user["id"], kind, now - 60)).fetchall()
+    if same and now - same[0]["created"] < 30:
+        raise MfaError(f"A code was just sent. Wait {int(30 - (now - same[0]['created'])) + 1} seconds before asking for another.", 429)
+    if len(recent) >= 5:
+        raise MfaError("Too many codes were requested in the last 15 minutes. Wait a while, or use another method.", 429)
+    ttl = 10 * 60
+    conn.execute("UPDATE mfa_challenges SET status='expired' WHERE user_id=? AND kind=? AND status='pending'", (user["id"], kind))
+    cid, code = secrets.token_urlsafe(12), f"{secrets.randbelow(10 ** 6):06d}"
+    conn.execute("INSERT INTO mfa_challenges (id, user_id, kind, sid_hash, secret, status, created, expires, ip, ua) VALUES (?,?,?,?,?,'pending',?,?,?,?)",
+                 (cid, user["id"], kind, sid_hash, _hash(cid, code), now, now + ttl, ctx.get("ip", ""), ctx.get("ua", "")))
+    conn.commit()
+    try:
+        route = sms.send(conn, user["mfa_phone"], f"Aegis code: {code}. It works for {ttl // 60} minutes. If you did not ask for it, ignore this message and tell your administrator.")
+    except sms.SmsError as e:  # the reason, never the key and never the code
+        conn.execute("UPDATE mfa_challenges SET status='expired' WHERE id=?", (cid,))
+        conn.commit()
+        audit.log("auth.sms_code_failed", "medium", f"could not send: {e.message[:120]}", _actor(user), ctx.get("ip", "-"), conn=conn)
+        raise MfaError(e.message, e.status)
+    audit.log("auth.sms_code_sent", "info", f"{kind} code sent to {sms.mask(user['mfa_phone'])} by {route}", _actor(user), ctx.get("ip", "-"), conn=conn)
+    return {"sent_to": sms.mask(user["mfa_phone"]), "expires_in": ttl, "resend_after": 30, "route": route}
+
+
 # ------------------------------------------------------------------ push approval with number matching
 def _expire(conn) -> None:
     conn.execute("UPDATE mfa_challenges SET status='expired' WHERE kind='push' AND status='pending' AND expires < ?", (_now(),))
@@ -383,12 +421,14 @@ def record(conn, user_id: int, ip: str, ua: str, risk: dict | None, outcome: str
 def decide(conn, user, risk: dict, pol: dict, trusted: bool) -> dict:
     """What the sign-in must do next: which methods to offer, or nothing when a trusted device signs in normally."""
     methods = usable(pol, enrolled(conn, user))
-    second = [m for m in methods if m in ("totp", "email", "push")]
+    second = [m for m in methods if m in ("totp", "email", "sms", "push")]
     if pol["remember_days"] and trusted and risk["level"] == "low" and second:
         return {"skip": True, "methods": [], "why": "trusted device"}
     if second:
         if pol["risk_based"] and risk["level"] == "high" and "email" in second and len(second) > 1:
             second = [m for m in second if m != "email"]  # a hostile-looking sign-in should not rest on the weakest factor
+        if pol["risk_based"] and risk["level"] == "high" and "sms" in second and len(second) > 1:
+            second = [m for m in second if m != "sms"]  # nor on a phone number, which a SIM swap can take over
         return {"skip": False, "methods": second, "why": ""}
     if pol["risk_based"] and risk["level"] == "high" and user.get("email_verified") and user.get("email") and policy_allows_email(pol):
         return {"skip": False, "methods": ["email"], "why": "risk"}  # someone with no second step enrolled is still asked, by e-mail, when the sign-in looks hostile
@@ -497,7 +537,7 @@ def assurance(conn) -> list[dict]:
 def reset_user(conn, target: dict, admin: dict) -> None:
     """Take every second step away from a user (lost phone, left the company): they must enrol again at next sign-in. Sessions end at once."""
     uid = target["id"]
-    conn.execute("UPDATE users SET totp_sealed=NULL, mfa_enabled=0, email_mfa=0, push_enabled=0, last_totp_step=0 WHERE id=?", (uid,))
+    conn.execute("UPDATE users SET totp_sealed=NULL, mfa_enabled=0, email_mfa=0, push_enabled=0, sms_mfa=0, phone_verified=0, mfa_phone='', last_totp_step=0 WHERE id=?", (uid,))
     for t in ("passkeys", "backup_codes", "trusted_devices", "mfa_challenges"):
         conn.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
     conn.execute("DELETE FROM sessions WHERE user_id=?", (uid,))

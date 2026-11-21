@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { DeviceGlyph, type Led } from "../components/DeviceGlyph";
-import { IsoIcon } from "../components/IsoDevice";
+import { IsoIcon, isoKindFor } from "../components/IsoDevice";
 import { Badge, Bar, Card, CardHeader, cx, PageHeader, Reveal, Skeleton, Tabs, type Tone } from "../components/ui";
 import { get } from "../lib/api";
 
@@ -184,7 +184,7 @@ function DesignTab() {
 
       {node && (
         <Card className="p-5 space-y-3" aria-live="polite">
-          <div className="flex flex-wrap items-center gap-2"><IsoIcon kind={node.icon} size={64} led={led(node) === "crit" || led(node) === "warn" ? "bad" : "off"} /><h3 className="font-semibold">{node.label}</h3>{node.level != null && <Badge tone={levelTone(Math.round(node.level))}>average level {node.level}</Badge>}</div>
+          <div className="flex flex-wrap items-center gap-2"><IsoIcon kind={isoKindFor(node.icon, node.label)} size={64} led={led(node) === "crit" || led(node) === "warn" ? "bad" : "off"} /><h3 className="font-semibold">{node.label}</h3>{node.level != null && <Badge tone={levelTone(Math.round(node.level))}>average level {node.level}</Badge>}</div>
           {node.threats && <p className="text-sm"><b>Defends against:</b> <span className="text-muted">{node.threats}.</span></p>}
           {node.controls.length > 0 ? <div className="flex flex-wrap gap-1.5">{node.controls.map((c) => <span key={c.id} title={c.title}><CtlBadge c={c} /> <span className="text-xs text-muted">{c.title}</span></span>)}</div> : <p className="text-sm text-muted">This is the outside world. The controls start at the firewall.</p>}
           {node.risks.length > 0 && <div className="text-sm"><b>Biggest risks it reduces:</b><ul className="mt-1 space-y-1">{node.risks.map((r) => <li key={r.id} className="text-muted flex gap-2"><Badge tone={r.band === "critical" ? "crit" : r.band === "high" ? "high" : r.band === "medium" ? "med" : "low"} className="shrink-0">{r.band}</Badge><span className="min-w-0 break-words">{r.title} (residual {r.residual})</span></li>)}</ul></div>}

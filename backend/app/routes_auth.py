@@ -9,7 +9,7 @@ import pyotp
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import audit, config, crypto, db, kb, mailtpl, mfa, notify, security, siem
+from . import audit, config, crypto, db, kb, mailtpl, mfa, notify, security, siem, sms
 from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -22,7 +22,7 @@ class LoginIn(BaseModel):
 
 class CodeIn(BaseModel):
     code: str = Field(default="", max_length=12)
-    method: Literal["auto", "totp", "backup", "email", "recovery", "push"] = "auto"
+    method: Literal["auto", "totp", "backup", "email", "sms", "recovery", "push"] = "auto"
     remember: bool = False
 
 
@@ -158,7 +158,7 @@ def login(body: LoginIn, request: Request, response: Response, conn=Depends(db.g
         offered = list(plan["methods"])
         if user["mfa_enabled"]:
             offered.append("backup")
-        return {"mfa_required": True, "methods": offered, "risk": {"level": risk["level"], "reasons": risk["reasons"]}, "remember_days": pol["remember_days"], "email_to": mfa.mask(user["email"]) if "email" in offered else ""}
+        return {"mfa_required": True, "methods": offered, "risk": {"level": risk["level"], "reasons": risk["reasons"]}, "remember_days": pol["remember_days"], "email_to": mfa.mask(user["email"]) if "email" in offered else "", "phone_to": sms.mask(user["mfa_phone"]) if "sms" in offered else ""}
     sid, csrf = security.new_session(conn, user["id"])  # fresh id on login: no session fixation
     security.set_cookie(response, sid)
     _finish(conn, user, request, response, "trusted device" if trusted and plan["why"] == "trusted device" else "password", "trusted" if plan["why"] == "trusted device" else "success", pol=pol)
@@ -179,7 +179,7 @@ def mfa_step(body: CodeIn, request: Request, response: Response, conn=Depends(db
     code, method = body.code.strip(), body.method
     if method == "auto":
         method = "backup" if "-" in code else "totp"
-    if method in ("totp", "email", "push") and not pol["allowed"].get(method, True):
+    if method in ("totp", "email", "sms", "push") and not pol["allowed"].get(method, True):
         raise HTTPException(403, "Your administrator has turned that method off.")
     ok = False
     if not user["locked_until"] > time.time():
@@ -189,6 +189,8 @@ def mfa_step(body: CodeIn, request: Request, response: Response, conn=Depends(db
             ok = security.use_backup_code(conn, user["id"], code)
         elif method == "email":
             ok = mfa.check_code(conn, user, "email", code, sess["sid_hash"])
+        elif method == "sms":
+            ok = mfa.check_code(conn, user, "sms", code, sess["sid_hash"])
         elif method == "recovery":
             ok = mfa.use_recovery_code(conn, user["id"], code)
         elif method == "push":

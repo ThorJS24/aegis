@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useMutation } from "@tanstack/react-query";
-import { Columns2, Maximize2, Minus, Network, Pause, Play, Plus, RotateCcw, ShieldAlert, SkipBack, SkipForward, Waypoints } from "lucide-react";
+import { Columns2, Download, Maximize2, Minus, Network, Pause, Play, Plus, RotateCcw, ShieldAlert, SkipBack, SkipForward, Waypoints } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { frameLen, type Pkt, type Protocol } from "../lib/protocols";
 import { frameBytes, layerBytes } from "../lib/wire";
@@ -8,6 +8,7 @@ import { hasKeys, KeyMeter } from "./KeyMeter";
 import { ALL_DETAILS, type DetailOpts, type Playback, ProtocolStage, routeLength, routeNodes } from "./ProtocolStage";
 import { SequenceView } from "./SequenceView";
 import { post } from "../lib/api";
+import { buildPcap, downloadPcap } from "../lib/pcap";
 import { DetailsMenu, loadChoices, saveChoices } from "./DetailsMenu";
 import { Button, cx, Segmented, useToast } from "./ui";
 
@@ -205,7 +206,9 @@ export function ProtocolPlayer({ proto, canRun = false }: { proto: Protocol; can
       </div>
 
       <section className="card overflow-hidden" aria-label="Packets">
-        <div className="px-4 h-10 flex items-center border-b border-line text-sm font-semibold">Packets <span className="ml-2 text-xs font-normal text-muted num">{pos >= 0 ? pos + 1 : 0} of {n}</span></div>
+        <div className="px-4 h-10 flex items-center gap-2 border-b border-line text-sm font-semibold">Packets <span className="text-xs font-normal text-muted num">{pos >= 0 ? pos + 1 : 0} of {n}</span>
+          <Button size="sm" variant="ghost" className="ml-auto" icon={<Download size={14} />} title="Download every packet of this lesson as a capture file that Wireshark opens" onClick={() => { const r = buildPcap(packets); downloadPcap(proto.id, r); toast(r.skipped ? `Saved ${r.count} packets. ${r.skipped} frames of another link type were left out, because one file holds one.` : `Saved ${r.count} packets. Open the file in Wireshark.`, "ok"); }}>Download .pcap</Button>
+        </div>
         <div ref={listRef} className="max-h-56 overflow-auto">
           <table className="w-full text-xs font-mono num min-w-[640px]">
             <thead className="sticky top-0 bg-surface2 text-muted text-left"><tr>{["No.", "Time", "Source", "Destination", "Protocol", "Length", "Info"].map((h) => <th key={h} scope="col" className="px-3 py-1.5 font-medium">{h}</th>)}</tr></thead>

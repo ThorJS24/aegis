@@ -10,7 +10,7 @@ import { H, LABEL_FONT_PX, LABEL_LINE, layoutNodes, NH, NW, placeLabels, route, 
 import { lessonCase } from "../lib/malwareCase";
 import { CommandConsole } from "./CommandConsole";
 import { type Led } from "./DeviceGlyph";
-import { deviceTop, IsoDevice } from "./IsoDevice";
+import { deviceTop, IsoDevice, isoKindFor } from "./IsoDevice";
 import { DetailsMenu, loadChoices, saveChoices } from "./DetailsMenu";
 import { ALL_ATTACK_DETAILS, type AttackDetails, layoutExtras, PACKET_LESSON } from "../lib/callouts";
 import { Provenance } from "./Provenance";
@@ -89,11 +89,11 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
         const st = STATE[phase.states?.[n.id] ?? "ok"];
         const lines = names.get(n.id) ?? [n.label];
         const y0 = lines.length > 1 ? 62 : 69; // two-line names start higher so the status line below never touches them
-        const top = deviceTop(n.kind), sc = Math.min(0.62, 50 / (top + 28));
+        const ik = isoKindFor(n.kind, n.label), top = deviceTop(ik), sc = Math.min(0.62, 50 / (top + 28));
         return (
           <g key={n.id} transform={`translate(${n.x - NW / 2},${n.y - NH / 2})`}>
             <rect width={NW} height={NH} rx="10" fill="var(--surface)" stroke={st.ring} strokeWidth={st.text ? 2 : 1} style={{ transition: "stroke 0.3s" }} />
-            <g className="iso-stage" transform={`translate(${NW / 2},${(3 + top * sc).toFixed(1)}) scale(${sc.toFixed(3)})`}><IsoDevice kind={n.kind} led={st.led === "crit" || st.led === "warn" ? "bad" : "off"} /></g>
+            <g className="iso-stage" transform={`translate(${NW / 2},${(3 + top * sc).toFixed(1)}) scale(${sc.toFixed(3)})`}><IsoDevice kind={ik} led={st.led === "crit" || st.led === "warn" ? "bad" : "off"} /></g>
             {lines.map((ln, k) => <text key={k} x={NW / 2} y={y0 + k * 11} textAnchor="middle" fontSize="10.5" fontWeight="500" fill="var(--ink)">{ln}</text>)}
             <text x={NW / 2} y={NH - 6} textAnchor="middle" fontSize="9" fill={st.tone || "var(--muted)"} fontWeight="500">{st.text}</text>
           </g>

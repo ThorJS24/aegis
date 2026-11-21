@@ -1,6 +1,6 @@
 import { Handle, MarkerType, Position, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import { useSyncExternalStore } from "react";
-import { IsoIcon } from "./IsoDevice";
+import { IsoIcon, isoKindFor } from "./IsoDevice";
 import { DeviceGlyph, type Led } from "./DeviceGlyph";
 import { cx } from "./ui";
 import type { NodeState } from "../lib/lessons";
@@ -34,7 +34,7 @@ function NetNodeView({ data, selected }: NodeProps<NNode>) {
       {!!data.hits && <span className="absolute -top-2.5 left-2 px-1.5 h-4 rounded text-[10px] font-semibold text-white grid place-items-center num" style={{ background: "var(--high)" }} title="Simulated events on this node in the last 30 minutes">{data.hits > 99 ? "99+" : data.hits} events</span>}
       {ring && <span className="absolute -top-2.5 right-2 px-1.5 h-4 rounded text-[10px] font-semibold text-[var(--on-brand)] grid place-items-center" style={{ background: ring }}>{PLAY_TEXT[data.play!]}</span>}
       <Handle type="target" position={Position.Left} className="!bg-muted !size-2" />
-      {iso ? <IsoIcon kind={data.kind} size={60} led={data.led === "crit" || data.led === "warn" ? "bad" : "off"} className="-my-1" /> : <DeviceGlyph kind={data.kind} size={34} led={data.led} className="text-ink" />}
+      {iso ? <IsoIcon kind={isoKindFor(data.kind, data.label)} size={60} led={data.led === "crit" || data.led === "warn" ? "bad" : "off"} className="-my-1" /> : <DeviceGlyph kind={data.kind} size={34} led={data.led} className="text-ink" />}
       <div className="min-w-0">
         <div className="text-[13px] font-medium leading-tight">{data.label}</div>
         <div className="text-[11px] text-muted mt-0.5">{data.kindLabel} · {data.zoneLabel}</div>

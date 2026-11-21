@@ -41,7 +41,7 @@ const Shadow = ({ w, d, grow = 10 }: { w: number; d: number; grow?: number }) =>
 /** Shift a device so the middle of its footprint sits at the origin. */
 const Centered = ({ w, d, children, kind }: { w: number; d: number; children: React.ReactNode; kind: string }) => { const [cx, cy] = proj(w / 2, d / 2, 0); return <g data-device={kind} transform={`translate(${-cx.toFixed(1)} ${-cy.toFixed(1)})`}>{children}</g>; };
 
-function Laptop() {
+function Laptop({ hostile = false }: { hostile?: boolean }) {
   const W = 60, D = 42, base: BoxDims = { x: 0, y: 0, z: 0, w: W, d: D, h: 4 }, f = face(base);
   const lid = (u: number, v: number): P => { const bl = proj(0, 2, 4), br = proj(W, 2, 4), tl = proj(0, -9, 52); return [bl[0] + u * (br[0] - bl[0]) + v * (tl[0] - bl[0]), bl[1] + u * (br[1] - bl[1]) + v * (tl[1] - bl[1])]; };
   const lidPoly = (u0: number, v0: number, u1: number, v1: number) => [lid(u0, v0), lid(u1, v0), lid(u1, v1), lid(u0, v1)];
@@ -49,11 +49,19 @@ function Laptop() {
     <Centered w={W} d={D} kind="laptop">
       <Shadow w={W} d={D} />
       <Poly p={lidPoly(0, 0, 1, 1)} fill="var(--iso-left)" stroke={STROKE} strokeWidth={2} />
-      <Poly p={lidPoly(0.05, 0.07, 0.95, 0.93)} fill={GLASS} stroke={STROKE} strokeWidth={1.3} />
-      <g className="iso-screen">
-        <Poly p={lidPoly(0.12, 0.45, 0.4, 0.85)} fill="var(--iso-top)" stroke="none" />
-        {[0.8, 0.64, 0.48, 0.32].map((v, k) => <Line key={k} p={[lid(0.5, v), lid(k % 2 ? 0.8 : 0.88, v)]} stroke={STROKE} strokeWidth={2.4} opacity={0.55} />)}
-      </g>
+      <Poly p={lidPoly(0.05, 0.07, 0.95, 0.93)} fill={hostile ? "color-mix(in srgb, var(--crit) 12%, var(--surface))" : GLASS} stroke={hostile ? "var(--crit)" : STROKE} strokeWidth={1.3} />
+      {hostile ? (
+        <g className="iso-screen">
+          <Poly p={Array.from({ length: 14 }, (_, i) => { const a = (i / 14) * Math.PI * 2; return lid(0.5 + 0.17 * Math.cos(a), 0.6 + 0.22 * Math.sin(a)); })} fill="color-mix(in srgb, var(--crit) 22%, var(--surface))" stroke="var(--crit)" strokeWidth={1.6} />
+          {[0.43, 0.57].map((u) => <Poly key={u} p={[lid(u - 0.035, 0.62), lid(u + 0.035, 0.62), lid(u + 0.035, 0.7), lid(u - 0.035, 0.7)]} fill="var(--crit)" stroke="none" />)}
+          <Line p={[lid(0.43, 0.46), lid(0.57, 0.46)]} stroke="var(--crit)" strokeWidth={1.6} />
+        </g>
+      ) : (
+        <g className="iso-screen">
+          <Poly p={lidPoly(0.12, 0.45, 0.4, 0.85)} fill="var(--iso-top)" stroke="none" />
+          {[0.8, 0.64, 0.48, 0.32].map((v, k) => <Line key={k} p={[lid(0.5, v), lid(k % 2 ? 0.8 : 0.88, v)]} stroke={STROKE} strokeWidth={2.4} opacity={0.55} />)}
+        </g>
+      )}
       <Box {...base} sw={2} />
       <Rect f={f.top} i={6} c={6} w={W - 12} h={D - 22} fill={GLASS} stroke={STROKE} strokeWidth={1} />
       {Array.from({ length: 4 }, (_, k) => <Line key={k} p={[f.top(6, 6 + ((k + 1) * (D - 22)) / 5), f.top(W - 6, 6 + ((k + 1) * (D - 22)) / 5)]} stroke={STROKE} strokeWidth={0.7} opacity={0.7} />)}
@@ -163,7 +171,7 @@ function Rogue() {
   );
 }
 
-type FaceIconName = "lock" | "shield" | "eye" | "arrows" | "disk";
+type FaceIconName = "lock" | "shield" | "eye" | "arrows" | "disk" | "braces" | "hex";
 /** Little pictograms drawn on the front face of an appliance, in that face's own (along, up) coordinates around its middle. */
 function faceIcon(name: FaceIconName, f: F2) {
   const L = (pts: [number, number][], extra: object = {}) => <Line p={pts.map(([i, c]) => f(i, c))} stroke={STROKE} strokeWidth={1.9} {...extra} />;
@@ -173,6 +181,8 @@ function faceIcon(name: FaceIconName, f: F2) {
     case "shield": return <g>{poly([[22, 23], [33, 26], [44, 23], [44, 14], [33, 4], [22, 14]])}{L([[28, 14], [32, 10], [39, 18]])}</g>;
     case "eye": return <g>{L([[20, 14], [26, 19], [33, 21], [40, 19], [46, 14], [40, 9], [33, 7], [26, 9], [20, 14]])}<Dot f={f} i={33} c={14} r={4.2} fill={GLASS} stroke={STROKE} strokeWidth={1.6} /><Dot f={f} i={33} c={14} r={1.7} fill="var(--iso-led)" stroke="none" /></g>;
     case "arrows": return <g>{L([[33, 14], [21, 22]])}{L([[33, 14], [45, 22]])}{L([[33, 14], [33, 4]])}<Dot f={f} i={33} c={14} r={3} fill={GLASS} stroke={STROKE} strokeWidth={1.5} /><Dot f={f} i={21} c={22} r={1.8} fill={STROKE} stroke="none" /><Dot f={f} i={45} c={22} r={1.8} fill={STROKE} stroke="none" /><Dot f={f} i={33} c={4} r={1.8} fill={STROKE} stroke="none" /></g>;
+    case "braces": return <g>{L([[26, 22], [24, 22], [23, 20], [23, 16], [21, 14], [23, 12], [23, 8], [24, 6], [26, 6]])}{L([[40, 22], [42, 22], [43, 20], [43, 16], [45, 14], [43, 12], [43, 8], [42, 6], [40, 6]])}<Dot f={f} i={30} c={14} r={1.4} fill="var(--iso-led)" stroke="none" /><Dot f={f} i={36} c={14} r={1.4} fill={STROKE} stroke="none" /></g>;
+    case "hex": return <g>{poly(Array.from({ length: 6 }, (_, i): [number, number] => [33 + 11 * Math.cos((i / 6) * Math.PI * 2 + Math.PI / 6), 14 + 11 * Math.sin((i / 6) * Math.PI * 2 + Math.PI / 6)]))}<Dot f={f} i={33} c={14} r={3.4} fill="var(--iso-led)" stroke="none" /></g>;
     case "disk": return <g>{L([[33, 22], [33, 8]])}{L([[27, 13], [33, 7], [39, 13]])}{L([[22, 5], [44, 5]])}</g>;
   }
 }
@@ -303,12 +313,158 @@ function Cloud() {
   );
 }
 
-export type IsoKind = "laptop" | "router" | "ap" | "switch" | "rack" | "tower" | "mail" | "printer" | "rogue" | "cloud" | "firewall" | "database" | "payment" | "phone" | "containers" | "cabinet" | "vpn" | "proxy" | "bastion" | "lb" | "ids" | "backup";
+function Desktop() {
+  const W = 78, D = 44, monitor: BoxDims = { x: 24, y: 12, z: 14, w: 50, d: 6, h: 36 }, f = face(monitor), tower: BoxDims = { x: 0, y: 6, z: 0, w: 17, d: 34, h: 48 }, ft = face(tower), kb: BoxDims = { x: 28, y: 28, z: 0, w: 42, d: 12, h: 2.5 };
+  return (
+    <Centered w={W} d={D} kind="desktop">
+      <Shadow w={W} d={D} />
+      <Box x={36} y={14} z={0} w={26} d={10} h={14} sw={1.6} />
+      <Box {...monitor} sw={2} />
+      <Rect f={f.left} i={3} c={3} w={44} h={30} fill={GLASS} stroke={STROKE} strokeWidth={1.4} />
+      {[0, 1, 2].map((k) => <Line key={k} p={[f.left(8, 24 - k * 7), f.left(k % 2 ? 30 : 38, 24 - k * 7)]} stroke={STROKE} strokeWidth={2.2} opacity={0.55} />)}
+      <Box {...tower} sw={2} />
+      <Rect f={ft.left} i={3} c={36} w={11} h={4} fill={GLASS} stroke={STROKE} strokeWidth={1} />
+      <Rect f={ft.left} i={3} c={28} w={11} h={4} fill={GLASS} stroke={STROKE} strokeWidth={1} />
+      <Dot f={ft.left} i={8.5} c={12} r={2.2} fill="var(--iso-led)" stroke={STROKE} strokeWidth={1} />
+      <Box {...kb} sw={1.4} top={GLASS} />
+    </Centered>
+  );
+}
+
+function Mobile() {
+  const W = 34, D = 20, b: BoxDims = { x: 6, y: 6, z: 0, w: 22, d: 7, h: 58 }, f = face(b);
+  return (
+    <Centered w={W} d={D} kind="mobile">
+      <Shadow w={W} d={D} grow={6} />
+      <Box {...b} sw={2} />
+      <Rect f={f.left} i={2} c={6} w={18} h={46} fill={GLASS} stroke={STROKE} strokeWidth={1.2} />
+      {[0, 1, 2].map((k) => <Line key={k} p={[f.left(5, 38 - k * 9), f.left(k === 1 ? 12 : 16, 38 - k * 9)]} stroke={STROKE} strokeWidth={2} opacity={0.55} />)}
+      <Dot f={f.left} i={11} c={2.4} r={1.4} fill={STROKE} stroke="none" />
+      <Dot f={f.left} i={11} c={54.5} r={1} fill="var(--iso-led)" stroke="none" />
+    </Centered>
+  );
+}
+
+function Nas() {
+  const W = 54, D = 44, H = 42, b: BoxDims = { x: 0, y: 0, z: 0, w: W, d: D, h: H }, f = face(b);
+  return (
+    <Centered w={W} d={D} kind="nas">
+      <Shadow w={W} d={D} />
+      <Box {...b} sw={2.1} />
+      {[0, 1, 2, 3].map((k) => <g key={k}><Rect f={f.left} i={5} c={4 + k * 9.2} w={W - 10} h={7} fill="var(--iso-top)" stroke={STROKE} strokeWidth={1.3} /><Line p={[f.left(9, 7.5 + k * 9.2), f.left(W - 18, 7.5 + k * 9.2)]} stroke={STROKE} strokeWidth={1.4} opacity={0.6} /><Dot f={f.left} i={W - 11} c={7.5 + k * 9.2} r={1.5} fill={k < 3 ? "var(--iso-led)" : STROKE} stroke="none" /></g>)}
+      {Array.from({ length: 5 }, (_, k) => <Line key={k} p={[f.right(6, 6 + k * 7), f.right(D - 6, 6 + k * 7)]} stroke={STROKE} strokeWidth={0.9} opacity={0.6} />)}
+    </Centered>
+  );
+}
+
+function Modem() {
+  const W = 52, D = 38, b: BoxDims = { x: 0, y: 0, z: 0, w: W, d: D, h: 16 }, f = face(b);
+  return (
+    <Centered w={W} d={D} kind="modem">
+      <Shadow w={W} d={D} />
+      <Box {...b} sw={2} />
+      {Array.from({ length: 6 }, (_, k) => <Line key={k} p={[f.top(8, 7 + k * 4.4), f.top(W - 8, 7 + k * 4.4)]} stroke={STROKE} strokeWidth={1.2} opacity={0.7} />)}
+      {[0, 1, 2, 3].map((k) => <Dot key={k} f={f.left} i={8 + k * 8} c={8} r={1.8} fill={k < 3 ? "var(--iso-led)" : STROKE} stroke="none" />)}
+      <Rect f={f.right} i={8} c={5} w={14} h={6} fill={GLASS} stroke={STROKE} strokeWidth={1.2} />
+      <Line p={[proj(W, D / 2, 8), proj(W + 18, D / 2 + 6, 6), proj(W + 26, D / 2 + 14, 0)]} stroke={STROKE} strokeWidth={3.4} />
+    </Centered>
+  );
+}
+
+function CellTower() {
+  const zs = [20, 42, 64, 86], r = (z: number) => 14 - z * 0.092, c = 26;
+  const ring = (z: number): P[] => [proj(c - r(z), c - r(z), z), proj(c + r(z), c - r(z), z), proj(c + r(z), c + r(z), z), proj(c - r(z), c + r(z), z), proj(c - r(z), c - r(z), z)];
+  return (
+    <Centered w={52} d={52} kind="cell">
+      <Shadow w={52} d={52} grow={4} />
+      {[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([dx, dy]) => <Line key={`${dx}${dy}`} p={[proj(c + dx * 14, c + dy * 14, 0), proj(c + dx * 4, c + dy * 4, 108)]} stroke={STROKE} strokeWidth={2.2} />)}
+      {zs.map((z) => <Line key={z} p={ring(z)} stroke={STROKE} strokeWidth={1.4} opacity={0.8} />)}
+      {zs.slice(1).map((z2, i) => { const z1 = zs[i], r1 = r(z1), r2 = r(z2); return <g key={z2}><Line p={[proj(c - r1, c + r1, z1), proj(c + r2, c + r2, z2)]} stroke={STROKE} strokeWidth={1} opacity={0.6} /><Line p={[proj(c + r1, c + r1, z1), proj(c - r2, c + r2, z2)]} stroke={STROKE} strokeWidth={1} opacity={0.6} /></g>; })}
+      {[0, 1, 2].map((k) => <Box key={k} x={17 + k * 8} y={20} z={100} w={6} d={10} h={14} sw={1.4} />)}
+      <ellipse cx={proj(c, c, 120)[0]} cy={proj(c, c, 120)[1]} rx={3} ry={2.6} fill="var(--iso-led)" stroke={STROKE} strokeWidth={1.2} />
+    </Centered>
+  );
+}
+
+function Cdn() {
+  return (
+    <g data-device="cdn">
+      <g transform="translate(0 -8) scale(0.92)"><Cloud /></g>
+      {[-42, 0, 42].map((x) => <g key={x} transform={`translate(${x} 34)`}><Centered w={20} d={20} kind="edge"><Shadow w={20} d={20} grow={4} /><Box x={0} y={0} z={0} w={20} d={20} h={16} sw={1.5} /><Dot f={face({ x: 0, y: 0, z: 0, w: 20, d: 20, h: 16 }).left} i={14} c={8} r={1.4} fill="var(--iso-led)" stroke="none" /></Centered></g>)}
+    </g>
+  );
+}
+
+function Camera() {
+  const body: BoxDims = { x: 6, y: 14, z: 36, w: 34, d: 14, h: 14 }, fb = face(body), [lx, ly] = fb.right(7, 7);
+  return (
+    <Centered w={46} d={40} kind="camera">
+      <Shadow w={46} d={40} grow={6} />
+      <Box x={14} y={14} z={0} w={10} d={10} h={36} sw={1.8} />
+      <Box x={8} y={10} z={0} w={22} d={18} h={3} sw={1.5} />
+      <Box {...body} sw={2} />
+      <Rect f={fb.left} i={4} c={4} w={22} h={6} fill={GLASS} stroke={STROKE} strokeWidth={1.1} />
+      <ellipse cx={lx} cy={ly} rx={6.5} ry={7} fill={GLASS} stroke={STROKE} strokeWidth={1.7} />
+      <ellipse cx={lx} cy={ly} rx={2.6} ry={2.8} fill="var(--iso-led)" stroke="none" />
+    </Centered>
+  );
+}
+
+function Sensor() {
+  const R = 18, [ax, ay] = proj(R, R, 42), [bx, by] = proj(R, R, 12);
+  return (
+    <Centered w={R * 2} d={R * 2} kind="sensor">
+      <Shadow w={R * 2} d={R * 2} grow={6} />
+      <Cyl cx={R} cy={R} z={0} r={R} h={12} />
+      <Line p={[[bx, by], [ax, ay]]} stroke={STROKE} strokeWidth={3.4} />
+      <ellipse cx={ax} cy={ay} rx={3.4} ry={3} fill="var(--iso-led)" stroke={STROKE} strokeWidth={1.4} />
+      {[10, 18].map((r) => <path key={r} d={`M${ax - r},${ay - r * 0.2} A${r},${r} 0 0 1 ${ax + r},${ay - r * 0.2}`} fill="none" stroke={STROKE} strokeWidth={1.4} opacity={0.65} strokeLinecap="round" />)}
+    </Centered>
+  );
+}
+
+function Person() {
+  const [hx, hy] = proj(18, 18, 60);
+  return (
+    <Centered w={36} d={36} kind="user">
+      <Shadow w={36} d={36} grow={2} />
+      <Cyl cx={18} cy={18} z={0} r={15} h={34} />
+      <circle cx={hx} cy={hy} r={10} fill="var(--iso-top)" stroke={STROKE} strokeWidth={1.9} />
+      <path d={`M${hx - 6},${hy + 3} Q${hx},${hy + 8} ${hx + 6},${hy + 3}`} fill="none" stroke={STROKE} strokeWidth={1.3} strokeLinecap="round" />
+    </Centered>
+  );
+}
+
+function Usb() {
+  const W = 48, D = 22, b: BoxDims = { x: 14, y: 5, z: 0, w: 32, d: 12, h: 8 }, f = face(b);
+  return (
+    <Centered w={W} d={D} kind="usb">
+      <Shadow w={W} d={D} grow={6} />
+      <Box x={0} y={7} z={1} w={16} d={8} h={5} top={GLASS} left={GLASS} right={GLASS} sw={1.5} />
+      <Box {...b} sw={1.9} />
+      <Rect f={f.left} i={5} c={2} w={14} h={4} fill={GLASS} stroke={STROKE} strokeWidth={1} />
+      <Dot f={f.top} i={26} c={6} r={1.6} fill="var(--iso-led)" stroke="none" />
+    </Centered>
+  );
+}
+
+function Botnet() {
+  const cube = (x: number, y: number, k: number) => <g key={k}><Box x={x} y={y} z={0} w={24} d={24} h={22} sw={1.7} /><Dot f={face({ x, y, z: 0, w: 24, d: 24, h: 22 }).left} i={17} c={16} r={1.8} fill="var(--crit)" stroke="none" /></g>;
+  return (
+    <Centered w={62} d={62} kind="botnet">
+      <Shadow w={62} d={62} />
+      {[[0, 0], [38, 0], [19, 38]].map(([x, y], k) => cube(x, y, k))}
+    </Centered>
+  );
+}
+
+export type IsoKind = "laptop" | "router" | "ap" | "switch" | "rack" | "tower" | "mail" | "printer" | "rogue" | "cloud" | "firewall" | "database" | "payment" | "phone" | "containers" | "cabinet" | "vpn" | "proxy" | "bastion" | "lb" | "ids" | "backup" | "desktop" | "mobile" | "nas" | "modem" | "cell" | "cdn" | "api" | "honeypot" | "camera" | "sensor" | "user" | "usb" | "botnet" | "attacker";
 /** Every device kind the app knows by name, mapped to the drawing that stands for it. */
 const ALIAS: Record<string, IsoKind> = {
   endpoint: "laptop", laptop: "laptop", router: "router", wifi: "ap", switch: "switch", dns: "rack", rack: "rack", dc: "rack", server: "rack", hypervisor: "rack", web: "tower", tower: "tower", mail: "mail",
   internet: "cloud", cloud: "cloud", printer: "printer", iot: "rogue", rogue: "rogue", firewall: "firewall", database: "database", payment: "payment", voip: "phone", container: "containers", ot: "cabinet",
   vpn: "vpn", proxy: "proxy", bastion: "bastion", lb: "lb", ids: "ids", siem: "ids", backup: "backup",
+  desktop: "desktop", pc: "desktop", mobile: "mobile", smartphone: "mobile", nas: "nas", modem: "modem", cpe: "modem", cell: "cell", cdn: "cdn", api: "api", honeypot: "honeypot", camera: "camera", cctv: "camera", sensor: "sensor", user: "user", person: "user", usb: "usb", botnet: "botnet", attacker: "attacker",
 };
 
 /** One device. Memoised: its drawing never changes, only where the stage puts it, so a moving camera does not redraw it. */
@@ -321,18 +477,47 @@ export const IsoDevice = memo(function IsoDevice({ kind, led = "off" }: { kind: 
       {k === "tower" && <Tower />}{k === "mail" && <Tower mail />}{k === "printer" && <Printer />}{k === "rogue" && <Rogue />}{k === "cloud" && <Cloud />}
       {k === "firewall" && <Firewall />}{k === "database" && <Database />}{k === "payment" && <Payment />}{k === "phone" && <Phone />}{k === "containers" && <Containers />}{k === "cabinet" && <Cabinet />}
       {k === "vpn" && <Appliance icon="lock" />}{k === "proxy" && <Appliance icon="shield" />}{k === "bastion" && <Appliance icon="lock" crenel />}{k === "lb" && <Appliance icon="arrows" />}{k === "ids" && <Appliance icon="eye" />}{k === "backup" && <Appliance icon="disk" />}
+      {k === "desktop" && <Desktop />}{k === "mobile" && <Mobile />}{k === "nas" && <Nas />}{k === "modem" && <Modem />}{k === "cell" && <CellTower />}{k === "cdn" && <Cdn />}{k === "api" && <Appliance icon="braces" />}{k === "honeypot" && <Appliance icon="hex" />}
+      {k === "camera" && <Camera />}{k === "sensor" && <Sensor />}{k === "user" && <Person />}{k === "usb" && <Usb />}{k === "botnet" && <Botnet />}{k === "attacker" && <Laptop hostile />}
     </g>
   );
 });
 
 /** How tall each drawing stands above its footprint, so a tag, a label or a crop can clear it. */
-export const DEVICE_TOP: Record<IsoKind, number> = { laptop: 70, router: 66, ap: 66, switch: 40, rack: 62, tower: 112, mail: 112, printer: 54, rogue: 64, cloud: 70, firewall: 58, database: 80, payment: 40, phone: 36, containers: 70, cabinet: 92, vpn: 52, proxy: 52, bastion: 62, lb: 52, ids: 52, backup: 52 };
+export const DEVICE_TOP: Record<IsoKind, number> = { laptop: 70, router: 66, ap: 66, switch: 40, rack: 62, tower: 112, mail: 112, printer: 54, rogue: 64, cloud: 70, firewall: 58, database: 80, payment: 40, phone: 36, containers: 70, cabinet: 92, vpn: 52, proxy: 52, bastion: 62, lb: 52, ids: 52, backup: 52, desktop: 66, mobile: 66, nas: 54, modem: 36, cell: 128, cdn: 80, api: 52, honeypot: 52, camera: 66, sensor: 62, user: 72, usb: 28, botnet: 66, attacker: 70 };
+/** How wide a picture each drawing needs. Narrow things (a phone, a person, a USB stick) fill their tile instead of floating small in it. */
+const DEVICE_WIDTH: Partial<Record<IsoKind, number>> = { mobile: 64, user: 84, usb: 84, sensor: 96, camera: 108, modem: 130, cell: 110, desktop: 150, botnet: 150 };
 export const isoKind = (kind: string): IsoKind => ALIAS[kind] ?? "tower";
 export const deviceTop = (kind: string) => DEVICE_TOP[isoKind(kind)];
 
+/**
+ * The best drawing for a device given what it is called. The app's own device kinds are coarse (every computer is an "endpoint", every hostile party is "internet"),
+ * and the name usually says more: a "Staff PC" is a desktop, "Students" are people, a "Botnet" is a cluster of infected machines. Falls back to the kind itself.
+ */
+export function isoKindFor(kind: string, label = ""): string {
+  const l = label.toLowerCase();
+  if (kind === "internet" && /\b(attacker|hacker|adversary|scanner)\b/.test(l)) return "attacker";
+  if ((kind === "internet" || kind === "endpoint") && /\bbots?(net)?s?\b/.test(l)) return "botnet";
+  if (kind === "endpoint") {
+    if (/phone|mobile/.test(l)) return "mobile";
+    if (/student|customer|\busers?\b|people|employee(?!.*pc)/.test(l) && !/\bpc\b|laptop/.test(l)) return "user";
+    if (/\bpc\b|desktop|workstation|staff|admin/.test(l)) return "desktop";
+    return "laptop";
+  }
+  if (kind === "iot" && /camera|cctv/.test(l)) return "camera";
+  if (kind === "iot" && /sensor|thermostat|meter/.test(l)) return "sensor";
+  if ((kind === "server" || kind === "backup") && /\bnas\b|file (server|share)/.test(l)) return "nas";
+  if (kind === "router" && /modem|\bcpe\b|\bont\b/.test(l)) return "modem";
+  if (/api gateway/.test(l)) return "api";
+  if (/honeypot|decoy/.test(l)) return "honeypot";
+  if (/\bcdn\b|edge cache/.test(l)) return "cdn";
+  if (/\busb\b/.test(l)) return "usb";
+  return kind;
+}
+
 /** A device on its own as a small picture: for tiles, headers and anywhere a flat icon would otherwise say "some kind of box". */
 export function IsoIcon({ kind, size = 72, led = "off", className }: { kind: string; size?: number; led?: "off" | "ok" | "bad"; className?: string }) {
-  const top = deviceTop(kind) + 8, h = top + 38, w = 170;
+  const top = deviceTop(kind) + 8, h = top + 38, w = DEVICE_WIDTH[isoKind(kind)] ?? 170;
   return (
     <svg viewBox={`${-w / 2} ${-top} ${w} ${h}`} width={Math.min(size * 1.15, size * (w / h))} height={size} className={`iso-stage shrink-0 ${className ?? ""}`} role="img" aria-label={kind}>
       <IsoDevice kind={kind} led={led} />

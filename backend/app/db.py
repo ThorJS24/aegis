@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS pki_certs (
 CREATE TABLE IF NOT EXISTS mfa_challenges (
     id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, sid_hash TEXT NOT NULL DEFAULT '', secret TEXT NOT NULL DEFAULT '', number INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL DEFAULT 'pending', created REAL NOT NULL, expires REAL NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, ip TEXT NOT NULL DEFAULT '', ua TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS sms_demo (id INTEGER PRIMARY KEY, created REAL NOT NULL, to_number TEXT NOT NULL, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS tg_contacts (phone TEXT PRIMARY KEY, chat_id TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS trusted_devices (
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE, label TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL DEFAULT '',
     created REAL NOT NULL, last_used REAL NOT NULL, expires REAL NOT NULL);
@@ -260,6 +262,9 @@ MIGRATIONS = [
     ("users", "email_verified", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "email_mfa", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "push_enabled", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "mfa_phone", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "phone_verified", "INTEGER NOT NULL DEFAULT 0"),
+    ("users", "sms_mfa", "INTEGER NOT NULL DEFAULT 0"),
     ("alerts", "count", "INTEGER NOT NULL DEFAULT 1"),
     ("alerts", "last_ts", "DOUBLE PRECISION"),
     ("tasks", "deleted", "DOUBLE PRECISION"),

@@ -11,7 +11,9 @@ ENV PYTHONUNBUFFERED=1 SECUREAPP_DATA=/data HOST=0.0.0.0
 WORKDIR /app
 COPY backend/requirements.lock.txt backend/requirements.lock.txt
 # the lock file matters: the trained models are pickles and must load under the scikit-learn version that wrote them
-RUN pip install --no-cache-dir -r backend/requirements.lock.txt
+# slow or flaky networks time out on the large wheels: wait longer, retry more, and keep what was already downloaded between attempts (the cache is not part of the image)
+ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10
+RUN --mount=type=cache,target=/root/.cache/pip pip install -r backend/requirements.lock.txt
 COPY backend backend
 COPY run.py .
 COPY --from=web /web/dist frontend/dist

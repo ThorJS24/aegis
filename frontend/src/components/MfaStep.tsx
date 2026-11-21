@@ -1,13 +1,13 @@
-import { Check, ChevronLeft, KeyRound, LifeBuoy, Mail, Smartphone, X } from "lucide-react";
+import { Check, ChevronLeft, KeyRound, LifeBuoy, Mail, MessageSquare, Smartphone, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, get, post, setCsrf } from "../lib/api";
 import type { Me } from "../lib/types";
 import { Button, cx, Input, useToast } from "./ui";
 
-export interface MfaInfo { methods: string[]; risk?: { level: string; reasons: string[] }; remember_days?: number; email_to?: string }
-type Method = "totp" | "email" | "push" | "backup";
+export interface MfaInfo { methods: string[]; risk?: { level: string; reasons: string[] }; remember_days?: number; email_to?: string; phone_to?: string }
+type Method = "totp" | "email" | "sms" | "push" | "backup";
 const LABEL: Record<Method, { text: string; icon: ReactNode }> = {
-  totp: { text: "Authenticator", icon: <KeyRound size={14} /> }, email: { text: "E-mail", icon: <Mail size={14} /> },
+  totp: { text: "Authenticator", icon: <KeyRound size={14} /> }, email: { text: "E-mail", icon: <Mail size={14} /> }, sms: { text: "Text message", icon: <MessageSquare size={14} /> },
   push: { text: "Other device", icon: <Smartphone size={14} /> }, backup: { text: "Recovery code", icon: <LifeBuoy size={14} /> },
 };
 
@@ -25,7 +25,7 @@ function SixDigits({ onComplete, busy }: { onComplete: (code: string) => void; b
 /** The second step of signing in: every method the account has, the reason it was asked for, and a way out for someone who has lost them all. */
 export function MfaStep({ info, onBack, onAuthed }: { info: MfaInfo; onBack: () => void; onAuthed: (me: Me) => void }) {
   const toast = useToast();
-  const order: Method[] = ["totp", "push", "email", "backup"];
+  const order: Method[] = ["totp", "push", "sms", "email", "backup"];
   const methods = order.filter((m) => info.methods.includes(m));
   const [method, setMethod] = useState<Method>(methods[0] ?? "backup");
   const [view, setView] = useState<"verify" | "recover">("verify");
@@ -54,6 +54,15 @@ export function MfaStep({ info, onBack, onAuthed }: { info: MfaInfo; onBack: () 
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   };
   useEffect(() => { if (!sent || sent.wait <= 0) return; const t = setTimeout(() => setSent({ ...sent, wait: sent.wait - 1 }), 1000); return () => clearTimeout(t); }, [sent]);
+
+  /* phone number */
+  const [sentSms, setSentSms] = useState<{ to: string; wait: number; route: string } | null>(null);
+  const sendText = async () => {
+    setBusy(true); setError("");
+    try { const r = await post<{ sent_to: string; resend_after: number; route: string }>("/api/auth/mfa/sms/send"); setSentSms({ to: r.sent_to, wait: r.resend_after, route: r.route }); }
+    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+  };
+  useEffect(() => { if (!sentSms || sentSms.wait <= 0) return; const t = setTimeout(() => setSentSms({ ...sentSms, wait: sentSms.wait - 1 }), 1000); return () => clearTimeout(t); }, [sentSms]);
 
   /* push with number matching */
   const [push, setPush] = useState<{ number: number; state: "waiting" | "denied" | "expired" } | null>(null);
@@ -127,6 +136,14 @@ export function MfaStep({ info, onBack, onAuthed }: { info: MfaInfo; onBack: () 
             {!sent ? (<><p className="text-sm text-muted">We will send a 6-digit code to {info.email_to || "your e-mail address"}.</p><Button variant="primary" className="w-full" loading={busy} icon={<Mail size={14} />} onClick={sendMail}>E-mail me a code</Button></>) : (
               <><p className="text-sm text-muted" role="status">Code sent to <span className="text-ink font-medium">{sent.to}</span>. It lasts a few minutes and works once.</p><SixDigits onComplete={(c) => verify(c, "email")} busy={busy} />
                 <button type="button" disabled={sent.wait > 0 || busy} onClick={sendMail} className="text-sm text-brand hover:underline disabled:text-muted disabled:no-underline">{sent.wait > 0 ? `Send again in ${sent.wait}s` : "Send a new code"}</button></>
+            )}
+          </div>
+        )}
+        {method === "sms" && (
+          <div className="space-y-3">
+            {!sentSms ? (<><p className="text-sm text-muted">We will send a 6-digit code to {info.phone_to || "your phone"}.</p><Button variant="primary" className="w-full" loading={busy} icon={<MessageSquare size={14} />} onClick={sendText}>Text me a code</Button></>) : (
+              <><p className="text-sm text-muted" role="status">Code sent to <span className="text-ink font-medium">{sentSms.to}</span>{sentSms.route === "telegram" ? " on Telegram" : sentSms.route === "callmebot" ? " on WhatsApp" : sentSms.route === "demo" ? " (demo mode: an administrator reads it in Settings, Sign-in policy)" : ""}. It lasts a few minutes and works once.</p><SixDigits onComplete={(c) => verify(c, "sms")} busy={busy} />
+                <button type="button" disabled={sentSms.wait > 0 || busy} onClick={sendText} className="text-sm text-brand hover:underline disabled:text-muted disabled:no-underline">{sentSms.wait > 0 ? `Send again in ${sentSms.wait}s` : "Send a new code"}</button></>
             )}
           </div>
         )}

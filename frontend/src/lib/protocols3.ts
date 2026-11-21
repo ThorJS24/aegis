@@ -42,7 +42,7 @@ function bruteForce(): Protocol {
     id: "atk-brute-force", name: "Password guessing", title: "Brute force, as packets", osi: 7, group: "attacks", scenario: "brute_force", capture: "the web server's network port",
     blurb: "The attack from the walkthrough, seen on the wire. A login form, a list of common passwords and no limit on tries: each guess is one ordinary HTTP request, and the only difference between a person and a bot is how many per second.",
     facts: [["Technique", "ATT&CK T1110, credential access"], ["Uses", "HTTP POST to a login form"], ["Detected by", "Failures per address, then a success"], ["Stopped by", "Rate limit, lockout, MFA"], ["Real traffic", "HTTPS: shown plain here"]],
-    nodes: [node("atk", "Attacker", "internet", 110, 200, ATK.ip), node("fw", "Firewall", "firewall", 300, 200), node("web", "Sign-in page", "web", 500, 200, WEB.ip), node("aegis", "Aegis SIEM", "ids", 700, 200, SIEM.ip)],
+    nodes: [node("atk", "Attacker", "attacker", 110, 200, ATK.ip), node("fw", "Firewall", "firewall", 300, 200), node("web", "Sign-in page", "web", 500, 200, WEB.ip), node("aegis", "Aegis SIEM", "ids", 700, 200, SIEM.ip)],
     edges: [["atk", "fw"], ["fw", "web"], ["web", "aegis"]],
     initial: { states: { web: { text: "login page up" }, atk: { text: "found /login" } }, tables: { web: note("Login attempts", [["from 198.51.100.77", "0 failed"]]) } },
     steps: [
@@ -76,7 +76,7 @@ function portScan(): Protocol {
     id: "atk-port-scan", name: "Port scan", title: "Port scan, as packets", osi: 4, group: "attacks", scenario: "port_scan", capture: "the server's network port",
     blurb: "Before breaking in, an attacker knocks on every door to see which ones answer. A scan is nothing but SYN packets: the reply, or the silence, tells the attacker what is running.",
     facts: [["Technique", "ATT&CK T1046, discovery"], ["Uses", "TCP SYN to many ports"], ["Closed port", "RST answers at once"], ["Open port", "SYN-ACK answers"], ["Filtered port", "Silence"]],
-    nodes: [node("atk", "Attacker", "internet", 110, 190, ATK.ip), node("fw", "Edge firewall", "firewall", 320, 190), node("web", "Public server", "server", 540, 190, WEB.ip), node("aegis", "Aegis SIEM", "ids", 320, 340, SIEM.ip)],
+    nodes: [node("atk", "Attacker", "attacker", 110, 190, ATK.ip), node("fw", "Edge firewall", "firewall", 320, 190), node("web", "Public server", "server", 540, 190, WEB.ip), node("aegis", "Aegis SIEM", "ids", 320, 340, SIEM.ip)],
     edges: [["atk", "fw"], ["fw", "web"], ["fw", "aegis"]],
     initial: { states: { web: { text: "services: 80, 443" } }, tables: { atk: note("Scan results", [["(nothing yet)", ""]]) } },
     steps: [
@@ -111,7 +111,7 @@ function sqli(): Protocol {
     id: "atk-sqli", name: "SQL injection", title: "SQL injection, as packets", osi: 7, group: "attacks", scenario: "web_attack", capture: "the web server's network port",
     blurb: "A search box that pastes what it is given into a database query. The attacker types a bit of SQL instead of a word, and the database does what the text says: here, return every row.",
     facts: [["Technique", "ATT&CK T1190, initial access"], ["Uses", "HTTP GET with SQL in the parameter"], ["Cause", "Input built into the query as text"], ["Fixed by", "Parameterised queries"], ["Backstop", "A web application firewall"]],
-    nodes: [node("atk", "Attacker", "internet", 100, 190, ATK.ip), node("waf", "Firewall (WAF)", "firewall", 270, 190, WAF.ip), node("web", "Public website", "web", 460, 190, WEB.ip), node("db", "Student database", "database", 650, 190, DB.ip), node("aegis", "Aegis SIEM", "ids", 460, 340, SIEM.ip)],
+    nodes: [node("atk", "Attacker", "attacker", 100, 190, ATK.ip), node("waf", "Firewall (WAF)", "firewall", 270, 190, WAF.ip), node("web", "Public website", "web", 460, 190, WEB.ip), node("db", "Student database", "database", 650, 190, DB.ip), node("aegis", "Aegis SIEM", "ids", 460, 340, SIEM.ip)],
     edges: [["atk", "waf"], ["waf", "web"], ["web", "db"], ["web", "aegis"]],
     initial: { states: { web: { text: "search page up" } } },
     steps: [
@@ -147,7 +147,7 @@ function synFlood(): Protocol {
     id: "atk-syn-flood", name: "SYN flood", title: "Denial of service, as packets", osi: 4, group: "attacks", scenario: "ddos", capture: "the web server's network port",
     blurb: "A site stops answering without anything being hacked. A flood of connection requests, mostly from forged addresses, fills the server's table of half-open connections, and real students cannot get in.",
     facts: [["Technique", "ATT&CK T1498, impact"], ["Uses", "TCP SYN from spoofed sources"], ["Exhausts", "The half-open connection table"], ["Fixed by", "SYN cookies, upstream filtering"], ["Not about", "Bandwidth alone"]],
-    nodes: [node("bots", "Botnet", "internet", 100, 130, "spoofed sources"), node("stu", "Student", "endpoint", 100, 320, STU.ip), node("fw", "Firewall", "firewall", 300, 225), node("web", "Exam portal", "web", 520, 225, WEB.ip), node("aegis", "Aegis SIEM", "ids", 700, 330, SIEM.ip)],
+    nodes: [node("bots", "Botnet", "botnet", 100, 130, "spoofed sources"), node("stu", "Student", "user", 100, 320, STU.ip), node("fw", "Firewall", "firewall", 300, 225), node("web", "Exam portal", "web", 520, 225, WEB.ip), node("aegis", "Aegis SIEM", "ids", 700, 330, SIEM.ip)],
     edges: [["bots", "fw"], ["stu", "fw"], ["fw", "web"], ["web", "aegis"]],
     initial: { states: { web: { text: "LISTEN" } }, tables: { web: note("SYN backlog", [["half-open", "1 of 128", "ok"]]) } },
     steps: [
@@ -190,7 +190,7 @@ function cardTesting(): Protocol {
     id: "atk-card-testing", name: "Card testing", title: "Card testing, as packets", osi: 7, group: "attacks", scenario: "card_testing", capture: "the checkout server's network port",
     blurb: "A bot with a list of stolen card numbers makes tiny purchases to find out which cards still work. Every request is an ordinary checkout, and the only signal is a flood of declines for 50p.",
     facts: [["Technique", "ATT&CK T1657, financial theft"], ["Uses", "The checkout and payment API"], ["Tell-tale", "Many declines, tiny amounts"], ["Result", "A list of live cards, sold on"], ["Stopped by", "Velocity limits, bot checks"]],
-    nodes: [node("bot", "Bot", "internet", 100, 200, BOT.ip), node("web", "Checkout", "web", 300, 200, WEB.ip), node("pay", "Payment gateway", "payment", 510, 200, PAY.ip), node("aegis", "Aegis SIEM", "ids", 510, 340, SIEM.ip)],
+    nodes: [node("bot", "Bot", "botnet", 100, 200, BOT.ip), node("web", "Checkout", "web", 300, 200, WEB.ip), node("pay", "Payment gateway", "payment", 510, 200, PAY.ip), node("aegis", "Aegis SIEM", "ids", 510, 340, SIEM.ip)],
     edges: [["bot", "web"], ["web", "pay"], ["pay", "aegis"]],
     initial: { states: { pay: { text: "normal traffic" } }, tables: { pay: note("Last 60 seconds", [["declines from 198.51.100.140", "0"]]) } },
     steps: [
@@ -227,7 +227,7 @@ function bucket(): Protocol {
     id: "atk-bucket", name: "Public storage", title: "A public bucket, as packets", osi: 7, group: "attacks", scenario: "cloud_misconfig", capture: "the bucket's network port",
     blurb: "A file share set to 'anyone with the link'. No exploit, no password guess: the storage service simply answers anyone who asks, and scanners ask for every bucket name they can invent.",
     facts: [["Technique", "ATT&CK T1530, collection"], ["Uses", "Plain HTTPS GET to a bucket"], ["Needs", "The bucket name, nothing else"], ["Cause", "A public-read setting"], ["Fixed by", "Block public access"]],
-    nodes: [node("eng", "Engineer", "endpoint", 100, 130, ENG.ip), node("bucket", "Storage bucket", "cloud", 380, 220, BKT.ip), node("atk", "Attacker", "internet", 660, 130, ATK.ip), node("aegis", "Aegis SIEM", "ids", 380, 350, SIEM.ip)],
+    nodes: [node("eng", "Engineer", "desktop", 100, 130, ENG.ip), node("bucket", "Storage bucket", "cloud", 380, 220, BKT.ip), node("atk", "Attacker", "attacker", 660, 130, ATK.ip), node("aegis", "Aegis SIEM", "ids", 380, 350, SIEM.ip)],
     edges: [["eng", "bucket"], ["atk", "bucket"], ["bucket", "aegis"]],
     initial: { states: { bucket: { text: "private", tone: "ok" } }, tables: { bucket: note("Access setting", [["public read", "off", "ok"]]) } },
     steps: [

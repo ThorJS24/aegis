@@ -55,7 +55,7 @@ export function AttackPanel({ canAct }: { canAct: boolean }) {
   const iconsFor = (k: string): string[] => {
     const kinds = mode === "nodes" && chosen.length ? chosen.map((t) => t.kind) : data?.scenarios[k]?.kinds ?? [];
     const fallback = LESSONS.find((l) => l.scenario === k)?.nodes.filter((n) => n.kind !== "ids" && n.kind !== "internet").map((n) => n.kind) ?? [];
-    return [...new Set(["internet", ...(kinds.length ? kinds : fallback)])].slice(0, 4);
+    return [...new Set(["attacker", ...(kinds.length ? kinds : fallback)])].slice(0, 4);
   };
 
   return (
@@ -98,7 +98,7 @@ export function AttackPanel({ canAct }: { canAct: boolean }) {
             const lesson = LESSONS.find((l) => l.scenario === k), off = !canAct || attack.isPending || !fits(k), packets = lesson ? PACKET_LESSON[lesson.id] : undefined;
             return (
               <div key={k} className={cx("rounded-xl border border-line bg-surface p-3 flex flex-col gap-2 transition-colors", off && "opacity-60")}>
-                <div className="flex items-end gap-0.5 h-[58px] overflow-hidden rounded-lg bg-surface2 px-2 pt-1" aria-hidden>{iconsFor(k).map((kind) => <IsoIcon key={kind} kind={kind} size={52} led={kind === "internet" ? "bad" : "off"} />)}</div>
+                <div className="flex items-end gap-0.5 h-[58px] overflow-hidden rounded-lg bg-surface2 px-2 pt-1" aria-hidden>{iconsFor(k).map((kind) => <IsoIcon key={kind} kind={kind} size={52} led={kind === "attacker" ? "bad" : "off"} />)}</div>
                 <div className="text-sm font-medium leading-tight">{labelOf(k)}</div>
                 {lesson && <p className="text-xs text-muted leading-snug line-clamp-2">{lesson.tagline}</p>}
                 <div className="flex items-center gap-2 mt-auto pt-1">

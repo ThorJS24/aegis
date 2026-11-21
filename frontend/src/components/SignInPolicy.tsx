@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SmsSettings } from "./SmsSettings";
 import { Check, ShieldCheck, UserX, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { get, post, put } from "../lib/api";
@@ -93,6 +94,7 @@ export function SignInPolicy() {
         )}
       </Card>
 
+      <SmsSettings />
       <Modal open={!!ask} onClose={() => { setAsk(null); setPw(""); }} title={ask?.kind === "save" ? "Save the sign-in policy" : ask?.kind === "reset" ? `Reset ${ask.row.username}` : ask?.kind === "approve" ? `Approve recovery for ${ask.rec.user}` : ""} width={440}>
         <div className="space-y-4">
           <p className="text-sm text-muted leading-relaxed">{ask?.kind === "save" ? "This changes how everyone signs in. Enter your password to confirm." : ask?.kind === "reset" ? "This removes every sign-in method for this person and signs them out everywhere. Enter your password to confirm." : "Check that the person asking is who they say. Enter your password to create a one-time code."}</p>
