@@ -68,8 +68,23 @@ def bot_name(token: str) -> str:
 
 
 # ------------------------------------------------------------------ linking
+_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I: easy to read off a screen and type
+_CODE = re.compile(r"^[A-Z2-9]{8}$")
+_guesses: dict[str, list[float]] = {}  # chat id -> times of recent wrong pairing codes
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"[\s-]", "", t).upper()
+
+
 def _h(t: str) -> str:
-    return hashlib.sha256(t.encode()).hexdigest()
+    return hashlib.sha256(_norm(t).encode()).hexdigest()
+
+
+def _too_many_guesses(chat_id) -> bool:
+    hits = [t for t in _guesses.get(str(chat_id), []) if time.time() - t < 600]
+    _guesses[str(chat_id)] = hits
+    return len(hits) >= 5
 
 
 def make_link(conn, user) -> dict:
@@ -79,11 +94,11 @@ def make_link(conn, user) -> dict:
     name = bot_name(token)
     if not name:
         raise mfa.MfaError("Telegram did not answer. Check the bot token under Settings, Sign-in policy.", 502)
-    t = secrets.token_urlsafe(18)
+    t = "".join(secrets.choice(_ALPHA) for _ in range(8))  # one use, ten minutes, five wrong tries per chat: guessing it is pointless
     conn.execute("DELETE FROM tg_link_tokens WHERE user_id=? OR expires < ?", (user["id"], time.time()))
     conn.execute("INSERT INTO tg_link_tokens (token_hash, user_id, expires) VALUES (?,?,?)", (_h(t), user["id"], time.time() + LINK_TTL))
     conn.commit()
-    return {"url": f"https://t.me/{name}?start={t}", "bot": name, "expires_in": LINK_TTL}
+    return {"url": f"https://t.me/{name}?start={t}", "bot": name, "code": f"{t[:4]}-{t[4:]}", "expires_in": LINK_TTL}
 
 
 def status(conn, user_id: int) -> dict:
@@ -100,7 +115,8 @@ def unlink(conn, user_id: int) -> None:
 def _link(conn, token: str, chat: dict, frm: dict, secret: str) -> bool:
     row = conn.execute("SELECT user_id, expires FROM tg_link_tokens WHERE token_hash=?", (_h(secret),)).fetchone()
     if not row or row["expires"] < time.time():
-        say(token, chat["id"], "⚠️ <b>That link has expired</b>\n\nOpen Aegis, go to Settings, Sign-in and security, and press <b>Connect Telegram</b> again.")
+        _guesses.setdefault(str(chat["id"]), []).append(time.time())
+        say(token, chat["id"], "⚠️ <b>That code did not work</b>\n\nIt may have expired (codes last ten minutes) or been mistyped.\nIn Aegis press <b>Connect Telegram</b> to get a fresh one.")
         return False
     conn.execute("DELETE FROM tg_link_tokens WHERE token_hash=?", (_h(secret),))
     conn.execute("DELETE FROM tg_links WHERE chat_id=?", (str(chat["id"]),))  # a chat belongs to one account
@@ -263,15 +279,20 @@ def handle(conn, token: str, u: dict) -> None:
         return
     cmd, _, arg = text.partition(" ")
     cmd = cmd.lstrip("/").split("@")[0].lower() if cmd.startswith("/") else ""
-    if cmd == "start" and arg.strip():
-        _link(conn, token, chat, frm, arg.strip())
-        return
     user = _user(conn, chat["id"])
-    if not user:
-        if cmd:
-            api(token, "sendMessage", chat_id=chat["id"], parse_mode="HTML",
-                text="🔐 <b>Aegis</b>\n\nThis chat is not connected to an account yet.\n\nIn Aegis open <b>Settings, Sign-in and security</b> and press <b>Connect Telegram</b>. That opens this bot with a one-time link.\n\n<i>Or tap the button below to link a phone number instead.</i>",
-                reply_markup=json.dumps({"keyboard": [[{"text": "Share my phone number", "request_contact": True}]], "resize_keyboard": True, "one_time_keyboard": True}))
+    guess = _norm(arg if cmd == "start" else (text if not cmd else ""))  # a pairing code arrives as /start CODE, or typed on its own
+    if guess and _CODE.match(guess) and not user:
+        if _too_many_guesses(chat["id"]):
+            say(token, chat["id"], "⏳ <b>Too many wrong codes</b>\n\nWait ten minutes, then get a new code in Aegis.")
+            return
+        _link(conn, token, chat, frm, guess)
+        return
+    if not user:  # whatever was sent, answer it: silence is what made this feel broken
+        api(token, "sendMessage", chat_id=chat["id"], parse_mode="HTML",
+            text="🔐 <b>Aegis</b>\n\nThis chat is not connected to an account yet.\n\n<b>1.</b> In Aegis open Settings, Sign-in and security\n<b>2.</b> Press <b>Connect Telegram</b>\n<b>3.</b> Type the 8-character code it shows into this chat, like <code>K7QM-4TZ9</code>\n\n<i>A code lasts ten minutes and works once.</i>")
+        return
+    if not cmd and text:  # a linked person typed something that is not a command: point at the menu
+        say(token, chat["id"], "Use the buttons, or send /menu.", _menu())
         return
     if cmd == "unlink":
         unlink(conn, user["id"])
@@ -357,6 +378,8 @@ def _run() -> None:
                     time.sleep(5)
                     continue
                 for u in r.get("result", []):
+                    m = u.get("message") or {}
+                    log.info("telegram update %s: %s", u.get("update_id"), "button" if u.get("callback_query") else "contact" if m.get("contact") else ("/start with a link" if (m.get("text") or "").startswith("/start ") else (m.get("text") or "other")[:12]))
                     try:
                         handle(conn, token, u)
                     except Exception as e:

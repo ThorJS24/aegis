@@ -358,6 +358,7 @@ class TelegramBot(Phone):
         r = c.post("/api/auth/telegram/link", headers=h, json={"password": PW})
         self.assertEqual(r.status_code, 200, r.text)
         secret = r.json()["url"].split("start=")[1]
+        self.assertRegex(r.json()["code"], r"^[A-Z2-9]{4}-[A-Z2-9]{4}$")
         conn = db.connect()
         chat = 5000 + sum(map(ord, name))
         self.tgbot.handle(conn, "123:abc", {"update_id": 1, "message": {"chat": {"id": chat, "type": "private"}, "from": {"id": chat, "username": name}, "text": f"/start {secret}"}})
@@ -375,6 +376,25 @@ class TelegramBot(Phone):
         conn.close()
         r = c.post("/api/auth/telegram/link", headers=h, json={"password": "wrong"})
         self.assertEqual(r.status_code, 403, "asking for a link needs the password")
+
+    def test_the_code_can_be_typed_in_any_style_and_guessing_is_limited(self):
+        self.make_user("tara")
+        c, _, h = self.session("tara")
+        code = c.post("/api/auth/telegram/link", headers=h, json={"password": PW}).json()["code"]
+        conn = db.connect()
+        say = lambda n, chat, t: self.tgbot.handle(conn, "123:abc", {"update_id": n, "message": {"chat": {"id": chat, "type": "private"}, "from": {"id": chat}, "text": t}})  # noqa: E731
+        for i in range(5):
+            say(i, 9001, "ZZZZ-ZZZZ")
+        say(6, 9001, code)  # right code, but this chat has used up its guesses
+        self.assertIsNone(conn.execute("SELECT 1 FROM tg_links WHERE chat_id='9001'").fetchone())
+        say(7, 9002, " " + code.lower().replace("-", " ") + " ")  # lower case, spaces: still fine
+        self.assertIsNotNone(conn.execute("SELECT 1 FROM tg_links WHERE chat_id='9002'").fetchone())
+        conn.close()
+        self.sent.clear()
+        conn = db.connect()
+        say(8, 9003, "hello")
+        self.assertTrue(any(m == "sendMessage" and "not connected" in p.get("text", "") for m, p in self.sent), "any message gets an answer")
+        conn.close()
 
     def test_codes_go_to_the_linked_chat_without_a_phone_number(self):
         self.make_user("meera")
