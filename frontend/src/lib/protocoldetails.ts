@@ -151,9 +151,30 @@ const NOTES: Record<string, Notes> = {
   },
 };
 
+/** Which devices belong together, for the labelled regions on the stage and the brackets over the sequence lines. */
+const home = { label: "Home network", nodes: ["laptop", "router"] }, net = (nodes: string[], label = "Internet") => ({ label, nodes });
+const ZONES: Record<string, NonNullable<Protocol["zones"]>> = {
+  arp: [{ label: "Local network", nodes: ["laptop", "switch", "router", "printer", "rogue"] }],
+  icmp: [{ label: "Home network", nodes: ["laptop", "hop1"] }, net(["hop2", "hop3", "web"], "ISP and beyond")],
+  tcp: [home, net(["internet", "web"])], http: [home, net(["internet", "web"])], tls: [home, net(["internet", "web"])], ssh: [home, net(["internet", "web"])],
+  dns: [home, net(["resolver", "auth"])], https: [home, net(["resolver", "web"])],
+  doh: [{ label: "Café Wi-Fi", nodes: ["laptop", "router", "spy"] }, net(["resolver"])],
+  dnssec: [net(["tld", "auth"], "DNS servers")],
+  wpa3: [{ label: "Campus network", nodes: ["ap", "router"] }], radius: [{ label: "Campus network", nodes: ["ap", "radius"] }],
+  wireguard: [home, net(["internet"]), { label: "Office", nodes: ["vpn", "office"] }],
+  ipsec: [{ label: "Branch site", nodes: ["pc", "gw1"] }, net(["internet"]), { label: "HQ site", nodes: ["gw2", "hq"] }],
+  "atk-brute-force": [{ label: "Victim's network", nodes: ["fw", "web", "aegis"] }],
+  "atk-port-scan": [{ label: "Victim's network", nodes: ["fw", "web", "aegis"] }],
+  "atk-sqli": [{ label: "Victim's network", nodes: ["waf", "web", "db", "aegis"] }],
+  "atk-syn-flood": [{ label: "Victim's network", nodes: ["fw", "web", "aegis"] }],
+  "atk-card-testing": [{ label: "Victim's network", nodes: ["web", "pay", "aegis"] }],
+  "atk-bucket": [{ label: "Cloud account", nodes: ["bucket"] }],
+};
+
 /** Attaches the notes above to the packets they describe. A note past the end of a lesson is a mistake in this file, so it fails loudly. */
 export function annotate(protos: Protocol[]): Protocol[] {
   for (const p of protos) {
+    p.zones = ZONES[p.id];
     const n = NOTES[p.id];
     if (!n) continue;
     const flat = p.steps.flatMap((s) => s.pkts);

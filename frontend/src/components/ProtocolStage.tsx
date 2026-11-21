@@ -55,10 +55,10 @@ function stopDistance(p: Pkt, nodes: PNode[]): number {
 }
 
 /** The box a device and its label need, so the camera can frame a set of devices. */
-const boxOf = (n: PNode, below = 0) => ({ x0: n.x - 92, x1: n.x + 92, y0: n.y - deviceTop(n.kind) - 34, y1: n.y + 88 + below });
-function frameFor(nodes: PNode[], aspect = ASPECT, below: (id: string) => number = () => 0): { x: number; y: number; w: number; h: number } {
-  const bs = nodes.map((n) => boxOf(n, below(n.id)));
-  const x0 = Math.min(...bs.map((b) => b.x0)) - PAD, x1 = Math.max(...bs.map((b) => b.x1)) + PAD, y0 = Math.min(...bs.map((b) => b.y0)) - PAD, y1 = Math.max(...bs.map((b) => b.y1)) + PAD;
+const boxOf = (n: PNode, below = 0, zoned = false) => ({ x0: n.x - 92 - (zoned ? 14 : 0), x1: n.x + 92 + (zoned ? 14 : 0), y0: n.y - deviceTop(n.kind) - 34 - (zoned ? 8 : 0), y1: n.y + 88 + below + (zoned ? 20 : 0) });
+function frameFor(nodes: PNode[], aspect = ASPECT, below: (id: string) => number = () => 0, zoned = false, top = 0): { x: number; y: number; w: number; h: number } {
+  const bs = nodes.map((n) => boxOf(n, below(n.id), zoned));
+  const x0 = Math.min(...bs.map((b) => b.x0)) - PAD, x1 = Math.max(...bs.map((b) => b.x1)) + PAD, y0 = Math.min(...bs.map((b) => b.y0)) - PAD - top, y1 = Math.max(...bs.map((b) => b.y1)) + PAD;
   const w = Math.max(MIN_W, x1 - x0, (y1 - y0) * aspect), h = w / aspect;
   return { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - h / 2, w, h };
 }
@@ -88,7 +88,7 @@ export function ProtocolStage(props: StageProps) {
       let dirty = false;
       // the camera glides to whoever is on stage
       const fnodes = p.frame.length ? p.proto.nodes.filter((n) => p.frame.includes(n.id)) : p.proto.nodes;
-      const tgt = frameFor(fnodes.length ? fnodes : p.proto.nodes, aspect.current, (id) => (tablesAt.current.has(id) ? 92 : 0)), c = cam.current, k = p.still ? 1 : 1 - Math.exp(-dt * 4.6);
+      const tgt = frameFor(fnodes.length ? fnodes : p.proto.nodes, aspect.current, (id) => (tablesAt.current.has(id) ? 112 : 0), !!p.proto.zones?.length, p.opts.card && p.cur ? 84 : 0), c = cam.current, k = p.still ? 1 : 1 - Math.exp(-dt * 4.6);
       const nx = c.x + (tgt.x - c.x) * k, ny = c.y + (tgt.y - c.y) * k, nw = c.w + (tgt.w - c.w) * k;
       if (Math.abs(tgt.x - nx) + Math.abs(tgt.y - ny) + Math.abs(tgt.w - nw) > 0.25) dirty = true;
       cam.current = { x: nx, y: ny, w: nw, h: nw / aspect.current };
@@ -155,6 +155,20 @@ export function ProtocolStage(props: StageProps) {
       </defs>
       <rect x="-700" y="-700" width="2600" height="1800" fill="url(#iso-grid)" />
       <rect x="-700" y="-700" width="2600" height="1800" fill="url(#iso-fade)" />
+      {proto.zones?.map((z) => {
+        // the region wraps whichever of its devices are on stage now, so a site whose other devices never take part in a packet still gets drawn
+        const present = z.nodes.flatMap((id) => proto.nodes.find((n) => n.id === id) ?? []).filter((n) => (np.current[n.id] ?? (visible.has(n.id) ? 1 : 0)) > 0.02);
+        if (!present.length) return null;
+        const ms = present, vis = Math.max(...ms.map((n) => np.current[n.id] ?? 1));
+        const x0 = Math.min(...ms.map((n) => n.x)) - 80, x1 = Math.max(...ms.map((n) => n.x)) + 80, y0 = Math.min(...ms.map((n) => n.y - deviceTop(n.kind))) - 34, y1 = Math.max(...ms.map((n) => n.y)) + 100;
+        const col = z.tone === "bad" ? "var(--crit)" : "var(--muted)", lw = 22 + z.label.length * 7.2;
+        return (
+          <g key={z.label} opacity={ease(vis)} aria-hidden>
+            <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} rx={26} fill={`color-mix(in srgb, ${col} 5%, transparent)`} stroke={col} strokeWidth={1.5} strokeDasharray="7 6" opacity={0.75} />
+            <g transform={`translate(${x0 + 22} ${y1})`}><rect x={0} y={-11} width={lw} height={22} rx={11} fill="var(--surface)" stroke={col} strokeWidth={1.3} /><text x={lw / 2} y={4.2} textAnchor="middle" fontSize="11.5" fontWeight="650" fill="var(--ink)" style={{ letterSpacing: "0.02em" }}>{z.label}</text></g>
+          </g>
+        );
+      })}
 
       {proto.edges.map(([a, b]) => {
         const A = proto.nodes.find((n) => n.id === a), B = proto.nodes.find((n) => n.id === b), p = lp.current[`${a}>${b}`] ?? 1;
@@ -179,7 +193,7 @@ export function ProtocolStage(props: StageProps) {
             {n.sub && <text y="80" textAnchor="middle" fontSize="12" fill="var(--muted)" stroke="var(--surface)" strokeWidth="5" paintOrder="stroke" strokeLinejoin="round" className="font-mono">{n.sub}</text>}
             {opts.states && world.states[n.id] && <StateChip chip={world.states[n.id]} y={-deviceTop(n.kind) - 20} s={small} nx={n.x} view={c} />}
             {ttl.get(n.id) && <TtlChip text={ttl.get(n.id)?.text ?? ""} bad={ttl.get(n.id)?.bad ?? false} y={-deviceTop(n.kind) - 46} s={small} nx={n.x} view={c} />}
-            {opts.tables && world.tables[n.id] && <TableCard data={world.tables[n.id]} y={96} s={small} nx={n.x} view={c} />}
+            {opts.tables && world.tables[n.id] && <TableCard data={world.tables[n.id]} y={proto.zones?.length ? 116 : 96} s={small} nx={n.x} view={c} />}
           </g>
         );
       })}
@@ -212,7 +226,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
  * who sent it to whom, the decoded summary, and a bar showing how it nests (Ethernet, IP, TCP, data). The card is scaled against the camera zoom
  * so it reads at about the same size whether the camera is far out or close in on one device.
  */
-function PacketMark({ pkt, pts, stop, t, zoom, view, full }: { pkt: Pkt; pts: Pt[]; stop: number; t: number; zoom: number; view: { x: number; w: number }; full: boolean }) {
+function PacketMark({ pkt, pts, stop, t, zoom, view, full }: { pkt: Pkt; pts: Pt[]; stop: number; t: number; zoom: number; view: { x: number; y: number; w: number }; full: boolean }) {
   const lost = pkt.drop !== undefined, color = TONE[pkt.tone];
   const d = EDGE + (stop - EDGE) * clamp(t), at = pointAt(pts, d), grow = clamp(t / 0.07);
   const LIFT = 34;
@@ -229,6 +243,7 @@ function PacketMark({ pkt, pts, stop, t, zoom, view, full }: { pkt: Pkt; pts: Pt
   }, [pkt]);
   const s = clamp(1.05 / Math.max(zoom, 0.01), 0.42, 1.5);
   // keep the card inside what the camera shows: near an edge it slides along instead of running off the stage
+  const flip = at.y - LIFT - 30 - (full ? card.h : 22) * s < view.y + 8; // no room above the packet: put the card below it
   const half = (card.w / 2) * s + 10, shift = Math.min(view.x + view.w - half, Math.max(view.x + half, at.x)) - at.x, fg = pkt.tone === "in" || pkt.tone === "ctl" ? "var(--surface)" : "#fff";
   return (
     <g aria-hidden>
@@ -239,8 +254,8 @@ function PacketMark({ pkt, pts, stop, t, zoom, view, full }: { pkt: Pkt; pts: Pt
       ) : (
         <g transform={`translate(${at.x} ${at.y - LIFT}) scale(${grow})`}>
           <circle r="14" fill={color} opacity="0.18" /><circle r="6.5" fill={color} stroke="var(--surface)" strokeWidth="2" />
-          <g transform={`translate(${shift / Math.max(grow, 0.001)} -30) scale(${s})`}>
-            <g transform={`translate(0 ${full ? -card.h : -22})`}>
+          <g transform={`translate(${shift / Math.max(grow, 0.001)} ${flip ? 46 : -30}) scale(${s})`}>
+            <g transform={`translate(0 ${flip ? 0 : full ? -card.h : -22})`}>
               {full && <rect x={-card.w / 2} y={0} width={card.w} height={card.h} rx={7} fill="var(--surface)" stroke={color} strokeWidth={1.6} />}
               <path d={`M${-card.w / 2},22 L${-card.w / 2},7 Q${-card.w / 2},0 ${-card.w / 2 + 7},0 L${card.w / 2 - 7},0 Q${card.w / 2},0 ${card.w / 2},7 L${card.w / 2},22 Z`} fill={color} />
               <text x={-card.w / 2 + 10} y="15" fontSize="11.5" fontWeight="700" fill={fg} style={{ letterSpacing: "0.05em" }}>{pkt.label}</text>

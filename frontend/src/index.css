@@ -237,3 +237,7 @@ button[role="tab"]:active, button[role="radio"]:active, [cmdk-item]:active { tra
 /* Isometric devices on the protocol stage: three shaded faces per box, lit from above, in both themes. */
 .iso-stage { --iso-stroke: color-mix(in srgb, var(--brand) 58%, var(--ink)); --iso-top: color-mix(in srgb, var(--surface) 88%, var(--brand)); --iso-left: color-mix(in srgb, var(--surface) 78%, var(--brand)); --iso-right: color-mix(in srgb, var(--surface) 64%, var(--brand)); --iso-glass: color-mix(in srgb, var(--surface) 68%, var(--brand)); --iso-shadow: color-mix(in srgb, var(--ink) 9%, transparent); }
 .dark .iso-stage { --iso-stroke: color-mix(in srgb, var(--brand) 78%, var(--ink)); --iso-top: color-mix(in srgb, var(--surface) 58%, var(--brand)); --iso-left: color-mix(in srgb, var(--surface) 72%, var(--brand)); --iso-right: color-mix(in srgb, var(--surface) 84%, var(--brand)); --iso-glass: color-mix(in srgb, var(--surface) 80%, var(--brand)); --iso-shadow: color-mix(in srgb, #000 35%, transparent); }
+
+/* One colour per protocol in packet tables and legends. Light and dark are chosen separately so each is readable as a small dot on its own background. */
+:root { --pc-blue: #2d58e0; --pc-teal: #0e7c86; --pc-green: #1c7c4f; --pc-amber: #a8660a; --pc-violet: #6b4fc4; --pc-rose: #b53a5a; --pc-cyan: #1b7fa3; --pc-slate: #5a6a85; }
+.dark { --pc-blue: #7a9bff; --pc-teal: #3cc0cc; --pc-green: #3fbf86; --pc-amber: #e3b341; --pc-violet: #a58bff; --pc-rose: #ef7a98; --pc-cyan: #5cc0e8; --pc-slate: #98a6c0; }

@@ -30,6 +30,8 @@ export interface Protocol {
   initial?: World;
   /** Names for the three stages of the key meter, when the defaults ("no keys", "keys agreed", "encrypted") do not fit. */
   keyLabels?: [string, string, string];
+  /** Groups of devices that belong together (a home network, a campus, a branch site): drawn as a labelled region on the stage and a bracket over the sequence lines. */
+  zones?: { label: string; nodes: string[]; tone?: "ok" | "bad" }[];
   /** The simulator scenario that plays this attack through the real detection engine, when there is one. */
   scenario?: string;
 }

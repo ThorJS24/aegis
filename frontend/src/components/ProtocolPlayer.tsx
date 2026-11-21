@@ -9,6 +9,7 @@ import { ALL_DETAILS, type DetailOpts, type Playback, ProtocolStage, routeLength
 import { SequenceView } from "./SequenceView";
 import { post } from "../lib/api";
 import { buildPcap, downloadPcap } from "../lib/pcap";
+import { protoColor, protocolsIn } from "../lib/protocolcolors";
 import { DetailsMenu, loadChoices, saveChoices } from "./DetailsMenu";
 import { Button, cx, Segmented, useToast } from "./ui";
 
@@ -207,6 +208,7 @@ export function ProtocolPlayer({ proto, canRun = false }: { proto: Protocol; can
 
       <section className="card overflow-hidden" aria-label="Packets">
         <div className="px-4 h-10 flex items-center gap-2 border-b border-line text-sm font-semibold">Packets <span className="text-xs font-normal text-muted num">{pos >= 0 ? pos + 1 : 0} of {n}</span>
+          <span className="hidden md:flex items-center gap-3 ml-3 text-xs font-normal text-muted">{protocolsIn(packets).map((pr) => <span key={pr} className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: protoColor(pr) }} aria-hidden />{pr}</span>)}</span>
           <Button size="sm" variant="ghost" className="ml-auto" icon={<Download size={14} />} title="Download every packet of this lesson as a capture file that Wireshark opens" onClick={() => { const r = buildPcap(packets); downloadPcap(proto.id, r); toast(r.skipped ? `Saved ${r.count} packets. ${r.skipped} frames of another link type were left out, because one file holds one.` : `Saved ${r.count} packets. Open the file in Wireshark.`, "ok"); }}>Download .pcap</Button>
         </div>
         <div ref={listRef} className="max-h-56 overflow-auto">
@@ -216,7 +218,7 @@ export function ProtocolPlayer({ proto, canRun = false }: { proto: Protocol; can
               {flat.slice(0, pos + 1).map(({ p }, i) => (
                 <tr key={i} onClick={() => { setPlay(false); setSel(i); setPick(null); }} className={cx("cursor-pointer border-t border-line/60 hover:bg-surface2", i === ei && "bg-brand/10", p.tone === "bad" && "text-crit")} aria-selected={i === ei}>
                   <td className="px-3 py-1.5">{i + 1}</td><td className="px-3 py-1.5">{p.t.toFixed(6)}</td><td className="px-3 py-1.5">{p.src}</td><td className="px-3 py-1.5">{p.dst}</td>
-                  <td className="px-3 py-1.5">{p.proto}</td><td className="px-3 py-1.5">{frameLen(p)}</td><td className="px-3 py-1.5 font-sans">{p.info}</td>
+                  <td className="px-3 py-1.5"><span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full shrink-0" style={{ background: protoColor(p.proto) }} aria-hidden />{p.proto}</span></td><td className="px-3 py-1.5">{frameLen(p)}</td><td className="px-3 py-1.5 font-sans">{p.info}</td>
                 </tr>
               ))}
               {pos < 0 && <tr><td colSpan={7} className="px-3 py-6 text-center text-muted font-sans">Nothing captured yet. Packets appear here as they are sent.</td></tr>}
