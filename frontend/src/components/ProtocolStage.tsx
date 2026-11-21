@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: rings, trail dots and burst rays are short-lived and drawn in order
-import { type MutableRefObject, useEffect, useMemo, useReducer, useRef } from "react";
+import { type MutableRefObject, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type { Chip, DTone, Pkt, PNode, Protocol, PTone, TableData } from "../lib/protocolkit";
 import { worldAt } from "../lib/protocoldetails";
 import { deviceTop, IsoDevice } from "./IsoDevice";
@@ -64,10 +64,10 @@ function frameFor(nodes: PNode[], aspect = ASPECT, below: (id: string) => number
 }
 
 interface Ring { x: number; y: number; color: string; t0: number; burst?: boolean }
-export interface StageProps { proto: Protocol; mref: MutableRefObject<Playback>; cur: Pkt | null; routes: PNode[][]; visible: Set<string>; frame: string[]; still: boolean; badNodes: Set<string>; packets: Pkt[]; opts: DetailOpts }
+export interface StageProps { proto: Protocol; mref: MutableRefObject<Playback>; cur: Pkt | null; routes: PNode[][]; visible: Set<string>; frame: string[]; still: boolean; badNodes: Set<string>; packets: Pkt[]; opts: DetailOpts; onMoveNode?: (id: string, x: number, y: number) => void; cardOff?: Pt; onCardOff?: (o: Pt) => void }
 
 export function ProtocolStage(props: StageProps) {
-  const { proto, mref, cur, routes, visible, frame, still, badNodes, packets, opts } = props;
+  const { proto, mref, cur, routes, visible, frame, still, badNodes, packets, opts, onMoveNode, cardOff = { x: 0, y: 0 }, onCardOff } = props;
   const [, tick] = useReducer((x: number) => x + 1, 0);
   const P = useRef(props); P.current = props;
   const cam = useRef(frameFor(proto.nodes.filter((n) => frame.includes(n.id) || frame.length === 0)));
@@ -75,6 +75,25 @@ export function ProtocolStage(props: StageProps) {
   const rings = useRef<Ring[]>([]), lastPos = useRef(-9), fired = useRef(true);
   // the camera frames to the shape of the box it is drawn in, so a panel dragged taller or wider shows more of the scene instead of leaving bands
   const svgRef = useRef<SVGSVGElement>(null), aspect = useRef(ASPECT), tablesAt = useRef<Set<string>>(new Set());
+  // a pointer position in the drawing's own coordinates, whatever the camera is doing at that moment
+  const toSvg = useCallback((e: { clientX: number; clientY: number }): Pt | null => {
+    const svg = svgRef.current, m = svg?.getScreenCTM();
+    if (!svg || !m) return null;
+    const q = svg.createSVGPoint(); q.x = e.clientX; q.y = e.clientY;
+    const r = q.matrixTransform(m.inverse());
+    return { x: r.x, y: r.y };
+  }, []);
+  /** Pick a device up and put it somewhere else. The links, the packets' routes and the zones follow it. */
+  const grab = (n: PNode) => (e: ReactPointerEvent) => {
+    if (!onMoveNode || e.button !== 0) return;
+    const start = toSvg(e);
+    if (!start) return;
+    e.preventDefault(); e.stopPropagation();
+    const dx = n.x - start.x, dy = n.y - start.y;
+    const move = (ev: PointerEvent) => { const p = toSvg(ev); if (p) onMoveNode(n.id, Math.round(p.x + dx), Math.round(p.y + dy)); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  };
   const sorted = useMemo(() => [...proto.nodes].sort((a, b) => a.y - b.y || a.x - b.x), [proto]);
   const pr = useMemo(() => routes.map((r) => r.map((n) => ({ x: n.x, y: n.y }))), [routes]);
 
@@ -186,7 +205,7 @@ export function ProtocolStage(props: StageProps) {
         if (p <= 0.004) return null;
         const e = ease(p), active = !!cur && routes.some((r) => r[0]?.id === n.id || r[r.length - 1]?.id === n.id), bad = badNodes.has(n.id);
         return (
-          <g key={n.id} transform={`translate(${n.x} ${(n.y - 46 * (1 - e) + bounce(n)).toFixed(1)})`} opacity={Math.min(1, p * 2.4)}>
+          <g key={n.id} transform={`translate(${n.x} ${(n.y - 46 * (1 - e) + bounce(n)).toFixed(1)})`} opacity={Math.min(1, p * 2.4)} onPointerDown={grab(n)} style={onMoveNode ? { cursor: "grab", touchAction: "none" } : undefined}>
             {active && <ellipse cx="0" cy="0" rx="78" ry="45" fill="color-mix(in srgb, var(--brand) 9%, transparent)" stroke="var(--brand)" strokeWidth="1.8" />}
             <IsoDevice kind={n.kind} led={bad ? "bad" : active ? "ok" : "off"} />
             <text y="62" textAnchor="middle" fontSize="15" fontWeight="650" fill="var(--ink)" stroke="var(--surface)" strokeWidth="5" paintOrder="stroke" strokeLinejoin="round">{n.label}</text>
@@ -206,7 +225,7 @@ export function ProtocolStage(props: StageProps) {
       })}
 
       {opts.links && cur && routes.map((r, i) => <LinkLabel key={`l${i}`} pkt={cur} pts={pr[i]} nodes={r} s={small} />)}
-      {cur && routes.map((_, i) => <PacketMark key={i} pkt={cur} pts={pr[i]} stop={stopDistance(cur, routes[i])} t={flight} zoom={zoom} view={c} full={opts.card} />)}
+      {cur && routes.map((_, i) => <PacketMark key={i} pkt={cur} pts={pr[i]} stop={stopDistance(cur, routes[i])} t={flight} zoom={zoom} view={c} full={opts.card} nodes={proto.nodes} off={cardOff} setOff={onCardOff} toSvg={toSvg} />)}
     </svg>
   );
 }
@@ -226,7 +245,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
  * who sent it to whom, the decoded summary, and a bar showing how it nests (Ethernet, IP, TCP, data). The card is scaled against the camera zoom
  * so it reads at about the same size whether the camera is far out or close in on one device.
  */
-function PacketMark({ pkt, pts, stop, t, zoom, view, full }: { pkt: Pkt; pts: Pt[]; stop: number; t: number; zoom: number; view: { x: number; y: number; w: number }; full: boolean }) {
+function PacketMark({ pkt, pts, stop, t, zoom, view, full, nodes, off, setOff, toSvg }: { pkt: Pkt; pts: Pt[]; stop: number; t: number; zoom: number; view: { x: number; y: number; w: number }; full: boolean; nodes: PNode[]; off: Pt; setOff?: (o: Pt) => void; toSvg: (e: { clientX: number; clientY: number }) => Pt | null }) {
   const lost = pkt.drop !== undefined, color = TONE[pkt.tone];
   const d = EDGE + (stop - EDGE) * clamp(t), at = pointAt(pts, d), grow = clamp(t / 0.07);
   const LIFT = 34;
@@ -243,8 +262,25 @@ function PacketMark({ pkt, pts, stop, t, zoom, view, full }: { pkt: Pkt; pts: Pt
   }, [pkt]);
   const s = clamp(1.05 / Math.max(zoom, 0.01), 0.42, 1.5);
   // keep the card inside what the camera shows: near an edge it slides along instead of running off the stage
-  const flip = at.y - LIFT - 30 - (full ? card.h : 22) * s < view.y + 8; // no room above the packet: put the card below it
-  const half = (card.w / 2) * s + 10, shift = Math.min(view.x + view.w - half, Math.max(view.x + half, at.x)) - at.x, fg = pkt.tone === "in" || pkt.tone === "ctl" ? "var(--surface)" : "#fff";
+  const half = (card.w / 2) * s + 10, shift = Math.min(view.x + view.w - half, Math.max(view.x + half, at.x + off.x)) - at.x, fg = pkt.tone === "in" || pkt.tone === "ctl" ? "var(--surface)" : "#fff";
+  // above or below the packet, whichever covers fewer devices; no room above also sends it below
+  const ch = (full ? card.h : 22) * s, cx = at.x + shift, cy = at.y - LIFT;
+  const covered = (y0: number) => nodes.reduce((a, n) => {
+    const w = Math.min(cx + card.w * s / 2, n.x + 70) - Math.max(cx - card.w * s / 2, n.x - 70), h = Math.min(y0 + ch, n.y + 86) - Math.max(y0, n.y - deviceTop(n.kind) - 8);
+    return a + (w > 0 && h > 0 ? w * h : 0);
+  }, 0);
+  const above = cy - 30 - ch, flip = above < view.y + 8 || covered(above) > covered(cy + 46) + 200;
+  // a card the viewer has moved keeps its place relative to the packet, and is dragged by its title bar or anywhere on it
+  const dragCard = (e: ReactPointerEvent) => {
+    if (!setOff || e.button !== 0) return;
+    const a = toSvg(e);
+    if (!a) return;
+    e.preventDefault(); e.stopPropagation();
+    const o0 = off, g = Math.max(grow, 0.001);
+    const move = (ev: PointerEvent) => { const b = toSvg(ev); if (b) setOff({ x: o0.x + (b.x - a.x) / g, y: o0.y + (b.y - a.y) / g }); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  };
   return (
     <g aria-hidden>
       <ellipse cx={at.x} cy={at.y} rx={9 * grow} ry={4.6 * grow} fill="var(--iso-shadow)" style={{ ["--iso-shadow" as string]: "color-mix(in srgb, var(--ink) 22%, transparent)" }} />
@@ -254,7 +290,7 @@ function PacketMark({ pkt, pts, stop, t, zoom, view, full }: { pkt: Pkt; pts: Pt
       ) : (
         <g transform={`translate(${at.x} ${at.y - LIFT}) scale(${grow})`}>
           <circle r="14" fill={color} opacity="0.18" /><circle r="6.5" fill={color} stroke="var(--surface)" strokeWidth="2" />
-          <g transform={`translate(${shift / Math.max(grow, 0.001)} ${flip ? 46 : -30}) scale(${s})`}>
+          <g transform={`translate(${shift / Math.max(grow, 0.001)} ${(flip ? 46 : -30) + off.y}) scale(${s})`} onPointerDown={dragCard} style={setOff ? { cursor: "grab", touchAction: "none" } : undefined}>
             <g transform={`translate(0 ${flip ? 0 : full ? -card.h : -22})`}>
               {full && <rect x={-card.w / 2} y={0} width={card.w} height={card.h} rx={7} fill="var(--surface)" stroke={color} strokeWidth={1.6} />}
               <path d={`M${-card.w / 2},22 L${-card.w / 2},7 Q${-card.w / 2},0 ${-card.w / 2 + 7},0 L${card.w / 2 - 7},0 Q${card.w / 2},0 ${card.w / 2},7 L${card.w / 2},22 Z`} fill={color} />
