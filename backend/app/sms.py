@@ -182,6 +182,15 @@ def _json(text: str) -> dict:
         return {}
 
 
+def _tg_say(token: str, chat_id, text: str, markup: dict) -> None:
+    """Best effort: a reply that fails must never stop the sign-in."""
+    try:
+        _call(urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", method="POST",
+                                     data=urllib.parse.urlencode({"chat_id": chat_id, "text": text, "reply_markup": json.dumps(markup)}).encode()))
+    except Exception:
+        pass
+
+
 def _telegram_contacts(conn, token: str) -> None:
     """Learn which chat belongs to which phone number: a person who shares their own contact with the bot proves the number is theirs (Telegram only allows sharing your own)."""
     off = conn.execute("SELECT value FROM settings WHERE key='sms_tg_offset'").fetchone()
@@ -197,6 +206,10 @@ def _telegram_contacts(conn, token: str) -> None:
         if c and c.get("user_id") and c["user_id"] == (m.get("from") or {}).get("id"):
             num = "+" + re.sub(r"\D", "", c.get("phone_number", ""))
             conn.execute("INSERT OR REPLACE INTO tg_contacts (phone, chat_id, created) VALUES (?,?,?)", (num, str(m["chat"]["id"]), time.time()))
+            _tg_say(token, m["chat"]["id"], f"Linked {num}. Go back to Aegis and ask for the code again.", {"remove_keyboard": True})
+        elif not c and (m.get("text") or "").startswith("/start") and m.get("chat"):  # Start alone shows no button, so offer one
+            _tg_say(token, m["chat"]["id"], "To send you sign-in codes I need your phone number. Tap the button below. Telegram only shares your own number.",
+                    {"keyboard": [[{"text": "Share my phone number", "request_contact": True}]], "resize_keyboard": True, "one_time_keyboard": True})
     if last is not None:
         conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('sms_tg_offset', ?)", (str(last + 1),))
     conn.commit()
@@ -216,7 +229,7 @@ def send(conn, to: str, text: str) -> str:
         _telegram_contacts(conn, token)
         row = conn.execute("SELECT chat_id FROM tg_contacts WHERE phone=?", (to,)).fetchone()
         if not row:
-            raise SmsError("This number has not been linked to the Telegram bot yet. Open the bot, press Start, tap “Share my phone number”, then ask for the code again.", 409)
+            raise SmsError("This number has not been linked to the Telegram bot yet. Open the bot, press Start, tap the “Share my phone number” button it shows, then ask for the code again.", 409)
         body = urllib.parse.urlencode({"chat_id": row["chat_id"], "text": text}).encode()
         status, resp = _call(urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=body, method="POST"))
         if status != 200 or not _json(resp).get("ok"):
