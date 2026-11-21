@@ -1,11 +1,12 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRight, ExternalLink, FileDown, Pause, Play, Radar, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, ExternalLink, FileDown, LayoutGrid, Pause, Play, Radar, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { post } from "../lib/api";
 import type { Flow, Lesson, LNode, NodeState, Phase } from "../lib/lessons";
 import { fontOf, measure, wrap } from "../lib/textfit";
+import { arrowStep, useArrangement } from "../lib/arrange";
 import { H, LABEL_FONT_PX, LABEL_LINE, layoutNodes, NH, NW, placeLabels, route, W } from "../lib/stagelayout";
 import { lessonCase } from "../lib/malwareCase";
 import { CommandConsole } from "./CommandConsole";
@@ -37,7 +38,20 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
   // Pausing the lesson pauses the moving dots and the dashed flow too, so a paused diagram is really still (and uses no CPU).
   // biome-ignore lint/correctness/useExhaustiveDependencies: phase is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { const s = svgRef.current; if (!s || typeof s.pauseAnimations !== "function") return; if (playing) s.unpauseAnimations(); else s.pauseAnimations(); }, [playing, phase]);
-  const nodes = useMemo(() => layoutNodes(sketch), [sketch]);
+  // The viewer can drag a device (or move it with the arrow keys); links, labels and the extras all re-lay themselves around it, and it is remembered.
+  const arr = useArrangement(!still && lesson ? `lesson:${lesson.id}` : undefined);
+  const nodes = useMemo(() => layoutNodes(sketch).map((n) => (arr.moved[n.id] ? { ...n, ...arr.moved[n.id] } : n)), [sketch, arr.moved]);
+  const place = (id: string, x: number, y: number) => arr.move(id, Math.round(Math.min(W - NW / 2, Math.max(NW / 2, x))), Math.round(Math.min(H - NH / 2, Math.max(NH / 2, y))));
+  const grab = (n: LNode) => (e: ReactPointerEvent) => {
+    const svg = svgRef.current, m = svg?.getScreenCTM();
+    if (still || !svg || !m || e.button !== 0) return;
+    const at = (ev: { clientX: number; clientY: number }) => { const q = svg.createSVGPoint(); q.x = ev.clientX; q.y = ev.clientY; return q.matrixTransform(m.inverse()); };
+    const a = at(e), dx = n.x - a.x, dy = n.y - a.y;
+    e.preventDefault(); e.stopPropagation();
+    const move = (ev: PointerEvent) => { const p = at(ev); place(n.id, p.x + dx, p.y + dy); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  };
   const by = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const motionOk = !reduced() && !still;
   const flows = useMemo(() => phase.flows.filter((f) => by.has(f.from) && by.has(f.to)), [phase, by]);
@@ -91,7 +105,8 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
         const y0 = lines.length > 1 ? 62 : 69; // two-line names start higher so the status line below never touches them
         const ik = isoKindFor(n.kind, n.label), top = deviceTop(ik), sc = Math.min(0.62, 50 / (top + 28));
         return (
-          <g key={n.id} transform={`translate(${n.x - NW / 2},${n.y - NH / 2})`}>
+          <g key={n.id} transform={`translate(${n.x - NW / 2},${n.y - NH / 2})`} onPointerDown={grab(n)} style={still ? undefined : { cursor: "grab", touchAction: "none" }}
+            {...(still ? {} : { tabIndex: 0, role: "button", "aria-label": `${n.label}. Use the arrow keys to move it, Shift for bigger steps.`, onKeyDown: (e: ReactKeyboardEvent) => { const d = arrowStep(e, 6, 24); if (d) place(n.id, n.x + d.dx, n.y + d.dy); } })}>
             <rect width={NW} height={NH} rx="10" fill="var(--surface)" stroke={st.ring} strokeWidth={st.text ? 2 : 1} style={{ transition: "stroke 0.3s" }} />
             <g className="iso-stage" transform={`translate(${NW / 2},${(3 + top * sc).toFixed(1)}) scale(${sc.toFixed(3)})`}><IsoDevice kind={ik} led={st.led === "crit" || st.led === "warn" ? "bad" : "off"} /></g>
             {lines.map((ln, k) => <text key={k} x={NW / 2} y={y0 + k * 11} textAnchor="middle" fontSize="10.5" fontWeight="500" fill="var(--ink)">{ln}</text>)}
@@ -128,7 +143,17 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
     </svg>
   );
   // On screen the drawing keeps a readable size and scrolls sideways on a narrow screen; on paper it simply scales to the page.
-  return still ? drawing : <section className="overflow-x-auto" tabIndex={0} aria-label="Attack diagram, scrolls sideways on narrow screens">{drawing}</section>;
+  if (still) return drawing;
+  return (
+    <div className="relative">
+      <section className="overflow-x-auto" tabIndex={0} aria-label="Attack diagram, scrolls sideways on narrow screens">{drawing}</section>
+      <div className="absolute top-1 right-1 flex items-center">
+        {arr.arranged
+          ? <Button size="sm" variant="ghost" icon={<LayoutGrid size={13} />} onClick={arr.reset} title="Put the devices back where they started">Reset layout</Button>
+          : <span className="text-[11px] text-muted px-2 hidden sm:block">Drag a device to move it</span>}
+      </div>
+    </div>
+  );
 }
 
 /** One console line. A freshly-added line (autoType) reveals character by character with a

@@ -2,6 +2,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Columns2, Download, Maximize2, Minus, Network, Pause, Play, Plus, LayoutGrid, RotateCcw, ShieldAlert, SkipBack, SkipForward, Waypoints } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useArrangement } from "../lib/arrange";
 import { frameLen, type Pkt, type Protocol } from "../lib/protocols";
 import { frameBytes, layerBytes } from "../lib/wire";
 import { hasKeys, KeyMeter } from "./KeyMeter";
@@ -32,11 +33,9 @@ const tint = (i: number) => `color-mix(in srgb, var(--brand) ${6 + i * 6}%, tran
 
 export function ProtocolPlayer({ proto: base, canRun = false }: { proto: Protocol; canRun?: boolean }) {
   // Devices can be dragged to where the viewer wants them, and so can the packet card. Everything is drawn from the moved copy.
-  const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({});
-  const [cardOff, setCardOff] = useState({ x: 0, y: 0 });
+  const arr = useArrangement(`protocol:${base.id}`), moved = arr.moved, cardOff = arr.card;
   const proto = useMemo(() => (Object.keys(moved).length ? { ...base, nodes: base.nodes.map((n) => (moved[n.id] ? { ...n, ...moved[n.id] } : n)) } : base), [base, moved]);
-  const arranged = Object.keys(moved).length > 0 || cardOff.x !== 0 || cardOff.y !== 0;
-  const resetLayout = () => { setMoved({}); setCardOff({ x: 0, y: 0 }); };
+  const arranged = arr.arranged, resetLayout = arr.reset;
   const flat = useMemo(() => proto.steps.flatMap((s, si) => s.pkts.map((p) => ({ p, si }))), [proto]);
   const first = useMemo(() => proto.steps.map((_, si) => flat.findIndex((f) => f.si === si)), [proto, flat]);
   const n = flat.length;
@@ -142,7 +141,7 @@ export function ProtocolPlayer({ proto: base, canRun = false }: { proto: Protoco
           <div ref={wrapRef} style={{ height: boxH }} className="relative min-w-0">
             {opts.keys && hasKeys(proto, packets) && <KeyMeter proto={proto} packets={packets} mref={m} still={still} />}
             {view === "network"
-            ? <ProtocolStage proto={proto} mref={m} cur={cur} routes={routes} visible={visible} frame={frame} still={still} badNodes={badNodes} packets={packets} opts={opts} onMoveNode={(id, x, y) => setMoved((m) => ({ ...m, [id]: { x, y } }))} cardOff={cardOff} onCardOff={setCardOff} />
+            ? <ProtocolStage proto={proto} mref={m} cur={cur} routes={routes} visible={visible} frame={frame} still={still} badNodes={badNodes} packets={packets} opts={opts} onMoveNode={arr.move} cardOff={cardOff} onCardOff={arr.setCard} />
                            : <SequenceView onHeight={(h) => { seqH.current = h; }} proto={proto} flat={flat} mref={m} sel={sel} onSelect={(i) => { setPlay(false); setSel(i); setPick(null); }} still={still} />}
           </div>
           {/* biome-ignore lint/a11y/useSemanticElements: a draggable divider is a separator widget; <hr> cannot take focus or a value */}
@@ -158,7 +157,7 @@ export function ProtocolPlayer({ proto: base, canRun = false }: { proto: Protoco
             <span className="flex items-center gap-2 text-[10px] text-muted group-hover:text-ink"><span className="h-1 w-8 rounded-full bg-muted/50 group-hover:bg-muted group-focus-visible:bg-brand transition-colors" />drag to resize<span className="h-1 w-8 rounded-full bg-muted/50 group-hover:bg-muted group-focus-visible:bg-brand transition-colors" /></span>
           </div>
           <div className="px-4 pb-3 min-h-[3.25rem] flex items-center text-[13px]" aria-live="polite">
-            {cur ? <p><span className="font-medium">{proto.nodes.find((x) => x.id === cur.from)?.label}</span><span className="text-muted"> · {cur.say}</span></p> : <p className="text-muted">Press play, or step through with the arrow keys. Drag a device or the packet card to rearrange them. Select any packet below to take it apart.</p>}
+            {cur ? <p><span className="font-medium">{proto.nodes.find((x) => x.id === cur.from)?.label}</span><span className="text-muted"> · {cur.say}</span></p> : <p className="text-muted">Press play, or step through with the arrow keys. Drag a device or the packet card to rearrange them (or focus one and use the arrow keys). Select any packet below to take it apart.</p>}
             <span className="ml-auto pl-4 text-[11px] text-muted hidden md:block shrink-0">Capture point: {proto.capture}</span>
           </div>
           <div className="flex items-center gap-2 px-4 py-3 border-t border-line flex-wrap">

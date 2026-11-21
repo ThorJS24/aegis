@@ -1,6 +1,7 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: rings, trail dots and burst rays are short-lived and drawn in order
-import { type MutableRefObject, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { type MutableRefObject, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import type { Chip, DTone, Pkt, PNode, Protocol, PTone, TableData } from "../lib/protocolkit";
+import { arrowStep } from "../lib/arrange";
 import { worldAt } from "../lib/protocoldetails";
 import { deviceTop, IsoDevice } from "./IsoDevice";
 
@@ -205,7 +206,8 @@ export function ProtocolStage(props: StageProps) {
         if (p <= 0.004) return null;
         const e = ease(p), active = !!cur && routes.some((r) => r[0]?.id === n.id || r[r.length - 1]?.id === n.id), bad = badNodes.has(n.id);
         return (
-          <g key={n.id} transform={`translate(${n.x} ${(n.y - 46 * (1 - e) + bounce(n)).toFixed(1)})`} opacity={Math.min(1, p * 2.4)} onPointerDown={grab(n)} style={onMoveNode ? { cursor: "grab", touchAction: "none" } : undefined}>
+          <g key={n.id} transform={`translate(${n.x} ${(n.y - 46 * (1 - e) + bounce(n)).toFixed(1)})`} opacity={Math.min(1, p * 2.4)} onPointerDown={grab(n)} style={onMoveNode ? { cursor: "grab", touchAction: "none" } : undefined}
+            {...(onMoveNode ? { tabIndex: 0, role: "button", "aria-label": `${n.label}. Use the arrow keys to move it, Shift for bigger steps.`, onKeyDown: (e: ReactKeyboardEvent) => { const d = arrowStep(e); if (d) onMoveNode(n.id, n.x + d.dx, n.y + d.dy); } } : {})}>
             {active && <ellipse cx="0" cy="0" rx="78" ry="45" fill="color-mix(in srgb, var(--brand) 9%, transparent)" stroke="var(--brand)" strokeWidth="1.8" />}
             <IsoDevice kind={n.kind} led={bad ? "bad" : active ? "ok" : "off"} />
             <text y="62" textAnchor="middle" fontSize="15" fontWeight="650" fill="var(--ink)" stroke="var(--surface)" strokeWidth="5" paintOrder="stroke" strokeLinejoin="round">{n.label}</text>
@@ -282,15 +284,16 @@ function PacketMark({ pkt, pts, stop, t, zoom, view, full, nodes, off, setOff, t
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   };
   return (
-    <g aria-hidden>
-      <ellipse cx={at.x} cy={at.y} rx={9 * grow} ry={4.6 * grow} fill="var(--iso-shadow)" style={{ ["--iso-shadow" as string]: "color-mix(in srgb, var(--ink) 22%, transparent)" }} />
-      {trail.map((q, k) => <circle key={k} cx={q.p.x} cy={q.p.y - LIFT} r={q.r} fill={color} opacity={q.o} />)}
+    <g>
+      <ellipse aria-hidden cx={at.x} cy={at.y} rx={9 * grow} ry={4.6 * grow} fill="var(--iso-shadow)" style={{ ["--iso-shadow" as string]: "color-mix(in srgb, var(--ink) 22%, transparent)" }} />
+      {trail.map((q, k) => <circle aria-hidden key={k} cx={q.p.x} cy={q.p.y - LIFT} r={q.r} fill={color} opacity={q.o} />)}
       {gone ? (
-        <g transform={`translate(${at.x} ${at.y - LIFT})`}><circle r="11" fill="var(--surface)" stroke="var(--crit)" strokeWidth="2" /><path d="M-4 -4l8 8M4 -4l-8 8" stroke="var(--crit)" strokeWidth="2.2" strokeLinecap="round" /></g>
+        <g aria-hidden transform={`translate(${at.x} ${at.y - LIFT})`}><circle r="11" fill="var(--surface)" stroke="var(--crit)" strokeWidth="2" /><path d="M-4 -4l8 8M4 -4l-8 8" stroke="var(--crit)" strokeWidth="2.2" strokeLinecap="round" /></g>
       ) : (
         <g transform={`translate(${at.x} ${at.y - LIFT}) scale(${grow})`}>
-          <circle r="14" fill={color} opacity="0.18" /><circle r="6.5" fill={color} stroke="var(--surface)" strokeWidth="2" />
-          <g transform={`translate(${shift / Math.max(grow, 0.001)} ${(flip ? 46 : -30) + off.y}) scale(${s})`} onPointerDown={dragCard} style={setOff ? { cursor: "grab", touchAction: "none" } : undefined}>
+          <circle aria-hidden r="14" fill={color} opacity="0.18" /><circle r="6.5" fill={color} stroke="var(--surface)" strokeWidth="2" />
+          <g transform={`translate(${shift / Math.max(grow, 0.001)} ${(flip ? 46 : -30) + off.y}) scale(${s})`} onPointerDown={dragCard} style={setOff ? { cursor: "grab", touchAction: "none" } : undefined}
+            {...(setOff ? { tabIndex: 0, role: "button", "aria-label": `Packet card: ${pkt.label}. Use the arrow keys to move it, Shift for bigger steps.`, onKeyDown: (e: ReactKeyboardEvent) => { const d = arrowStep(e); if (d) setOff({ x: off.x + d.dx, y: off.y + d.dy }); } } : {})}>
             <g transform={`translate(0 ${flip ? 0 : full ? -card.h : -22})`}>
               {full && <rect x={-card.w / 2} y={0} width={card.w} height={card.h} rx={7} fill="var(--surface)" stroke={color} strokeWidth={1.6} />}
               <path d={`M${-card.w / 2},22 L${-card.w / 2},7 Q${-card.w / 2},0 ${-card.w / 2 + 7},0 L${card.w / 2 - 7},0 Q${card.w / 2},0 ${card.w / 2},7 L${card.w / 2},22 Z`} fill={color} />
