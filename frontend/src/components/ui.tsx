@@ -5,6 +5,7 @@ import { animate, motion } from "motion/react";
 import { Info as InfoIcon, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
 import { Toaster, toast as sonner } from "sonner";
+import { setDirty } from "../lib/dirty";
 import { ask } from "./AskConfirm";
 
 export const cx = clsx;
@@ -263,11 +264,12 @@ export function Tip({ label, children }: { label: ReactNode; children: ReactNode
 
 /* --------------------------------------------------------------- overlays */
 export function Drawer({ open, onClose, title, sub, children, width = 520 }: { open: boolean; onClose: () => void; title: ReactNode; sub?: ReactNode; children: ReactNode; width?: number }) {
+  const { track, tryClose } = useDiscard(open, onClose);
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) void tryClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="ov fixed inset-0 z-40 bg-black/50" />
-        <Dialog.Content aria-describedby={undefined} className="drawer fixed right-0 top-0 bottom-0 z-50 bg-surface border-l border-line flex flex-col max-w-full outline-none" style={{ width }}>
+        <Dialog.Content onInput={track} aria-describedby={undefined} className="drawer fixed right-0 top-0 bottom-0 z-50 bg-surface border-l border-line flex flex-col max-w-full outline-none" style={{ width }}>
           <div className="flex items-start justify-between gap-4 p-5 border-b border-line">
             <div className="min-w-0">
               <Dialog.Title className="text-lg font-semibold tracking-tight">{title}</Dialog.Title>
@@ -282,12 +284,15 @@ export function Drawer({ open, onClose, title, sub, children, width = 520 }: { o
   );
 }
 
-export function Modal({ open, onClose, title, children, width = 480 }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; width?: number }) {
-  // If something was typed into the dialog, closing it by the backdrop, Escape or the X asks first, so a stray click does not throw the text away.
-  // Closing because the work was saved (the page turns `open` off itself) does not ask. Passwords and one-time codes are not "work" and are ignored.
+/**
+ * If something was typed into a dialog or drawer, closing it by the backdrop, Escape or the X asks first, so a stray click does not throw the text away.
+ * Closing because the work was saved (the page turns `open` off itself) does not ask. Passwords, one-time codes and search boxes are not work.
+ */
+function useDiscard(open: boolean, onClose: () => void) {
   const typed = useRef(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `open` is the trigger: each time the dialog opens it starts clean
-  useEffect(() => { typed.current = false; }, [open]);
+  const key = useRef(Symbol("dialog")).current;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `open` is the trigger: each time it opens it starts clean
+  useEffect(() => { typed.current = false; setDirty(key, false); return () => setDirty(key, false); }, [open]);
   useEffect(() => {
     if (!open) return;
     const h = (e: BeforeUnloadEvent) => { if (typed.current) { e.preventDefault(); e.returnValue = ""; } };
@@ -297,12 +302,18 @@ export function Modal({ open, onClose, title, children, width = 480 }: { open: b
   const track = (e: FormEvent) => {
     const t = e.target as HTMLInputElement;
     if (t.type === "password" || t.autocomplete === "one-time-code" || t.type === "checkbox" || t.type === "radio" || t.type === "search") return;
-    typed.current = (t.value ?? "").trim().length > 0 || typed.current;
+    if ((t.value ?? "").trim().length > 0) { typed.current = true; setDirty(key, true); }
   };
   const tryClose = async () => {
     if (typed.current && !(await ask("You have started typing here. Close it and lose what you wrote?", { title: "Discard what you typed?", action: "Discard" }))) return;
+    setDirty(key, false);
     onClose();
   };
+  return { track, tryClose };
+}
+
+export function Modal({ open, onClose, title, children, width = 480 }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; width?: number }) {
+  const { track, tryClose } = useDiscard(open, onClose);
   return (
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) void tryClose(); }}>
       <Dialog.Portal>

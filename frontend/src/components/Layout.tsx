@@ -10,7 +10,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { NotificationBell, NotificationPanel } from "./NotificationCentre";
 import { Avatar } from "./Avatar";
 import { PushApproval } from "./PushApproval";
-import { ErrorBoundary, OfflineBar, SessionBanner } from "./Safety";
+import { ErrorBoundary, NavGuard, OfflineBar, SessionBanner } from "./Safety";
 import { QueryErrorBar } from "./states";
 import { NetworkActivity } from "./NetworkActivity";
 import { PageSkeleton } from "./ui";
@@ -263,6 +263,7 @@ export function Layout({ me }: { me: Me }) {
             </Menu.Portal>
           </Menu.Root></div>
         </header>
+        <NavGuard go={nav} />
         <OfflineBar />
         <SessionBanner endsAt={me.session_ends} onSignInAgain={logout} />
         {(showBanner || reserveBanner) && (

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Download, Pencil } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Card, cx, Input, PageHeader, Skeleton, Textarea, useToast } from "../components/ui";
+import { useUnsavedGuard } from "../components/Safety";
 import { get, patch, post } from "../lib/api";
 import { dateTime } from "../lib/format";
 import { usePolicies } from "../lib/queries";
@@ -36,6 +37,7 @@ export default function Policies({ me }: { me: Me }) {
   const { data: pol } = useQuery({ queryKey: ["policy", sel, list?.find((p) => p.key === sel)?.version], queryFn: () => get<{ body: string; title: string }>(`/api/policies/${sel}`), enabled: !!list });
   const row = list?.find((p) => p.key === sel);
   const canEdit = me.role !== "viewer";
+  useUnsavedGuard(editing && draft !== (pol?.body ?? ""));
   // biome-ignore lint/correctness/useExhaustiveDependencies: sel is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { setEditing(false); }, [sel]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: deliberate: it runs for the stated trigger only; the other values are read fresh when it fires, or are stable handlers
