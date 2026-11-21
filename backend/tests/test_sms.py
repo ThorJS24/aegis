@@ -438,6 +438,33 @@ class TelegramBot(Phone):
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (uid,)).fetchone()[0], 0)
         conn.close()
 
+    def test_sign_in_and_session_messages_carry_the_details(self):
+        self.make_user("uma")
+        c, h, chat, _ = self.link("uma")
+        conn = db.connect()
+        u = db.one(conn, "SELECT * FROM users WHERE username='uma'")
+        ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        risk = {"score": 50, "reasons": ["A device this account has not used before", "A network this account has not signed in from before"]}
+        text = self.tgbot._facts_html(self.tgbot.login_facts(conn, u, "8.8.8.8", ua, risk, "totp"))
+        for needle in ("Chrome 126 on Windows 10 or 11", "8.8.8.8", "The public internet", "Password and authenticator app", "High (50/100)", "not seen on this account before", "first time on this account", "uma"):
+            self.assertIn(needle, text)
+        conn.execute("INSERT INTO sessions (sid_hash, user_id, csrf, created, last_seen, pending_mfa, ip, ua) VALUES ('0123456789abcdefxx', ?, 'x', ?, ?, 0, '8.8.8.8', ?)", (u["id"], 1.0, 2.0, ua))
+        conn.commit()
+        t, kb = self.tgbot.view_sessions(conn, u)
+        self.assertIn("Chrome 126", t)
+        self.assertTrue(any(b["callback_data"] == "sd:0123456789abcdef" for r in kb for b in r), "each session has a details button")
+        t2, _ = self.tgbot.view_session(conn, u, "0123456789abcdef")
+        self.assertIn("Last active", t2)
+        self.assertIn("#01234567", t2)
+        conn.close()
+
+    def test_user_agent_and_address_kinds(self):
+        from app import uainfo
+        self.assertEqual(uainfo.parse("Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1")["full"], "Safari 17 on iOS 17 (phone)")
+        self.assertEqual(uainfo.parse("curl/8.5.0")["kind"], "tool or script")
+        self.assertIn("localhost", uainfo.ip_kind("127.0.0.1"))
+        self.assertIn("public", uainfo.ip_kind("8.8.8.8"))
+
     def test_the_background_bot_can_run_one_round(self):
         """The poll loop swallows its own errors, so a wrong import would fail silently: run one round and check it registered the commands."""
         import threading

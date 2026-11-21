@@ -21,7 +21,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import audit, db, mfa, sms, smsfmt
+from . import audit, db, mfa, sms, smsfmt, uainfo
 from .bus import bus
 
 log = logging.getLogger("aegis.tgbot")
@@ -148,6 +148,103 @@ def _ago(ts: float) -> str:
     return "just now" if s < 60 else f"{s // 60} min ago" if s < 3600 else f"{s // 3600} h ago" if s < 86400 else f"{s // 86400} d ago"
 
 
+# ------------------------------------------------------------------ the facts about a sign-in or a session
+METHODS = {"totp": "Password and authenticator app", "backup": "Password and a backup code", "email": "Password and an e-mail code", "sms": "Password and a phone or Telegram code",
+           "push": "Password and approval on another device", "passkey": "Passkey", "trusted": "Password on a remembered device", "recovery": "Administrator-approved recovery",
+           "sso": "Single sign-on", "": "Password"}
+RISK = {"low": "🟢 Low", "medium": "🟠 Medium", "high": "🔴 High"}
+
+
+def _tz(u) -> str:
+    try:
+        return u["timezone"] or ""
+    except (KeyError, IndexError):
+        return ""
+
+
+def _when(ts: float, tz: str = "") -> str:
+    from datetime import datetime
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.fromtimestamp(ts, ZoneInfo(tz)).strftime("%d %b %Y, %H:%M:%S") + f" ({tz.replace('_', ' ')})"
+    except Exception:
+        return time.strftime("%d %b %Y, %H:%M:%S", time.localtime(ts)) + " (server time)"
+
+
+def _span(seconds: float) -> str:
+    s = max(0, int(seconds))
+    if s < 60:
+        return f"{s} s"
+    if s < 3600:
+        return f"{s // 60} min"
+    if s < 86400:
+        return f"{s // 3600} h {(s % 3600) // 60} min"
+    return f"{s // 86400} d {(s % 86400) // 3600} h"
+
+
+def _risk(score: int, reasons: list[str]) -> str:
+    level = next(name for floor, name in mfa.LEVELS if score >= floor)
+    return f"{RISK[level]} ({score}/100)" + ("\n" + "\n".join(f"• {r}" for r in reasons) if reasons else "\nNothing unusual about it")
+
+
+def _where(ip: str) -> str:
+    kind = uainfo.ip_kind(ip)
+    return f"{ip or 'unknown'}\n{kind[:1].upper() + kind[1:]}"
+
+
+def login_facts(conn, u, ip: str, ua: str, risk: dict, method: str, ts: float | None = None) -> list[tuple[str, str]]:
+    """Everything useful about a sign-in that has just happened: who, when, how, from what and where, how odd it was, and what came before it."""
+    ts = ts or time.time()
+    d = uainfo.parse(ua)
+    reasons = risk.get("reasons") or []
+    new_dev = any("device this account has not used" in r for r in reasons)
+    new_net = any("network this account has not signed in from" in r for r in reasons)
+    prior = conn.execute("SELECT ts, ip, ua FROM login_history WHERE user_id=? AND outcome IN ('success','trusted') ORDER BY ts DESC LIMIT 1 OFFSET 1", (u["id"],)).fetchone()
+    fails = conn.execute("SELECT COUNT(*) FROM login_history WHERE user_id=? AND outcome='password_failed' AND ts > ?", (u["id"], ts - 3600)).fetchone()[0]
+    sess = conn.execute("SELECT COUNT(*), MAX(created) FROM sessions WHERE user_id=? AND pending_mfa=0", (u["id"],)).fetchone()
+    newest = conn.execute("SELECT sid_hash FROM sessions WHERE user_id=? ORDER BY created DESC LIMIT 1", (u["id"],)).fetchone()
+    facts = [("Account", f"{u['username']} · {u['role']}"), ("When", _when(ts, _tz(u))), ("How", METHODS.get(method, method or "Password")),
+             ("Device", f"{d['label']}\n{d['kind'].capitalize()} · {'⚠️ not seen on this account before' if new_dev else 'seen on this account before'}"),
+             ("Address", _where(ip) + f"\nNetwork {mfa.net_of(ip)} · {'⚠️ first time on this account' if new_net else 'used before'}"),
+             ("Risk", _risk(risk.get("score", 0), reasons))]
+    if prior:
+        facts.append(("Before this", f"{_span(ts - prior['ts'])} ago: {uainfo.parse(prior['ua'])['label']} from {prior['ip']}"))
+    facts.append(("Wrong passwords (1 h)", str(fails)))
+    facts.append(("Signed in now", f"{sess[0]} session{'s' if sess[0] != 1 else ''}" + (f"\nThis one is #{newest['sid_hash'][:8]}" if newest else "")))
+    return facts
+
+
+def _history_for(conn, uid: int, created: float):
+    return conn.execute("SELECT * FROM login_history WHERE user_id=? AND outcome IN ('success','trusted') ORDER BY ABS(ts - ?) LIMIT 1", (uid, created)).fetchone()
+
+
+def session_facts(conn, u, s) -> list[tuple[str, str]]:
+    """The same picture for a session that is already open, joined to the sign-in that made it."""
+    h = _history_for(conn, u["id"], s["created"])
+    d = uainfo.parse(s["ua"])
+    reasons = json.loads(h["reasons"] or "[]") if h else []
+    now = time.time()
+    facts = [("Session", f"#{s['sid_hash'][:8]}" + (" · waiting for the second step" if s["pending_mfa"] else "")), ("Device", f"{d['label']}\n{d['kind'].capitalize()}"),
+             ("Address", _where(s["ip"])), ("Signed in", f"{_when(s['created'], _tz(u))}\n{_span(now - s['created'])} ago"), ("Last active", f"{_span(now - s['last_seen'])} ago")]
+    if h:
+        facts += [("How", METHODS.get(h["method"], h["method"] or "Password")), ("Risk at sign-in", _risk(h["risk"], reasons))]
+    return facts
+
+
+def _short_session(conn, u, s, n: int) -> str:
+    h = _history_for(conn, u["id"], s["created"])
+    d = uainfo.parse(s["ua"])
+    level = next(name for floor, name in mfa.LEVELS if (h["risk"] if h else 0) >= floor)
+    how = METHODS.get(h["method"], "Password") if h else "Password"
+    wait = " · <i>waiting for the second step</i>" if s["pending_mfa"] else ""
+    return (f"<b>{n}. {_e(d['label'])}</b>{wait}\n    {_e(s['ip'] or 'unknown')} · {_e(uainfo.ip_kind(s['ip']))}\n    signed in {_e(_span(time.time() - s['created']))} ago · active {_e(_span(time.time() - s['last_seen']))} ago\n"
+            f"    {_e(RISK[level])} · {_e(how)}")
+
+
+def _facts_html(facts) -> str:
+    return "\n".join(f"<b>{_e(k)}</b>\n{_e(v)}\n" for k, v in facts).rstrip()
+
+
 # ------------------------------------------------------------------ views (each returns text and a keyboard)
 def view_menu(conn, u):
     n = len(mfa.pending_for(conn, dict(u)))
@@ -161,13 +258,23 @@ def view_help(conn, u):
             f"<b>Commands</b>\n{cmds}\n\n<i>Anyone holding this chat can do these things, so keep your phone locked. Passwords and passkeys can only be changed in Aegis.</i>"), [_back()]
 
 
+def _ask_facts(conn, u, it) -> str:
+    """What a person needs to judge an approval request: the device, the address and whether that network has signed in as them before."""
+    d = uainfo.parse(it.get("ua", ""))
+    seen = conn.execute("SELECT 1 FROM login_history WHERE user_id=? AND net=? AND outcome IN ('success','trusted') LIMIT 1", (u["id"], mfa.net_of(it["ip"]))).fetchone()
+    return (f"<b>{_e(d['label'])}</b> ({_e(d['kind'])})\n{_e(it['ip'] or 'unknown')} · {_e(uainfo.ip_kind(it['ip']))}\n"
+            f"{'Network seen before on this account' if seen else '⚠️ A network this account has not signed in from before'}\nAsked {_e(_span(time.time() - it['created']))} ago · {it['expires_in']} s left")
+
+
 def view_approvals(conn, u):
     items = mfa.pending_for(conn, dict(u))
     if not items:
         return "🔔 <b>Approvals</b>\n\nNothing is waiting. When someone signs in as you and picks “approve on another device”, it shows up here.", [_back()]
     text, kb = ["🔔 <b>Sign-in waiting for you</b>"], []
     for it in items[:3]:
-        text.append(f"\n<b>{_e(it['device'])}</b> from <b>{_e(it['ip'] or 'unknown')}</b> · {it['expires_in']}s left\nTap the number <b>shown on the sign-in screen</b>. If you did not just start a sign-in, tap Refuse.")
+        row = conn.execute("SELECT ua FROM mfa_challenges WHERE id=?", (it["id"],)).fetchone()
+        it["ua"] = row["ua"] if row else ""
+        text.append("\n" + _ask_facts(conn, u, it) + "\n\nTap the number <b>shown on the sign-in screen</b>. If you did not just start a sign-in, tap Refuse.")
         kb.append([{"text": str(n), "callback_data": f"ap:{it['id']}:{n}"} for n in it["options"]])
         kb.append([{"text": "⛔ Refuse", "callback_data": f"ap:{it['id']}:x"}])
     kb.append(_back())
@@ -175,18 +282,24 @@ def view_approvals(conn, u):
 
 
 def view_sessions(conn, u):
-    rows = conn.execute("SELECT sid_hash, created, last_seen, pending_mfa, ip, ua FROM sessions WHERE user_id=? ORDER BY last_seen DESC LIMIT 8", (u["id"],)).fetchall()
+    rows = conn.execute("SELECT sid_hash, created, last_seen, pending_mfa, ip, ua FROM sessions WHERE user_id=? ORDER BY last_seen DESC LIMIT 6", (u["id"],)).fetchall()
     if not rows:
         return "🖥 <b>Sessions</b>\n\nNo active sessions.", [_back()]
-    text, kb = ["🖥 <b>Where you are signed in</b>\n"], []
+    text, kb = [f"🖥 <b>Where you are signed in</b> ({len(rows)})\n"], []
     for i, r in enumerate(rows, 1):
-        wait = " · <i>waiting for the second step</i>" if r["pending_mfa"] else ""
-        text.append(f"<b>{i}. {_e(mfa.device_name(r['ua']) if r['ua'] else 'Unknown device')}</b>\n    {_e(r['ip'] or 'unknown')} · active {_ago(r['last_seen'])}{wait}")
-        kb.append([{"text": f"Sign out {i}", "callback_data": f"ss:{r['sid_hash'][:16]}"}])
+        text.append(_short_session(conn, u, r, i) + "\n")
+        kb.append([{"text": f"🔍 Details {i}", "callback_data": f"sd:{r['sid_hash'][:16]}"}, {"text": f"Sign out {i}", "callback_data": f"ss:{r['sid_hash'][:16]}"}])
     if len(rows) > 1:
         kb.append([{"text": "Sign out all of them", "callback_data": "so"}])
     kb.append(_back())
-    return "\n".join(text) + "\n\n<i>Signing out a device ends it at once.</i>", kb
+    return "\n".join(text) + "\n<i>Telegram cannot tell which one is the page you are on now, so check the times.</i>", kb
+
+
+def view_session(conn, u, sid: str):
+    s = conn.execute("SELECT sid_hash, created, last_seen, pending_mfa, ip, ua FROM sessions WHERE user_id=? AND substr(sid_hash,1,16)=?", (u["id"], sid)).fetchone()
+    if not s:
+        return "🖥 <b>Session</b>\n\nThat session has already ended.", [[{"text": "« Sessions", "callback_data": "m:ss"}]]
+    return "🔍 <b>Session details</b>\n\n" + _facts_html(session_facts(conn, u, s)), [[{"text": "Sign out this session", "callback_data": f"ss:{sid}"}], [{"text": "« Sessions", "callback_data": "m:ss"}]]
 
 
 def view_settings(conn, u):
@@ -236,6 +349,11 @@ def _callback(conn, token: str, q: dict) -> None:
             note = "Approved." if res == "approved" else "Refused." if pick == "x" else "That was not the number on the screen, so the sign-in was refused."
         except mfa.MfaError as e:
             note = e.message
+    elif key == "sd" and len(d) == 19:
+        t, kb = view_session(conn, u, d[3:])
+        api(token, "answerCallbackQuery", **answer)
+        say(token, chat, t, kb, edit)
+        return
     elif key == "ss" and len(d) == 19:
         n = conn.execute("DELETE FROM sessions WHERE user_id=? AND substr(sid_hash,1,16)=?", (u["id"], d[3:])).rowcount
         conn.commit()
@@ -310,7 +428,7 @@ def _push(fn) -> None:
 
 
 def push_request(user_id: int, cid: str) -> None:
-    """A sign-in is waiting for approval: put it in front of the person's Telegram, with number matching."""
+    """A sign-in is waiting for approval: put it in front of the person's Telegram, with number matching and everything known about who is asking."""
     def go():
         conn = db.connect()
         try:
@@ -321,7 +439,8 @@ def push_request(user_id: int, cid: str) -> None:
                 return
             for it in mfa.pending_for(conn, u):
                 if it["id"] == cid:
-                    say(token, link["chat_id"], smsfmt.approve("this sign-in", "the number on your sign-in screen", it["ip"], it["expires_in"]).html,
+                    it["ua"] = (conn.execute("SELECT ua FROM mfa_challenges WHERE id=?", (cid,)).fetchone() or {"ua": ""})["ua"]
+                    say(token, link["chat_id"], "🔔 <b>Approve this sign-in?</b>\n\n" + _ask_facts(conn, u, it) + "\n\nTap the number <b>shown on the sign-in screen</b>. If you did not just start a sign-in, tap Refuse.",
                         [[{"text": str(n), "callback_data": f"ap:{cid}:{n}"} for n in it["options"]], [{"text": "⛔ Refuse", "callback_data": f"ap:{cid}:x"}]])
         except Exception as e:  # never let a notice break the sign-in
             log.warning("telegram approval notice failed: %s", type(e).__name__)
@@ -330,15 +449,21 @@ def push_request(user_id: int, cid: str) -> None:
     _push(go)
 
 
-def login_alert(user_id: int, ip: str, ua: str) -> None:
+def login_alert(user_id: int, ip: str, ua: str, risk: dict | None = None, method: str = "") -> None:
+    risk = risk or {"score": 0, "reasons": []}
+
     def go():
+        time.sleep(1)  # the session row is written just after the history row
         conn = db.connect()
         try:
             token = token_of(conn)
             link = conn.execute("SELECT chat_id FROM tg_links WHERE user_id=?", (user_id,)).fetchone()
-            u = db.one(conn, "SELECT username, tg_alerts FROM users WHERE id=?", (user_id,))
+            u = db.one(conn, "SELECT * FROM users WHERE id=?", (user_id,))
             if token and link and u and u["tg_alerts"]:
-                say(token, link["chat_id"], smsfmt.login(u["username"], ip, mfa.device_name(ua), time.strftime("%d %b, %H:%M")).html, [[{"text": "🖥 See sessions", "callback_data": "m:ss"}]])
+                level = next(name for floor, name in mfa.LEVELS if risk["score"] >= floor)
+                head = {"low": "🚪 <b>New sign-in to Aegis</b>", "medium": "🟠 <b>Unusual sign-in to Aegis</b>", "high": "🚨 <b>Suspicious sign-in to Aegis</b>"}[level]
+                tail = "\n\n<i>Not you? Open Sessions, sign that device out, then change your password in Aegis.</i>"
+                say(token, link["chat_id"], head + "\n\n" + _facts_html(login_facts(conn, u, ip, ua, risk, method)) + tail, [[{"text": "🖥 Sessions and details", "callback_data": "m:ss"}, {"text": "⚙️ Alerts", "callback_data": "m:st"}]])
         except Exception as e:
             log.warning("telegram sign-in alert failed: %s", type(e).__name__)
         finally:

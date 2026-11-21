@@ -423,7 +423,7 @@ def record(conn, user_id: int, ip: str, ua: str, risk: dict | None, outcome: str
     if outcome in ("success", "trusted"):
         from . import tgbot
 
-        tgbot.login_alert(user_id, ip, ua)
+        tgbot.login_alert(user_id, ip, ua, risk, method)
     conn.execute("DELETE FROM login_history WHERE user_id=? AND id NOT IN (SELECT id FROM login_history WHERE user_id=? ORDER BY ts DESC LIMIT 200)", (user_id, user_id))
     conn.commit()
 
