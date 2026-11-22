@@ -53,3 +53,22 @@ class Errors(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Hosts(unittest.TestCase):
+    def test_passkey_hosts_exact_and_patterns(self):
+        from app import config
+        old = config.ALLOWED_HOSTS
+        config.ALLOWED_HOSTS = {"aegis.example.edu", "*.ngrok-free.dev"}
+        try:
+            ok = config.passkey_host_ok
+            self.assertTrue(ok("localhost"))
+            self.assertTrue(ok("aegis.example.edu"))
+            self.assertTrue(ok("monkhood-wager-crimp.ngrok-free.dev"))
+            self.assertTrue(ok("A.B.NGROK-FREE.DEV"))
+            self.assertFalse(ok("ngrok-free.dev"))  # the pattern means a name under it, not the bare domain
+            self.assertFalse(ok("evil-ngrok-free.dev"))
+            self.assertFalse(ok("ngrok-free.dev.evil.com"))
+            self.assertFalse(ok("127.0.0.1"))
+        finally:
+            config.ALLOWED_HOSTS = old

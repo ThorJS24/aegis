@@ -27,9 +27,9 @@ RP_NAME = "Aegis"
 def rp(request: Request) -> tuple:
     host = request.headers.get("host", "").lower()
     name = host.rsplit(":", 1)[0] if not host.startswith("[") else host
-    if name not in ({"localhost"} | config.ALLOWED_HOSTS):
+    if not config.passkey_host_ok(name):
         audit.log("auth.passkey_address_refused", "low", f"opened at {name[:60]}", "anonymous", ip_of(request))  # otherwise this failure leaves no trace at all
-        raise HTTPException(400, "Passkeys work only when Aegis is opened at an approved address such as http://localhost:8000. An administrator can add the address with SECUREAPP_ALLOWED_HOSTS.")
+        raise HTTPException(400, "Passkeys work only when Aegis is opened at an approved address such as http://localhost:8000. An administrator can add the address (or a pattern such as *.ngrok-free.dev) with SECUREAPP_ALLOWED_HOSTS.")
     scheme = "https" if request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https" else "http"
     return name, f"{scheme}://{host}"
 

@@ -10,6 +10,15 @@ DIST = ROOT / "frontend" / "dist"
 # Optional shared services. Empty means the single-process defaults: SQLite file and in-memory state.
 DATABASE_URL = os.environ.get("DATABASE_URL", "")  # postgresql://user:pass@host:5432/db
 ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("SECUREAPP_ALLOWED_HOSTS", "").split(",") if h.strip()}  # host names passkeys may be bound to (localhost is always allowed)
+
+
+def passkey_host_ok(name: str) -> bool:
+    """May a passkey be bound to this host name? localhost, any name listed in SECUREAPP_ALLOWED_HOSTS, or a name matching a listed pattern such as
+    *.ngrok-free.dev (one leading * stands for one or more whole labels, so evil-ngrok-free.dev and ngrok-free.dev itself do not match)."""
+    name = name.lower().rstrip(".")
+    if name == "localhost" or name in ALLOWED_HOSTS:
+        return True
+    return any(p.startswith("*.") and name.endswith(p[1:]) and len(name) > len(p) - 1 for p in ALLOWED_HOSTS)
 REDIS_URL = os.environ.get("REDIS_URL", "")  # redis://host:6379/0, needed to run more than one worker
 UPLOAD_DIR = Path(os.environ.get("SECUREAPP_UPLOADS", DATA_DIR / "uploads"))
 

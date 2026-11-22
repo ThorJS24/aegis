@@ -52,7 +52,7 @@ const client: QueryClient = new QueryClient({
 // The server says there is no sign-in any more: forget everything that was loaded for that person, return to the sign-in screen at the same
 // address, and say why once. After signing in again they are back on the same page.
 setSessionLostHandler(() => {
-  if (client.getQueryData(["me"]) === null) return;
+  if (!client.getQueryData(["me"])) return;  // not signed in yet (the first check answering 401 is normal), so there is nothing to end
   client.getQueryCache().clear();
   client.setQueryData(["me"], null);
   if (Date.now() - lastSessionNote > 5000) { lastSessionNote = Date.now(); sonner.warning("Your sign-in ended, so you are back at the sign-in screen. Anything you had not saved was not sent.", { duration: 9000 }); }

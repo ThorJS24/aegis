@@ -40,6 +40,8 @@ services:
       WORKERS: ${WORKERS:-2}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
       SECUREAPP_SIM: ${SECUREAPP_SIM:-1}
+      SECUREAPP_ALLOWED_HOSTS: ${SECUREAPP_ALLOWED_HOSTS:-}   # addresses passkeys may be used at, e.g. aegis.example.edu or *.ngrok-free.dev
+      SECUREAPP_PUBLIC_URL: ${SECUREAPP_PUBLIC_URL:-}
       CLAMAV_HOST: ${CLAMAV_HOST:-}   # clamav when the scan profile is on; empty means uploads are checked by content but not scanned
       VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}   # optional; can also be set in Settings, where it is stored sealed
     ports: ["${PORT:-8000}:8000"]
