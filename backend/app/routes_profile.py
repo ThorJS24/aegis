@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import audit, db, lifecycle, mfa, security
+from . import audit, config, db, lifecycle, mfa, security
 from .routes_data import _reauth
 from .security import actor, ip_of, require
 
@@ -245,7 +245,7 @@ def person_profile(uid: int, request: Request, user=Depends(require("analyst")),
         "email": u["email"] if u["email"] and (admin or shared_email) else "", "email_verified": bool(u["email_verified"]), "email_hidden": bool(u["email"]) and not shared_email,
         "phone": u["phone"] if u["phone"] and (admin or shared_phone) else "", "phone_hidden": bool(u["phone"]) and not shared_phone,
         "you": me, "in_directory": bool(u["directory_visible"]), "created": u["created"],
-        "security": {"methods": methods, "second_step": bool(set(methods) - {"sso"}), "sso": bool(u["sso"]), "locked": u["locked_until"] > now, "failed_attempts": u["failed"], "must_change_password": bool(u["must_change"]),
+        "security": {"methods": methods, "second_step": bool(set(methods) - {"sso"}), "sso": bool(u["sso"]), "locked": u["locked_until"] > now, "temp_role": {"until": u["role_until"], "base": u["base_role"]} if u["role_until"] > now else None, "break_glass": bool(u["break_glass"]), "break_glass_tested": u["break_glass_tested"] or None, "invite_pending": bool(conn.execute("SELECT 1 FROM invites WHERE user_id=? AND used IS NULL AND expires > ?", (uid, now)).fetchone()), "disabled": security.is_disabled(u), "disabled_until": u["disabled_until"] or None, "disabled_reason": u["disabled_reason"], "expires": u["expires"] or None, "failed_attempts": u["failed"], "must_change_password": bool(u["must_change"]),
                      "last_sign_in": last["ts"] if last else None, "last_method": last["method"] if last else "", "open_sessions": sessions_open},
         "sign_ins": sign_ins, "activity": events,
         "responsibility_names": RESPONSIBILITIES, "availability_names": AVAILABILITY,
@@ -265,7 +265,8 @@ def sessions(request: Request, user=Depends(require("viewer")), conn=Depends(db.
     mine = security._hash(sid) if sid else ""
     rows = db.rows(conn, "SELECT sid_hash, created, last_seen, pending_mfa, ip, ua FROM sessions WHERE user_id=? ORDER BY last_seen DESC", (user["id"],))
     return {"sessions": [{"id": r["sid_hash"][:16], "created": r["created"], "last_seen": r["last_seen"], "ip": r["ip"], "device": mfa.device_name(r["ua"]) if r["ua"] else "Unknown device",
-                          "current": r["sid_hash"] == mine, "waiting_for_second_step": bool(r["pending_mfa"])} for r in rows]}
+                          "current": r["sid_hash"] == mine, "waiting_for_second_step": bool(r["pending_mfa"])} for r in rows],
+            "limits": {"idle_minutes": config.SESSION_IDLE // 60, "max_hours": round(config.SESSION_ABSOLUTE / 3600, 1)}}
 
 
 @router.delete("/sessions/{sid}")
@@ -309,6 +310,8 @@ def export(request: Request, user=Depends(require("viewer")), conn=Depends(db.ge
         "sessions": db.rows(conn, "SELECT created, last_seen, ip FROM sessions WHERE user_id=?", (uid,)),
         "sign_in_history": mfa.history(conn, uid, 200),
         "api_tokens": db.rows(conn, "SELECT name, prefix, role, created, expires, last_used FROM api_tokens WHERE user_id=?", (uid,)),
+        "privacy_requests": db.rows(conn, "SELECT kind, detail, created, status, response FROM privacy_requests WHERE user_id=?", (uid,)),
+        "nominee": u.get("nominee") or "",
         "audit_trail": db.rows(conn, "SELECT ts, event, severity, detail, ip FROM audit WHERE actor=? ORDER BY id DESC LIMIT 2000", (actor(user),)),
     }
     audit.log("auth.data_exported", "info", "downloaded a copy of their own data", actor(user), ip_of(request), conn=conn)

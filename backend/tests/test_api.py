@@ -1950,7 +1950,7 @@ class T23AccessMatrix(Base):
     and a read-only user must not be able to change anything outside their own account. New routes are covered automatically."""
 
     PUBLIC = {"/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/mfa", "/api/auth/logout", "/api/auth/sso/status", "/api/auth/sso/start", "/api/auth/sso/callback",
-              "/api/auth/passkeys/login/options", "/api/auth/passkeys/login/verify",
+              "/api/auth/passkeys/login/options", "/api/auth/passkeys/login/verify", "/api/auth/invite/{token}", "/api/auth/invite/accept",
               "/api/public/status/{token}"}  # the optional status page: a secret link, a coarse summary, 404 for anything else
     # a viewer may act on their own account and acknowledge policies; nothing else may write
     SELF_SERVICE = ("/api/auth/", "/api/tokens", "/api/policies/")

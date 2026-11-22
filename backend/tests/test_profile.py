@@ -217,3 +217,173 @@ class PeopleProfile(Base):
         self.assertEqual(self.client.get("/api/people/999999/profile").status_code, 404)
         rows = self.client.get("/api/audit?limit=500").json()["rows"]
         self.assertTrue(any(e["event"] == "people.profile_viewed" for e in rows))
+
+    def test_switch_off_expiry_and_sign_out(self):
+        import time as _t
+        c, h = self.make("temp")
+        uid = next(p["id"] for p in self.client.get("/api/people").json()["people"] if p["username"] == "temp")
+        me = self.client.get("/api/auth/me").json()["id"]
+        self.assertEqual(self.client.post(f"/api/users/{me}/disable", headers=self.h, json={"reason": "testing"}).status_code, 409)  # not yourself
+        self.assertEqual(self.client.post(f"/api/users/{uid}/disable", headers=self.h, json={"reason": "x"}).status_code, 422)
+        self.assertEqual(self.client.post(f"/api/users/{uid}/disable", headers=self.h, json={"reason": "on leave", "until": 5}).status_code, 422)  # return date in the past
+        self.assertEqual(self.client.get(f"/api/people/{uid}/profile").json()["security"]["open_sessions"], 1)
+        self.assertEqual(self.client.post(f"/api/users/{uid}/disable", headers=self.h, json={"reason": "on leave"}).status_code, 200)
+        self.assertEqual(c.get("/api/auth/me").status_code, 401)  # the open session stopped working at once
+        self.assertEqual(TestClient(app).post("/api/auth/login", json={"username": "temp", "password": PW}).status_code, 401)
+        sec = self.client.get(f"/api/people/{uid}/profile").json()["security"]
+        self.assertTrue(sec["disabled"])
+        self.assertEqual(sec["disabled_reason"], "on leave")
+        self.assertEqual(self.client.post(f"/api/users/{uid}/enable", headers=self.h).status_code, 200)
+        self.assertEqual(TestClient(app).post("/api/auth/login", json={"username": "temp", "password": PW}).status_code, 200)
+        # an end date in the past (set directly) stops the account by itself
+        self.assertEqual(self.client.put(f"/api/users/{uid}/expiry", headers=self.h, json={"expires": _t.time() - 5}).status_code, 422)
+        self.assertEqual(self.client.put(f"/api/users/{uid}/expiry", headers=self.h, json={"expires": _t.time() + 3600}).status_code, 200)
+        from app import db as _db
+        conn = _db.connect()
+        conn.execute("UPDATE users SET expires=? WHERE id=?", (_t.time() - 1, uid))
+        conn.commit()
+        conn.close()
+        self.assertEqual(TestClient(app).post("/api/auth/login", json={"username": "temp", "password": PW}).status_code, 401)
+        self.client.put(f"/api/users/{uid}/expiry", headers=self.h, json={"expires": None})
+        self.assertEqual(self.client.post(f"/api/users/{uid}/sign-out", headers=self.h).status_code, 200)
+        self.assertEqual(self.client.post("/api/users/999999/sign-out", headers=self.h).status_code, 404)
+
+
+class AccessGovernance(Base):
+    """Invitations, bulk work, dormant accounts, the leaver checklist, time-limited roles, the emergency account, access reviews, privacy requests."""
+
+    def setUp(self):
+        self.enrol_mfa()
+
+    make = Profile.make
+
+    def uid(self, name):
+        return next(p["id"] for p in self.client.get("/api/people").json()["people"] if p["username"] == name)
+
+    def test_password_policy_is_length_and_blocklist(self):
+        from app import security
+
+        self.assertEqual(security.password_problems("correct horse battery staple", "bob"), [])  # a passphrase with no symbol or digit is fine
+        self.assertTrue(security.password_problems("Sh0rt!pw", "bob"))  # short, however complex
+        self.assertTrue(security.password_problems("aaaaaaaaaaaaaaaa", "bob"))  # repeating
+        self.assertTrue(security.password_problems("password1234", "bob"))  # known common
+        self.assertTrue(security.password_problems("my-bob-secret-phrase", "bob"))  # contains the username
+
+    def test_invite_accept_and_expiry(self):
+        r = self.client.post("/api/users/invite", headers=self.h, json={"username": "newbie", "email": "n@example.org", "role": "analyst", "base": "http://localhost:8000"})
+        self.assertEqual(r.status_code, 200, r.text)
+        token = r.json()["link"].rsplit("/", 1)[1]
+        anon = TestClient(app)
+        self.assertEqual(anon.get(f"/api/auth/invite/{token}").json()["username"], "newbie")
+        self.assertEqual(anon.get("/api/auth/invite/inv_nope").status_code, 404)
+        self.assertEqual(anon.post("/api/auth/invite/accept", json={"token": token, "password": "short"}).status_code, 422)
+        self.assertEqual(anon.post("/api/auth/login", json={"username": "newbie", "password": "anything at all 123"}).status_code, 401)  # no password until they choose one
+        self.assertEqual(anon.post("/api/auth/invite/accept", json={"token": token, "password": "a long passphrase of mine"}).status_code, 200)
+        self.assertEqual(anon.post("/api/auth/invite/accept", json={"token": token, "password": "a long passphrase of mine"}).status_code, 404)  # one use
+        self.assertEqual(anon.post("/api/auth/login", json={"username": "newbie", "password": "a long passphrase of mine"}).status_code, 200)
+        self.assertEqual(self.client.post("/api/users/invite", headers=self.h, json={"username": "newbie"}).status_code, 409)
+
+    def test_import_and_bulk(self):
+        r = self.client.post("/api/users/import", headers=self.h, json={"rows": [{"username": "imp1", "role": "viewer"}, {"username": "x"}, {"username": "imp2", "email": "bad"}, {"username": "imp3", "role": "analyst"}]})
+        res = {x["username"]: x for x in r.json()["results"]}
+        self.assertTrue(res["imp1"]["ok"] and res["imp3"]["ok"])
+        self.assertFalse(res["x"]["ok"] or res["imp2"]["ok"])
+        ids = [self.uid("imp1"), self.uid("imp3")]
+        me = self.client.get("/api/auth/me").json()["id"]
+        b = self.client.post("/api/users/bulk", headers=self.h, json={"ids": [*ids, me], "action": "disable", "reason": "cleanup"}).json()["results"]
+        self.assertEqual([x["ok"] for x in b], [True, True, False])  # not yourself
+        self.assertTrue(self.client.get(f"/api/people/{ids[0]}/profile").json()["security"]["disabled"])
+        self.assertEqual(self.client.post("/api/users/bulk", headers=self.h, json={"ids": ids, "action": "enable"}).status_code, 200)
+        self.assertFalse(self.client.get(f"/api/people/{ids[0]}/profile").json()["security"]["disabled"])
+
+    def test_dormant_and_offboard(self):
+        self.make("idle1")
+        self.make("heir")
+        uid = self.uid("idle1")
+        from app import db as _db
+
+        conn = _db.connect()
+        conn.execute("UPDATE users SET created=? WHERE id=?", (1.0, uid))
+        conn.execute("DELETE FROM login_history WHERE user_id=?", (uid,))
+        conn.commit()
+        conn.close()
+        d = self.client.get("/api/users/dormant?days=30").json()
+        self.assertIn("idle1", [u["username"] for u in d["users"]])
+        self.assertEqual(self.client.put("/api/users/dormant", headers=self.h, json={"days": 3}).status_code, 422)
+        self.assertEqual(self.client.put("/api/users/dormant", headers=self.h, json={"days": 60}).status_code, 200)
+        p = self.client.get(f"/api/users/{uid}/offboard-preview").json()
+        self.assertEqual(p["sessions"], 1)
+        r = self.client.post(f"/api/users/{uid}/offboard", headers=self.h, json={"reason": "left the college", "hand_over_to": self.uid("heir")})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue(self.client.get(f"/api/people/{uid}/profile").json()["security"]["disabled"])
+        self.assertEqual(self.client.post(f"/api/users/{uid}/offboard", headers=self.h, json={"reason": "again please", "hand_over_to": uid}).status_code, 422)
+
+    def test_temp_role_and_break_glass(self):
+        import time as _t
+        from app import db as _db
+
+        self.make("helper")
+        uid = self.uid("helper")
+        self.assertEqual(self.client.post(f"/api/users/{uid}/temp-role", headers=self.h, json={"role": "analyst", "hours": 4}).status_code, 200)
+        prof = self.client.get(f"/api/people/{uid}/profile").json()
+        self.assertEqual(prof["role"], "analyst")
+        self.assertEqual(prof["security"]["temp_role"]["base"], "viewer")
+        self.assertEqual(self.client.post(f"/api/users/{uid}/temp-role", headers=self.h, json={"role": "analyst", "hours": 4}).status_code, 409)  # nothing to raise
+        conn = _db.connect()
+        conn.execute("UPDATE users SET role_until=? WHERE id=?", (_t.time() - 1, uid))
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.client.get("/api/users", headers=self.h).status_code, 200)  # any request puts expired roles back
+        self.assertEqual(self.client.get(f"/api/people/{uid}/profile").json()["role"], "viewer")
+        self.assertEqual(self.client.post(f"/api/users/{uid}/break-glass", headers=self.h, json={"on": True}).status_code, 409)  # only an administrator
+        self.make("rescue", "admin")
+        rid = self.uid("rescue")
+        self.assertEqual(self.client.post(f"/api/users/{rid}/break-glass", headers=self.h, json={"on": True}).status_code, 200)
+        self.assertTrue(self.client.get(f"/api/people/{rid}/profile").json()["security"]["break_glass"])
+
+    def test_access_review(self):
+        self.make("aud1", "analyst")
+        rid = self.client.post("/api/access-reviews", headers=self.h, json={"days": 7}).json()["id"]
+        self.assertEqual(self.client.post("/api/access-reviews", headers=self.h, json={"days": 7}).status_code, 409)
+        d = self.client.get(f"/api/access-reviews/{rid}").json()
+        mine = next(i for i in d["items"] if i["user_id"] == d["you"])
+        other = next(i for i in d["items"] if i["username"] == "aud1")
+        self.assertEqual(self.client.post(f"/api/access-reviews/{rid}/items/{mine['id']}/decide", headers=self.h, json={"decision": "keep"}).status_code, 409)  # not your own
+        self.assertEqual(self.client.post(f"/api/access-reviews/{rid}/items/{other['id']}/decide", headers=self.h, json={"decision": "viewer", "note": "no longer needs it"}).status_code, 200)
+        self.assertEqual(self.client.get(f"/api/people/{other['user_id']}/profile").json()["role"], "viewer")
+        self.assertEqual(self.client.post(f"/api/access-reviews/{rid}/items/{other['id']}/decide", headers=self.h, json={"decision": "keep"}).status_code, 409)  # once
+        self.assertIn("aud1", self.client.get(f"/api/access-reviews/{rid}/export.csv").text)
+        self.assertGreaterEqual(self.client.post(f"/api/access-reviews/{rid}/close", headers=self.h).json()["not_reviewed"], 1)
+
+    def test_privacy_requests_and_nominee(self):
+        c, h = self.make("subject")
+        self.assertEqual(c.post("/api/auth/privacy-requests", headers=h, json={"kind": "correction", "detail": "x"}).status_code, 422)
+        rid = c.post("/api/auth/privacy-requests", headers=h, json={"kind": "correction", "detail": "My name is spelled wrongly"}).json()["id"]
+        self.assertEqual(len(c.get("/api/auth/privacy-requests").json()), 1)
+        self.assertEqual(c.get("/api/privacy/requests").status_code, 403)  # only an administrator reads everyone's
+        self.assertEqual(self.client.get("/api/privacy/requests").json()["requests"][0]["username"], "subject")
+        self.assertEqual(self.client.post(f"/api/privacy/requests/{rid}/resolve", headers=self.h, json={"status": "done", "response": "Corrected."}).status_code, 200)
+        self.assertEqual(c.get("/api/auth/privacy-requests").json()[0]["status"], "done")
+        self.assertEqual(c.put("/api/auth/nominee", headers=h, json={"name": "Asha", "relation": "sister"}).status_code, 422)
+        self.assertEqual(c.put("/api/auth/nominee", headers=h, json={"name": "Asha", "relation": "sister", "contact": "asha@example.org"}).status_code, 200)
+        self.assertEqual(c.get("/api/auth/nominee").json()["name"], "Asha")
+        self.assertEqual(self.client.put("/api/privacy/info", headers=self.h, json={"name": "Registrar", "email": "dpo@example.org", "response_days": 30}).status_code, 200)
+        self.assertEqual(c.get("/api/privacy/info").json()["email"], "dpo@example.org")
+        self.assertEqual(c.put("/api/privacy/info", headers=h, json={"name": "x"}).status_code, 403)
+
+    def test_token_allow_list_rotate_and_admin_view(self):
+        t = self.client.post("/api/tokens", headers=self.h, json={"name": "ci", "role": "viewer", "days": 30, "ip_allow": "203.0.113.0/24"}).json()
+        self.assertEqual(self.client.post("/api/tokens", headers=self.h, json={"name": "bad", "ip_allow": "not an ip"}).status_code, 422)
+        anon = TestClient(app)
+        self.assertIn(anon.get("/api/auth/me", headers={"authorization": f"Bearer {t['token']}"}).status_code, (401, 403))  # the test client is 127.0.0.1, outside the list
+        r = self.client.post(f"/api/tokens/{t['id']}/rotate", headers=self.h)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertNotEqual(r.json()["token"], t["token"])
+        rows = self.client.get("/api/admin/tokens").json()
+        self.assertTrue(any(x["name"] == "ci" and x["ip_allow"] == "203.0.113.0/24" and x["owner"] for x in rows))
+        self.assertEqual(self.client.delete(f"/api/admin/tokens/{rows[0]['id']}", headers=self.h).status_code, 200)
+
+    def test_session_limits_are_stated(self):
+        lim = self.client.get("/api/auth/sessions").json()["limits"]
+        self.assertGreater(lim["idle_minutes"], 0)
+        self.assertGreater(lim["max_hours"], 0)

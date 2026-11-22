@@ -26,6 +26,7 @@ SECURE_COOKIES = os.environ.get("SECUREAPP_TLS") == "1"
 SIM_ENABLED = os.environ.get("SECUREAPP_SIM", "1") == "1"  # background event simulator
 
 SESSION_IDLE = 30 * 60
+PWNED_CHECK = os.environ.get("SECUREAPP_PWNED_CHECK", "1") != "0"  # ask haveibeenpwned (only the first 5 characters of a hash leave this server) whether a new password is in a known breach; off = never ask
 SESSION_ABSOLUTE = int(os.environ.get("SECUREAPP_SESSION_SECONDS", 8 * 3600))  # a sign-in ends after this long however active it is
 MAX_FAILS = 5
 LOCK_SECONDS = 300

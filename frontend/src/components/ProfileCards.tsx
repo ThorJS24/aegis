@@ -7,13 +7,15 @@ import type { Me } from "../lib/types";
 import { Badge, Button, Card, CardHeader, Input, Label, Modal, useToast } from "./ui";
 import { ConfirmField } from "./ConfirmField";
 
+import { RightsCard } from "./PrivacyRights";
+
 type Session = { id: string; created: number; last_seen: number; ip: string; device: string; current: boolean; waiting_for_second_step: boolean };
 
 /** Every place this account is signed in, so a forgotten browser can be signed out from somewhere else. */
 export function SessionsCard() {
   const qc = useQueryClient();
   const toast = useToast();
-  const { data } = useQuery({ queryKey: ["sessions"], queryFn: () => get<{ sessions: Session[] }>("/api/auth/sessions"), refetchInterval: 20_000 });
+  const { data } = useQuery({ queryKey: ["sessions"], queryFn: () => get<{ sessions: Session[]; limits?: { idle_minutes: number; max_hours: number } }>("/api/auth/sessions"), refetchInterval: 20_000 });
   const done = () => qc.invalidateQueries({ queryKey: ["sessions"] });
   const one = useMutation({ mutationFn: (id: string) => del(`/api/auth/sessions/${id}`), onSuccess: () => { toast("Signed out.", "ok"); done(); }, onError: (e) => toast((e as Error).message, "error") });
   const others = useMutation({ mutationFn: () => post<{ ended: number }>("/api/auth/sessions/end-others"), onSuccess: (r) => { toast(r.ended ? `Signed out of ${r.ended} other session${r.ended === 1 ? "" : "s"}.` : "There were no other sessions.", "ok"); done(); }, onError: (e) => toast((e as Error).message, "error") });
@@ -22,6 +24,7 @@ export function SessionsCard() {
     <Card>
       <CardHeader title="Where you are signed in" icon={<MonitorSmartphone size={16} />} sub="If you see a device or network you do not recognise, sign it out and change your password. Sessions also end by themselves after a period of inactivity."
         action={rows.length > 1 && <Button size="sm" variant="danger" icon={<LogOut size={13} />} loading={others.isPending} onClick={() => others.mutate()}>Sign out everywhere else</Button>} />
+      {data?.limits && <p className="px-5 pb-3 text-xs text-muted">A session ends after {data.limits.idle_minutes} minutes without use, or {data.limits.max_hours} hours after you signed in, whichever comes first. Signing out ends it at once on the server.</p>}
       <ul className="divide-y divide-line border-t border-line">
         {rows.map((s) => (
           <li key={s.id} className="px-5 py-3.5 flex items-center gap-3 flex-wrap">
@@ -55,6 +58,7 @@ export function YourDataCard({ me }: { me: Me }) {
         <CardHeader title="Download your data" icon={<Download size={16} />} sub="A single file with your profile, sign-in methods and history, sessions, remembered devices, API token names, and every entry in the audit trail that records something you did. Passwords, authenticator seeds, token values and recovery codes are left out, because they are keys, not information about you." />
         <div className="px-5 pb-5"><a href="/api/auth/export"><Button icon={<Download size={14} />}>Download my data (JSON)</Button></a></div>
       </Card>
+      <RightsCard />
       <Card className="border-crit/40">
         <CardHeader title="Close your account" icon={<Trash2 size={16} />} sub="This signs you out everywhere and stops the account from working." />
         <div className="px-5 pb-5 space-y-4">

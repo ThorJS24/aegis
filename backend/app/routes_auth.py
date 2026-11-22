@@ -145,7 +145,7 @@ def login(body: LoginIn, request: Request, response: Response, conn=Depends(db.g
     if result != "ok":  # one message for wrong user / wrong password / locked: no account enumeration
         if user:
             mfa.record(conn, user["id"], ip, ua, None, "password_failed")
-        raise HTTPException(401, "Invalid credentials, or the account is temporarily locked.")
+        raise HTTPException(401, "Invalid credentials, or the account is locked or switched off.")
     pol = mfa.policy(conn)
     risk = mfa.assess(conn, user, ip, ua, request.cookies.get(DEV_COOKIE), pol)
     trusted = mfa.is_trusted(conn, user, request.cookies.get(TRUST_COOKIE))
@@ -182,7 +182,7 @@ def mfa_step(body: CodeIn, request: Request, response: Response, conn=Depends(db
     if method in ("totp", "email", "sms", "push") and not pol["allowed"].get(method, True):
         raise HTTPException(403, "Your administrator has turned that method off.")
     ok = False
-    if not user["locked_until"] > time.time():
+    if not user["locked_until"] > time.time() and not security.is_disabled(user):
         if method == "totp":
             ok = security.verify_totp(conn, user, code)
         elif method == "backup":

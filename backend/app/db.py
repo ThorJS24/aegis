@@ -48,6 +48,17 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS blocked_ips (ip TEXT PRIMARY KEY, until REAL NOT NULL, reason TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS invites (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL DEFAULT '',
+    created REAL NOT NULL, expires REAL NOT NULL, used REAL, emailed INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS access_reviews (
+    id INTEGER PRIMARY KEY, started REAL NOT NULL, by TEXT NOT NULL DEFAULT '', due REAL NOT NULL, closed REAL, note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS access_review_items (
+    id INTEGER PRIMARY KEY, review_id INTEGER NOT NULL REFERENCES access_reviews(id) ON DELETE CASCADE, user_id INTEGER NOT NULL, username TEXT NOT NULL, role TEXT NOT NULL,
+    last_sign_in REAL, decision TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '', decided_at REAL, note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS privacy_requests (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created REAL NOT NULL, status TEXT NOT NULL DEFAULT 'open',
+    response TEXT NOT NULL DEFAULT '', resolved_by TEXT NOT NULL DEFAULT '', resolved_at REAL);
 CREATE TABLE IF NOT EXISTS assets (
     id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, criticality INTEGER NOT NULL DEFAULT 3,
     data_class INTEGER NOT NULL DEFAULT 1, owner TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
@@ -228,6 +239,16 @@ def connect():
 
 # columns added after the first release: applied to existing databases on start-up
 MIGRATIONS = [
+    ("users", "base_role", "TEXT NOT NULL DEFAULT ''"),  # the role to go back to when a time-limited role ends
+    ("users", "role_until", "REAL NOT NULL DEFAULT 0"),
+    ("users", "break_glass", "INTEGER NOT NULL DEFAULT 0"),  # emergency account: every use raises a critical alert
+    ("users", "break_glass_tested", "REAL NOT NULL DEFAULT 0"),
+    ("users", "nominee", "TEXT NOT NULL DEFAULT ''"),  # JSON: who may exercise this person's data rights on their behalf
+    ("api_tokens", "ip_allow", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "disabled", "INTEGER NOT NULL DEFAULT 0"),  # switched off by an administrator (not deleted): cannot sign in, sessions ended
+    ("users", "disabled_until", "REAL NOT NULL DEFAULT 0"),  # 0 = until an administrator switches it back on
+    ("users", "disabled_reason", "TEXT NOT NULL DEFAULT ''"),
+    ("users", "expires", "REAL NOT NULL DEFAULT 0"),  # 0 = never; after this moment the account stops working by itself
     ("users", "must_change", "INTEGER NOT NULL DEFAULT 0"),
     ("answers", "evidence", "TEXT NOT NULL DEFAULT ''"),
     ("answers", "reviewed_by", "TEXT NOT NULL DEFAULT ''"),

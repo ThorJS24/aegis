@@ -75,7 +75,7 @@ export interface AuditRow {
   id: number; ts: string; actor: string; actor_name?: string; ip: string; category: string; event: string; severity: string;
   detail: string; hash: string;
 }
-export interface UserRow { id: number; username: string; role: Role; mfa_enabled: number; must_change: number; locked_until: number; created: number }
+export interface UserRow { id: number; username: string; role: Role; mfa_enabled: number; must_change: number; locked_until: number; disabled?: number; disabled_until?: number; expires?: number; created: number }
 export interface Meta {
   tags: Record<string, string>; profiles: Record<string, { label: string; size: string; tags: string[]; blurb: string }>;
   domains: Record<string, { name: string; chapter: string }>; levels: string[]; maturity: string[];

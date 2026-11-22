@@ -39,6 +39,7 @@ const Compliance = lazy(() => import("./pages/Compliance"));
 const Legal = lazy(() => import("./pages/Legal"));
 const LegalReview = lazy(() => import("./pages/LegalReview"));
 const PublicStatus = lazy(() => import("./pages/PublicStatus"));
+const Invite = lazy(() => import("./pages/Invite"));
 const SelfChecks = lazy(() => import("./pages/SelfChecks"));
 const Roadmap = lazy(() => import("./pages/Roadmap"));
 const Procedures = lazy(() => import("./pages/Procedures"));
@@ -62,6 +63,9 @@ const Loading = () => <div className="p-6"><PageSkeleton /></div>;
 export default function App() {
   if (window.location.pathname.startsWith("/status/")) {
     return <Suspense fallback={<Loading />}><Routes><Route path="/status/:token" element={<PublicStatus />} /></Routes></Suspense>;
+  }
+  if (window.location.pathname.startsWith("/invite/")) {
+    return <Suspense fallback={<Loading />}><Routes><Route path="/invite/:token" element={<Invite />} /></Routes></Suspense>;
   }
   return <AuthedApp />;
 }

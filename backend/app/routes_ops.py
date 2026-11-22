@@ -462,7 +462,7 @@ class UserPatch(BaseModel):
 
 @router.get("/users")
 def users(user=Depends(require("admin")), conn=Depends(db.get_conn)):
-    return db.rows(conn, "SELECT id, username, role, mfa_enabled, must_change, locked_until, created FROM users WHERE deleted IS NULL ORDER BY id")
+    return db.rows(conn, "SELECT id, username, role, mfa_enabled, must_change, locked_until, disabled, disabled_until, expires, created FROM users WHERE deleted IS NULL ORDER BY id")
 
 
 @router.post("/users")
@@ -489,7 +489,7 @@ def patch_user(user_id: int, body: UserPatch, request: Request, user=Depends(req
         admins = conn.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND deleted IS NULL").fetchone()[0]
         if target["role"] == "admin" and body.role != "admin" and admins <= 1:
             raise HTTPException(409, "At least one administrator must remain.")
-        conn.execute("UPDATE users SET role=? WHERE id=?", (body.role, user_id))
+        conn.execute("UPDATE users SET role=?, base_role='', role_until=0 WHERE id=?", (body.role, user_id))
         audit.log("admin.role_changed", "high", f"user:{user_id} -> {body.role}", actor(user), ip_of(request), conn=conn)
         lifecycle.record(conn, "user", user_id, actor(user), "updated", {"role": [target["role"], body.role]})
     if body.unlock:
@@ -511,6 +511,70 @@ def reset_mfa(user_id: int, request: Request, user=Depends(require("admin")), co
     conn.commit()
     audit.log("admin.mfa_reset", "high", f"user:{user_id}", actor(user), ip_of(request), conn=conn)
     lifecycle.record(conn, "user", user_id, actor(user), "updated", {"two_step": "reset by an administrator"})
+    return {"ok": True}
+
+
+class DisableIn(BaseModel):
+    reason: str = Field(min_length=3, max_length=200)
+    until: Optional[float] = None  # when it switches itself back on; empty = until an administrator does
+
+
+class ExpiryIn(BaseModel):
+    expires: Optional[float] = None  # when the account stops working; empty = never
+
+
+def _active_admins(conn) -> int:
+    return len([u for u in db.rows(conn, "SELECT * FROM users WHERE role='admin' AND deleted IS NULL") if not security.is_disabled(u)])
+
+
+@router.post("/users/{user_id}/disable")
+def disable_user(user_id: int, body: DisableIn, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    """Switch an account off without deleting it (leave, investigation): it cannot sign in, its sessions and tokens stop working, everything else is kept."""
+    target = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (user_id,))
+    if not target:
+        raise HTTPException(404, "User not found.")
+    if user_id == user["id"]:
+        raise HTTPException(409, "You cannot switch off your own account.")
+    if body.until is not None and body.until <= time.time():
+        raise HTTPException(422, "The return date must be in the future.")
+    if target["role"] == "admin" and not security.is_disabled(target) and _active_admins(conn) <= 1:
+        raise HTTPException(409, "At least one administrator must remain switched on.")
+    conn.execute("UPDATE users SET disabled=1, disabled_until=?, disabled_reason=? WHERE id=?", (body.until or 0, body.reason.strip(), user_id))
+    conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    conn.commit()
+    audit.log("admin.account_disabled", "high", f"user:{user_id} until={body.until or 'manual'} reason={body.reason.strip()[:80]}", actor(user), ip_of(request), conn=conn)
+    lifecycle.record(conn, "user", user_id, actor(user), "updated", {"account": "switched off", "reason": body.reason.strip()})
+    return {"ok": True}
+
+
+@router.post("/users/{user_id}/enable")
+def enable_user(user_id: int, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    target = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (user_id,))
+    if not target:
+        raise HTTPException(404, "User not found.")
+    conn.execute("UPDATE users SET disabled=0, disabled_until=0, disabled_reason='' WHERE id=?", (user_id,))
+    if target["expires"] and target["expires"] <= time.time():
+        conn.execute("UPDATE users SET expires=0 WHERE id=?", (user_id,))  # switching back on after the end date lifts the end date
+    conn.commit()
+    audit.log("admin.account_enabled", "medium", f"user:{user_id}", actor(user), ip_of(request), conn=conn)
+    lifecycle.record(conn, "user", user_id, actor(user), "updated", {"account": "switched on"})
+    return {"ok": True}
+
+
+@router.put("/users/{user_id}/expiry")
+def set_expiry(user_id: int, body: ExpiryIn, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    """An end date for temporary people (a contractor, a student, an intern): the account stops working by itself."""
+    target = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (user_id,))
+    if not target:
+        raise HTTPException(404, "User not found.")
+    if body.expires is not None and body.expires <= time.time():
+        raise HTTPException(422, "The end date must be in the future.")
+    if body.expires and user_id == user["id"]:
+        raise HTTPException(409, "You cannot put an end date on your own account.")
+    conn.execute("UPDATE users SET expires=? WHERE id=?", (body.expires or 0, user_id))
+    conn.commit()
+    audit.log("admin.account_expiry", "medium", f"user:{user_id} expires={body.expires or 'never'}", actor(user), ip_of(request), conn=conn)
+    lifecycle.record(conn, "user", user_id, actor(user), "updated", {"ends": body.expires or "never"})
     return {"ok": True}
 
 

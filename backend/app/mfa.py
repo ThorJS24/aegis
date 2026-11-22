@@ -421,6 +421,11 @@ def record(conn, user_id: int, ip: str, ua: str, risk: dict | None, outcome: str
     conn.execute("INSERT INTO login_history (user_id, ts, ip, net, device, ua, risk, reasons, outcome, method) VALUES (?,?,?,?,?,?,?,?,?,?)",
                  (user_id, _now(), ip, net_of(ip), risk.get("device", ""), (ua or "")[:200], risk["score"], json.dumps(risk["reasons"]), outcome, method))
     if outcome in ("success", "trusted"):
+        bg = conn.execute("SELECT username, break_glass FROM users WHERE id=?", (user_id,)).fetchone()
+        if bg and bg["break_glass"]:  # the emergency account is for emergencies: every use is loud
+            conn.execute("UPDATE users SET break_glass_tested=? WHERE id=?", (_now(), user_id))
+            audit.log("auth.break_glass_used", "critical", f"emergency account {bg['username']} signed in from {ip}", f"user:{user_id}", ip, conn=conn)
+            notify.send("Emergency (break-glass) account used", f"{bg['username']} signed in from {ip}. If this was not a planned emergency, treat it as a compromise.", 4)
         from . import tgbot
 
         tgbot.login_alert(user_id, ip, ua, risk, method)

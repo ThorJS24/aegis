@@ -130,7 +130,7 @@ def login_verify(body: LoginIn, request: Request, response: Response, conn=Depen
         audit.log("auth.passkey_unknown", "medium", "unknown credential", "system", ip, conn=conn)
         raise HTTPException(401, "This device offered a passkey for Aegis that this server does not have. It may have been created on another copy of Aegis, or removed here. Sign in with your password and code, then add the passkey again.")
     user = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (pk["user_id"],))
-    if not user or user["locked_until"] > time.time():
+    if not user or user["locked_until"] > time.time() or security.is_disabled(user):
         raise fail
     try:
         v = verify_authentication_response(credential=body.credential, expected_challenge=base64url_to_bytes(ch["challenge"]), expected_rp_id=rp_id, expected_origin=origin,
@@ -211,8 +211,8 @@ def sso_callback(request: Request, code: str = "", state: str = "", error: str =
     except sso.SsoError as e:
         audit.log("auth.sso_failed", "medium", str(e)[:120], "system", ip, conn=conn)
         return _fail_redirect(str(e))
-    if user["locked_until"] > time.time():
-        return _fail_redirect("This account is temporarily locked.")
+    if user["locked_until"] > time.time() or security.is_disabled(user):
+        return _fail_redirect("This account is locked or switched off.")
     sid, csrf = security.new_session(conn, user["id"])
     resp = RedirectResponse("/", status_code=303)
     security.set_cookie(resp, sid)
