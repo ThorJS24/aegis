@@ -190,3 +190,30 @@ class DirectoryPrivacy(Base):
         self.assertEqual(seen["Nina Das"]["username"], "", "a colleague sees the name, not the login")
         admin_view = {p["name"]: p for p in self.client.get("/api/people").json()["people"]}
         self.assertEqual(admin_view["Nina Das"]["username"], "named1")
+
+
+class PeopleProfile(Base):
+    """Analysts and administrators can open another person's profile; viewers cannot; every view is on the audit trail."""
+
+    def setUp(self):
+        self.enrol_mfa()
+
+    make = Profile.make
+
+    def test_who_may_open_a_profile_and_what_they_see(self):
+        v, hv = self.make("quiet")
+        v.put("/api/auth/profile", headers=hv, json={"full_name": "Quiet Viewer", "job_title": "Intern", "phone": "+91 99999 11111", "show_phone": False, "show_email": False, "responsibilities": ["on_call"]})
+        uid = next(p["id"] for p in self.client.get("/api/people").json()["people"] if p["username"] == "quiet")
+        self.assertEqual(v.get(f"/api/people/{uid}/profile").status_code, 403)  # a viewer cannot
+        a, ha = self.make("watch", "analyst")
+        a.post("/api/auth/mfa/setup", headers=ha)
+        r = self.client.get(f"/api/people/{uid}/profile")  # the administrator
+        self.assertEqual(r.status_code, 200, r.text)
+        d = r.json()
+        self.assertEqual((d["name"], d["job_title"], d["role"], d["responsibilities"]), ("Quiet Viewer", "Intern", "viewer", ["on_call"]))
+        self.assertEqual(d["phone"], "+91 99999 11111")  # an administrator sees a hidden number, and the page is told it was hidden
+        self.assertTrue(d["phone_hidden"])
+        self.assertIn("second_step", d["security"])
+        self.assertEqual(self.client.get("/api/people/999999/profile").status_code, 404)
+        rows = self.client.get("/api/audit?limit=500").json()["rows"]
+        self.assertTrue(any(e["event"] == "people.profile_viewed" for e in rows))

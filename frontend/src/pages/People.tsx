@@ -3,6 +3,7 @@ import { Mail, MapPin, Phone, Search, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Avatar } from "../components/Avatar";
+import { PersonProfile } from "../components/PersonProfile";
 import { StructureView } from "../components/StructureView";
 import { Badge, Card, Empty, Input, PageHeader, Select, SkeletonCard, Tabs } from "../components/ui";
 import type { Me } from "../lib/types";
@@ -32,6 +33,8 @@ export default function People({ me }: { me: Me }) {
   const [resp, setResp] = useState("");
   const [avail, setAvail] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [open, setOpen] = useState<number | null>(null);
+  const canView = me.role === "analyst" || me.role === "admin";
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const depts = useMemo(() => [...new Set((data?.people ?? []).map((p) => p.department).filter(Boolean))].sort(), [data]);
   const rows = (data?.people ?? []).filter((p) => {
@@ -75,6 +78,7 @@ export default function People({ me }: { me: Me }) {
                   {p.email && <a href={`mailto:${p.email}`} className="inline-flex items-center gap-1 text-brand hover:underline"><Mail size={12} />{p.email}</a>}
                   {p.phone && <a href={`tel:${p.phone.replace(/[^+\d]/g, "")}`} className="inline-flex items-center gap-1 text-brand hover:underline"><Phone size={12} />{p.phone}</a>}
                   {p.you && <Link to="/settings" className="ml-auto text-brand hover:underline">Edit my profile</Link>}
+                  {canView && <button type="button" onClick={() => setOpen(p.id)} className={p.you ? "text-brand hover:underline" : "ml-auto text-brand hover:underline"} aria-label={`View the full profile of ${p.name}`}>View profile</button>}
                 </div>
               </Card>
             </li>
@@ -82,6 +86,7 @@ export default function People({ me }: { me: Me }) {
         </ul>
       )}
       </>)}
+      <PersonProfile id={open} me={me} onClose={() => setOpen(null)} />
     </div>
   );
 }
