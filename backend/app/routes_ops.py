@@ -514,6 +514,17 @@ def reset_mfa(user_id: int, request: Request, user=Depends(require("admin")), co
     return {"ok": True}
 
 
+@router.post("/users/{user_id}/sign-out")
+def sign_out_user(user_id: int, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    """Ends every open session of one account (a lost laptop, a suspected takeover) without touching the password or two-step."""
+    if not db.one(conn, "SELECT 1 FROM users WHERE id=? AND deleted IS NULL", (user_id,)):
+        raise HTTPException(404, "User not found.")
+    n = conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,)).rowcount
+    conn.commit()
+    audit.log("admin.sessions_ended", "medium", f"user:{user_id} sessions={n}", actor(user), ip_of(request), conn=conn)
+    return {"ended": n}
+
+
 class ResetPw(BaseModel):
     password: str = Field(max_length=128)
 
