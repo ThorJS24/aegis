@@ -35,6 +35,14 @@ RULES = {
                             action="Disable the account, revoke sessions, reset credentials, hunt for follow-on activity."),
     "impossible_travel": dict(title="Impossible travel login", sev=3, tactic="Initial Access", tech="T1078", risk="RSK-CLD-02", certin=False, pd=False,
                               action="Confirm with the user; revoke sessions and require MFA re-enrolment."),
+    "cred_harvest": dict(title="Passwords typed into a look-alike site", sev=4, tactic="Initial Access", tech="T1566.002", risk="RSK-EML-01", certin=False, pd=False,
+                         action="Reset those users' passwords and end their sessions now, block the domain, pull the message from every inbox, and ask who else received it."),
+    "session_hijack": dict(title="Session reused from another network (MFA relay)", sev=4, tactic="Credential Access", tech="T1539", risk="RSK-CLD-02", certin=True, pd=False,
+                           action="End the session, reset the password, and move the person to a passkey: a code can be relayed, a passkey cannot."),
+    "risky_oauth": dict(title="Unverified app given access to mail and files", sev=3, tactic="Credential Access", tech="T1528", risk="RSK-CLD-02", certin=False, pd=False,
+                        action="Remove the app's access, review what it read, and require administrator approval for new apps."),
+    "mailbox_rule": dict(title="Hidden mailbox rule forwarding to an outside address", sev=4, tactic="Collection", tech="T1114.003", risk="RSK-EML-02", certin=False, pd=False,
+                         action="Delete the rule, assume the mailbox was read, and check what was forwarded."),
     "phish_login": dict(title="Phishing click followed by anomalous login", sev=3, tactic="Initial Access", tech="T1566", risk="RSK-EML-01", certin=False, pd=False,
                         action="Reset the user's credentials, remove the message from all inboxes, block the URL."),
     "exfil_chain": dict(title="Phishing > login > bulk download (exfiltration chain)", sev=4, tactic="Exfiltration", tech="T1530", risk="RSK-CLD-01", certin=True, pd=True,
@@ -129,6 +137,7 @@ class Detector:
         self.mlw = defaultdict(deque)
         self.ren = defaultdict(lambda: deque(maxlen=5000))
         self.sweep = defaultdict(deque)
+        self.cw = defaultdict(deque)
 
     def _win(self, key, ts, span, ev):
         q = self.w[key]
@@ -174,6 +183,23 @@ class Detector:
                 ch.update(stage=2, t=ts, ids=ch["ids"] + [ev["id"]])
                 add(self._fire("phish_login", actor, ev, ch["ids"], f"{actor} clicked a flagged link, then logged in from a new location ({country}, {ip})."))
             self.last_login[actor] = (ts, country)
+        elif k == "web.credential_post":
+            dom = d.get("domain", "?")
+            q = self.cw[dom]
+            q.append((ts, actor, ev["id"]))
+            while q and ts - q[0][0] > 900:
+                q.popleft()
+            who = {x for _, x, _ in q}
+            if len(who) >= 3:
+                add(self._fire("cred_harvest", dom, ev, [i for _, _, i in q], f"{len(who)} people typed a password into {dom}, a look-alike site registered {d.get('domain_age_days', '?')} days ago."))
+        elif k == "auth.token_reuse":
+            add(self._fire("session_hijack", actor, ev, [ev["id"]], f"The session of {actor} was used from {ip} ({d.get('country', '?')}) minutes after it was used from home."))
+        elif k == "cloud.oauth_grant":
+            if not d.get("publisher_verified", True):
+                add(self._fire("risky_oauth", actor, ev, [ev["id"]], f"{actor} gave the unverified app '{d.get('app', '?')}' access to {', '.join(d.get('scopes', []))}."))
+        elif k == "mail.rule_created":
+            if d.get("external"):
+                add(self._fire("mailbox_rule", actor, ev, [ev["id"]], f"{actor} has a new rule that forwards mail to an outside address."))
         elif k == "mail.click":
             if d.get("flagged"):
                 self.chain[actor] = {"t": ts, "stage": 1, "ids": [ev["id"]]}

@@ -8,6 +8,7 @@ import { IsoIcon } from "./IsoDevice";
 import type { Run } from "./AttackRun";
 import { get, post } from "../lib/api";
 import { MalwarePanel } from "./MalwarePanel";
+import { PhishingPanel } from "./PhishingPanel";
 import { useStructure } from "./StructureView";
 import { Badge, Button, cx, GroupLabel, Segmented, useToast } from "./ui";
 
@@ -36,7 +37,7 @@ export function useAttack() {
 export function AttackPanel({ canAct }: { canAct: boolean }) {
   const { data } = useTargets();
   const attack = useAttack();
-  const [mode, setMode] = useState<"org" | "nodes" | "malware">("org");
+  const [mode, setMode] = useState<"org" | "nodes" | "malware" | "phishing">("org");
   const [pick, setPick] = useState<Set<string>>(new Set());
   const [live, setLive] = useState<Run | null>(null);
   const targets = data?.targets ?? [];
@@ -62,9 +63,10 @@ export function AttackPanel({ canAct }: { canAct: boolean }) {
     <div className="px-5 pb-5 space-y-5">
       <div>
         <GroupLabel>Aim at</GroupLabel>
-        <Segmented value={mode} onChange={setMode} options={[{ value: "org", label: "The whole organisation" }, { value: "nodes", label: "Nodes on the network map" }, { value: "malware", label: "A malware family" }]} />
+        <Segmented value={mode} onChange={setMode} options={[{ value: "org", label: "The whole organisation" }, { value: "nodes", label: "Nodes on the network map" }, { value: "malware", label: "A malware family" }, { value: "phishing", label: "A phishing campaign" }]} />
       </div>
       {mode === "malware" && <MalwarePanel canAct={canAct} />}
+      {mode === "phishing" && <PhishingPanel canAct={canAct} />}
       {mode === "nodes" && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
@@ -91,7 +93,7 @@ export function AttackPanel({ canAct }: { canAct: boolean }) {
           {targets.length === 0 && <p className="text-sm text-muted">The network map is empty. <Link to="/network" className="text-brand hover:underline">Open it</Link> to create or load one.</p>}
         </div>
       )}
-      {mode !== "malware" && <div>
+      {(mode === "org" || mode === "nodes") && <div>
         <GroupLabel hint={mode === "nodes" ? (chosen.length ? "only attacks that make sense against every selected node" : "choose at least one node") : undefined}>Attack</GroupLabel>
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
           {scenarios.map((k) => {

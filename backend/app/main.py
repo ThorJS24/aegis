@@ -27,6 +27,7 @@ from .routes_more import router as more_router
 from .routes_ops import router as ops_router
 from .routes_pki import router as pki_router
 from .routes_malware import router as malware_router
+from .routes_phishing import router as phishing_router
 from .routes_org import router as org_router
 from .routes_recon import router as recon_router
 from .routes_mfa import router as mfa_router
@@ -86,6 +87,7 @@ app.include_router(ops_router)
 app.include_router(pki_router)
 app.include_router(mfa_router)
 app.include_router(malware_router)
+app.include_router(phishing_router)
 app.include_router(org_router)
 app.include_router(recon_router)
 app.include_router(profile_router)
