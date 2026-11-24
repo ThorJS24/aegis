@@ -3429,6 +3429,48 @@ class T24Briefings(Base):
         r = self._pub(tok).json()["meta"]["rag"]
         self.assertLess(r["moderate"], r["strong"])
 
+    def test_vulnerability_chart_has_three_levels_a_breakdown_by_system_and_respects_detail(self):
+        pid, tok = self._page("auditor")
+        conn = db.connect()
+        for t in ("vuln_status", "software", "cve_cache"):  # other tests record software in the shared database; start from none
+            conn.execute(f"DELETE FROM {t}")
+        conn.commit(); conn.close()
+        v = self._pub(tok).json()["data"]["sections"]["vulnerabilities"]
+        self.assertFalse(v["inventory"])  # no software recorded yet: the page says so rather than showing zeros as good news
+        self.assertEqual(self.client.post("/api/vulns/sample", headers=self.h).status_code, 200)
+        self.assertEqual(self.client.post("/api/vulns/sample", headers=self.h).status_code, 409)  # not loaded twice
+        v = self._pub(tok).json()["data"]["sections"]["vulnerabilities"]
+        self.assertEqual({l["level"]: l["v"] for l in v["levels"]}, {"high": 4, "medium": 6, "low": 5})
+        self.assertEqual(v["total"]["n"], 15)
+        self.assertEqual(len(v["nodes"]), 4)
+        self.assertIn("Web server (sample)", [n["name"] for n in v["nodes"]])
+        self.assertEqual(sum(n["high"] + n["medium"] + n["low"] for n in v["nodes"]), 15)
+        self.assertTrue(v["top"] and v["top"][0]["level"] == "high" and v["top"][0]["id"].startswith("CVE-2099-"))
+        # fixed findings leave the chart
+        conn = db.connect()
+        sid = conn.execute("SELECT id FROM software WHERE label LIKE 'MySQL%'").fetchone()[0]
+        conn.execute("INSERT INTO vuln_status (software_id, cve_id, status, note) VALUES (?,?,?,?)", (sid, "CVE-2099-0007", "fixed", "")); conn.commit(); conn.close()
+        self.assertEqual(self._pub(tok).json()["data"]["sections"]["vulnerabilities"]["total"]["n"], 14)
+        # rounded: shares only, systems without names, no finding ids
+        self._cfg(pid, vulnerabilities={"on": True, "detail": "rounded", "view": "pie"})
+        r = self._pub(tok).json()["data"]["sections"]["vulnerabilities"]
+        self.assertEqual(r["unit"], "percent")
+        self.assertTrue(all(n["name"].startswith("System ") for n in r["nodes"]))
+        self.assertNotIn("top", r)
+        self.assertIsNone(r["total"]["n"])
+        flat = json.dumps(r)
+        for secret in ("sample", "CVE-", "Web server", "MySQL"):
+            self.assertNotIn(secret, flat)
+        # band only: one word, no counts, no systems
+        self._cfg(pid, vulnerabilities={"on": True, "detail": "band", "view": "pie"})
+        b = self._pub(tok).json()["data"]["sections"]["vulnerabilities"]
+        self.assertEqual((b["band"], b.get("levels"), b.get("nodes")), ("needs work", None, None))
+        # roles, and removing the sample leaves a page that says there is nothing recorded
+        c2, h2 = self._second_user("vuln.snoop")
+        self.assertEqual(c2.post("/api/vulns/sample", headers=h2).status_code, 403)
+        self.assertEqual(self.client.delete("/api/vulns/sample", headers=self.h).json()["removed"], 4)
+        self.assertFalse(self._pub(tok).json()["data"]["sections"]["vulnerabilities"]["inventory"])
+
     def test_only_administrators_manage_briefings(self):
         c2, h2 = self._second_user("brief.snoop")
         self.assertEqual(c2.get("/api/briefings", headers=h2).status_code, 403)

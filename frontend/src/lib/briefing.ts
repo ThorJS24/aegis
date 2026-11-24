@@ -15,6 +15,8 @@ export interface Sections {
   frameworks?: { csf: Named[]; iso: Named[]; cis: PV };
   incidents?: { closed: Counted; open: Counted; on_time: PV; mean_hours: { v: number | null; band: Tier | null } };
   people?: { mfa: PV; click: PV; report: PV; training: PV };
+  vulnerabilities?: { inventory: boolean; band: Tier | null; total: Counted; fixed: Counted | null; unit?: "count" | "percent"; levels?: { level: "high" | "medium" | "low"; v: number; share: number }[];
+    nodes?: { name: string; high: number; medium: number; low: number }[]; top?: { id: string; level: "high" | "medium" | "low"; score: number | null; node: string; product: string }[] };
   resilience?: { tested: PV; backup: PV };
   vendors?: { reviewed: PV; clause: PV };
   delivery?: { done: PV; late: PV };
