@@ -17,6 +17,7 @@ idna==3.18
 joblib==1.5.3
 numpy==2.3.5
 pandas==2.3.3
+phonenumbers==9.0.44
 pillow==13.0.0
 pycparser==3.0
 pydantic==2.12.5

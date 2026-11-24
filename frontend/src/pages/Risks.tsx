@@ -4,6 +4,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "../components/DataTable";
 import { Heatmap } from "../components/Heatmap";
 import { Badge, bandTone, Bar, Button, Card, CardHeader, cx, Drawer, Input, Label, PageHeader, Segmented, Select, Skeleton, Textarea, useToast, GroupLabel } from "../components/ui";
+import { useUnsavedGuard } from "../components/Safety";
 import { patch } from "../lib/api";
 import { bandColor, cap } from "../lib/format";
 import { useCompliance, useControls, useMeta, useRisks } from "../lib/queries";
@@ -74,6 +75,9 @@ function RiskDrawer({ risk, onClose, canEdit }: { risk: Risk | null; onClose: ()
   const [draft, setDraft] = useState<Partial<Risk> | null>(null);
   const [lastId, setLastId] = useState<string | null>(null);
   if (risk && risk.id !== lastId) { setLastId(risk.id); setDraft({ L: risk.L, I: risk.I, status: risk.status, owner: risk.owner, note: risk.note }); }
+
+  const changed = !!risk && !!draft && (draft.L !== risk.L || draft.I !== risk.I || draft.status !== risk.status || draft.owner !== risk.owner || (draft.note ?? "") !== (risk.note ?? ""));
+  useUnsavedGuard(changed);
 
   const save = useMutation({
     mutationFn: () => patch(`/api/risks/${risk!.id}`, { likelihood: draft!.L, impact: draft!.I, status: draft!.status, owner: draft!.owner, note: draft!.note }),

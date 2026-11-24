@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Fingerprint, KeyRound, Mail, Smartphone, Trash2 } from "lucide-react";
+import { Check, Fingerprint, KeyRound, Mail, MessageSquare, Smartphone, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { del, get, post, put } from "../lib/api";
 import { ago } from "../lib/format";
-import { Badge, Button, Card, CardHeader, cx, Input, Label, Toggle, useToast } from "./ui";
+import { CodeTimer } from "./CodeTimer";
+import { PhoneField, type PhoneReading } from "./PhoneField";
+import { TelegramConnect } from "./TelegramConnect";
+import { Badge, Button, Card, CardHeader, cx, Input, Label, SkeletonCard, Toggle, useToast } from "./ui";
+import { ConfirmField } from "./ConfirmField";
 
 export interface MethodsState {
-  enrolled: string[]; usable: string[]; strength: string; required: string; email: string; email_verified: boolean; email_mfa: boolean; push_enabled: boolean; smtp_ready: boolean;
+  enrolled: string[]; usable: string[]; strength: string; required: string; email: string; email_verified: boolean; email_mfa: boolean; push_enabled: boolean; smtp_ready: boolean; phone: string; phone_verified: boolean; phone_code_expires: number; telegram: { linked: boolean; username: string; alerts: boolean }; sms_mfa: boolean; sms_ready: boolean; sms_route: string;
   remember_days: number; methods: Record<string, { label: string; strength: number; note: string }>; allowed: Record<string, boolean>;
   trusted_devices: { id: number; label: string; ip: string; created: number; last_used: number; expires: number }[];
   history: { ts: number; ip: string; device: string; risk: number; reasons: string[]; outcome: string; method: string }[];
@@ -25,15 +29,26 @@ export function SignInMethods({ compact = false }: { compact?: boolean }) {
   const [pw, setPw] = useState("");
   const [code, setCode] = useState("");
   const [asked, setAsked] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [region, setRegion] = useState("");
+  const [reading, setReading] = useState<PhoneReading | null>(null);
+  const [phonePw, setPhonePw] = useState("");
+  const [phoneCode, setPhoneCode] = useState("");
+  const [changing, setChanging] = useState(false); // true while the number form is open for a number that is already saved
   const refresh = () => { qc.invalidateQueries({ queryKey: ["mfa-methods"] }); qc.invalidateQueries({ queryKey: ["me"] }); };
   const err = (e: unknown) => toast((e as Error).message, "error");
   const sendConfirm = useMutation({ mutationFn: () => post("/api/auth/email", { email, password: pw }), onSuccess: () => { setAsked(true); setPw(""); toast("A confirmation code is on its way.", "info"); refresh(); }, onError: err });
   const confirm = useMutation({ mutationFn: () => post("/api/auth/email/verify", { code }), onSuccess: () => { setAsked(false); setCode(""); toast("Address confirmed.", "ok"); refresh(); }, onError: err });
   const emailOn = useMutation({ mutationFn: (enabled: boolean) => put("/api/auth/mfa/email", { enabled }), onSuccess: refresh, onError: err });
+  const sendPhone = useMutation({ mutationFn: () => post("/api/auth/phone", { phone, region, password: phonePw }), onSuccess: () => { setChanging(false); setPhonePw(""); setPhoneCode(""); toast("A confirmation code is on its way.", "info"); refresh(); }, onError: err });
+  const resendPhone = useMutation({ mutationFn: () => post("/api/auth/phone/resend"), onSuccess: () => { toast("Sent again.", "info"); refresh(); }, onError: err });
+  const confirmPhone = useMutation({ mutationFn: () => post("/api/auth/phone/verify", { code: phoneCode }), onSuccess: () => { setPhoneCode(""); toast("Number confirmed.", "ok"); refresh(); }, onError: err });
+  const smsOn = useMutation({ mutationFn: (enabled: boolean) => put("/api/auth/mfa/sms", { enabled }), onSuccess: refresh, onError: err });
   const pushOn = useMutation({ mutationFn: (enabled: boolean) => put("/api/auth/mfa/push", { enabled }), onSuccess: refresh, onError: err });
   const forget = useMutation({ mutationFn: (id: number | "all") => del(id === "all" ? "/api/auth/trusted" : `/api/auth/trusted/${id}`), onSuccess: refresh, onError: err });
-  if (!m) return null;
+  if (!m) return <SkeletonCard rows={4} />;
   const pending = !!m.email && !m.email_verified;
+  const tg = m.sms_route === "telegram";
 
   return (
     <div className="space-y-6">
@@ -59,13 +74,41 @@ export function SignInMethods({ compact = false }: { compact?: boolean }) {
               <div className="pl-12 space-y-3 max-w-md">
                 {!pending && !asked ? (<>
                   <div><Label htmlFor="sm-e">E-mail address</Label><Input id="sm-e" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" /></div>
-                  <div><Label htmlFor="sm-p">Your password</Label><Input id="sm-p" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" /></div>
+                  <ConfirmField id="sm-p" label="Your password" value={pw} onChange={(v) => setPw(v)} />
                   <Button size="sm" variant="primary" loading={sendConfirm.isPending} disabled={!email.includes("@") || !pw} onClick={() => sendConfirm.mutate()}>Send a confirmation code</Button>
                 </>) : (<>
                   <p className="text-xs text-muted">We sent a 6-digit code to <span className="text-ink font-medium">{m.email || email}</span>.</p>
                   <div><Label htmlFor="sm-c">Confirmation code</Label><Input id="sm-c" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className="font-mono tracking-widest" autoComplete="one-time-code" /></div>
                   <div className="flex gap-2"><Button size="sm" variant="primary" loading={confirm.isPending} disabled={code.length !== 6} onClick={() => confirm.mutate()}>Confirm</Button><Button size="sm" variant="ghost" onClick={() => { setAsked(false); setEmail(m.email); }}>Use a different address</Button></div>
                 </>)}
+              </div>
+            )}
+          </li>
+          <li className="px-5 py-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <span className="size-9 rounded-lg bg-surface2 grid place-items-center shrink-0"><MessageSquare size={16} /></span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap"><span className="font-medium text-sm">{tg ? "Telegram codes, approvals and alerts" : "Phone number codes"}</span><Badge tone="med">weak</Badge>{m.sms_mfa && <Badge tone="low" dot>On</Badge>}{!m.allowed.sms && <Badge tone="neutral">Turned off by your administrator</Badge>}</div>
+                <p className="text-xs text-muted mt-0.5">{m.methods.sms?.note} {!m.sms_ready ? "No delivery route is set up yet. An administrator chooses one under Settings, Sign-in policy." : m.sms_route === "demo" ? "This server is in demo mode: nothing is sent to a real phone, and an administrator reads the codes under Settings, Sign-in policy." : m.sms_route === "telegram" ? "Codes arrive in Telegram. Open the organisation's bot, press Start and share your phone number once." : ""}</p>
+              </div>
+              {!tg && m.phone_verified && <Toggle checked={m.sms_mfa} onChange={(v) => smsOn.mutate(v)} label="Use phone codes" />}
+            </div>
+            {tg && m.allowed.sms && m.sms_ready && <TelegramConnect m={m} refresh={refresh} />}
+            {!tg && m.phone && m.phone_verified && !changing && <p className="text-xs text-muted pl-12 flex items-center gap-1.5"><Check size={13} className="text-low" />{m.phone} confirmed.{m.allowed.sms && m.sms_ready && <button type="button" onClick={() => { setPhone(""); setChanging(true); }} className="text-brand hover:underline ml-1">Use a different number</button>}</p>}
+            {!tg && m.allowed.sms && m.sms_ready && (!m.phone || changing) && (
+              <div className="pl-12 space-y-3 max-w-md">
+                <PhoneField id="sm-ph" label={m.phone ? "New phone number" : "Phone number"} value={phone} onChange={setPhone} region={region} onRegion={setRegion} onReading={setReading} />
+                <ConfirmField id="sm-php" label="Your password" value={phonePw} onChange={(v) => setPhonePw(v)} />
+                <div className="flex flex-wrap gap-2"><Button size="sm" variant="primary" loading={sendPhone.isPending} disabled={!reading?.valid || !phonePw} onClick={() => sendPhone.mutate()}>Send a confirmation code</Button>{changing && m.phone && <Button size="sm" variant="ghost" onClick={() => setChanging(false)}>Keep {m.phone}</Button>}</div>
+                {changing && m.phone_verified && <p className="text-xs text-muted">Changing the number turns phone codes off until the new one is confirmed.</p>}
+              </div>
+            )}
+            {!tg && m.allowed.sms && m.sms_ready && m.phone && !m.phone_verified && !changing && (
+              <div className="pl-12 space-y-3 max-w-md">
+                <p className="text-xs text-muted">{m.sms_route === "demo" ? "Demo mode: no text was sent to " : m.sms_route === "telegram" ? "The code is waiting in Telegram for " : "We sent a 6-digit code to "}<span className="text-ink font-medium">{m.phone}</span>.{m.sms_route === "demo" && " The code is in the demo inbox: Settings, Sign-in policy, Phone codes. To get real messages, an administrator picks Telegram, Twilio or another route there."}{m.sms_route === "telegram" && " If nothing arrived, open the organisation's bot in Telegram, press Start and share your phone number first."}</p>
+                <CodeTimer expires={m.phone_code_expires} />
+                <div><Label htmlFor="sm-phc">Confirmation code</Label><Input id="sm-phc" inputMode="numeric" maxLength={6} value={phoneCode} onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, ""))} className="font-mono tracking-widest" autoComplete="one-time-code" /></div>
+                <div className="flex flex-wrap gap-2"><Button size="sm" variant="primary" loading={confirmPhone.isPending} disabled={phoneCode.length !== 6 || !m.phone_code_expires || m.phone_code_expires * 1000 < Date.now()} onClick={() => confirmPhone.mutate()}>Confirm</Button><Button size="sm" variant="ghost" loading={resendPhone.isPending} onClick={() => resendPhone.mutate()}>Send again</Button><Button size="sm" variant="ghost" onClick={() => { setPhone(""); setChanging(true); }}>Use a different number</Button></div>
               </div>
             )}
           </li>

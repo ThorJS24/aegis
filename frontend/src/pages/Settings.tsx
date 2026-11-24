@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, KeyRound, Lock, Plus, Trash2, X } from "lucide-react";
+import { Check, KeyRound, Lock, Plus, Trash2, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, PageHeader, Segmented, Select, Skeleton, Toggle, useToast, GroupLabel } from "../components/ui";
+import { ConfirmField } from "../components/ConfirmField";
+import { AccessGovernance, ImportModal, InviteModal } from "../components/AccessAdmin";
+import { PrivacyAdmin } from "../components/PrivacyRights";
 import { Integrations } from "../components/Integrations";
 import { AiSettings } from "../components/AiSettings";
 import { ApiAccess, Webhooks } from "../components/ApiAccess";
@@ -23,11 +26,11 @@ import { usePrefs } from "../lib/prefs";
 import { SsoSettings } from "../components/SsoSettings";
 import { MfaEnroll, RecoveryCodes } from "./Auth";
 import { del, get, patch, post, put } from "../lib/api";
-import { dateTime } from "../lib/format";
+import { dateOnly, dateTime } from "../lib/format";
 import { useDemo, useMeta, useMySecurity } from "../lib/queries";
 import type { Me, NotifySettings, Org, PostureCheck, Role, UserRow } from "../lib/types";
 
-type Tab = "profile" | "sessions" | "mydata" | "methods" | "appearance" | "policy" | "security" | "org" | "users" | "notify" | "sso" | "ai" | "intel" | "api" | "health" | "data" | "backup" | "keys" | "capacity" | "trash" | "layout" | "status";
+type Tab = "profile" | "sessions" | "mydata" | "methods" | "appearance" | "policy" | "security" | "org" | "users" | "access" | "privacy" | "notify" | "sso" | "ai" | "intel" | "api" | "health" | "data" | "backup" | "keys" | "capacity" | "trash" | "layout" | "status";
 
 type Item = { id: Tab; label: string; need?: "analyst" | "admin" };
 /** Grouped the way the main sidebar is: by what you are doing, not by what the code is called. Everything to do with
@@ -37,7 +40,7 @@ type Item = { id: Tab; label: string; need?: "analyst" | "admin" };
 const GROUPS: { group: string; items: Item[] }[] = [
   { group: "Personal", items: [{ id: "profile", label: "Profile" }, { id: "methods", label: "Sign-in and security" }, { id: "appearance", label: "Appearance" }, { id: "sessions", label: "Sessions" }, { id: "mydata", label: "Your data" }, { id: "api", label: "API access" }] },
   { group: "Workspace", items: [{ id: "org", label: "Organisation profile", need: "analyst" }, { id: "layout", label: "Dashboard layout", need: "admin" }, { id: "status", label: "Status page", need: "admin" }, { id: "trash", label: "Recently deleted", need: "analyst" }] },
-  { group: "Security", items: [{ id: "security", label: "Security posture" }, { id: "policy", label: "Sign-in policy", need: "admin" }, { id: "users", label: "Users and roles", need: "admin" }, { id: "sso", label: "Single sign-on", need: "admin" }, { id: "keys", label: "Encryption keys", need: "admin" }] },
+  { group: "Security", items: [{ id: "security", label: "Security posture" }, { id: "policy", label: "Sign-in policy", need: "admin" }, { id: "users", label: "Users and roles", need: "admin" }, { id: "access", label: "Access governance", need: "admin" }, { id: "privacy", label: "Privacy requests", need: "admin" }, { id: "sso", label: "Single sign-on", need: "admin" }, { id: "keys", label: "Encryption keys", need: "admin" }] },
   { group: "Integrations", items: [{ id: "intel", label: "Threat intelligence", need: "admin" }, { id: "ai", label: "AI assistant", need: "admin" }, { id: "notify", label: "Notifications and webhooks", need: "admin" }] },
   { group: "System", items: [{ id: "health", label: "System health", need: "admin" }, { id: "capacity", label: "Capacity", need: "admin" }, { id: "backup", label: "Backup and restore", need: "admin" }, { id: "data", label: "Demo data", need: "admin" }] },
 ];
@@ -74,6 +77,8 @@ export default function SettingsPage({ me }: { me: Me }) {
       {tab === "security" && <Posture />}
       {tab === "org" && <OrgForm />}
       {tab === "users" && <Users me={me} />}
+      {tab === "access" && <AccessGovernance me={me} />}
+      {tab === "privacy" && <PrivacyAdmin />}
       {tab === "notify" && <><Notifications /><Webhooks /><MailTemplates /></>}
       {tab === "sso" && <SsoSettings />}
       {tab === "ai" && <AiSettings />}
@@ -122,7 +127,7 @@ function AuthSettings({ me }: { me: Me }) {
       <Card className="p-6">
         <h3 className="font-semibold">Change password</h3>
         <form onSubmit={(e) => { e.preventDefault(); change.mutate(); }} className="mt-4 space-y-4">
-          <div><Label htmlFor="a1">Current password</Label><Input id="a1" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" required /></div>
+          <ConfirmField id="a1" label="Current password" value={cur} onChange={(v) => setCur(v)} />
           <div><Label htmlFor="a2">New password</Label><Input id="a2" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required /></div>
           <ul className="grid sm:grid-cols-2 gap-1.5 text-sm">{RULES.map(([l, f]) => { const g = f(next, me.username); return <li key={l} className={cx("flex items-center gap-2", g ? "text-low" : "text-muted")}>{g ? <Check size={14} /> : <X size={14} className="opacity-40" />}{l}</li>; })}</ul>
           <Button type="submit" variant="primary" loading={change.isPending} disabled={!ok || !cur}>Change password</Button>
@@ -145,7 +150,7 @@ function AuthSettings({ me }: { me: Me }) {
       <Modal open={regen} onClose={() => setRegen(false)} title="Generate new recovery codes">
         <form onSubmit={(e) => { e.preventDefault(); gen.mutate(); }} className="space-y-4">
           <p className="text-sm text-muted">Your current codes stop working. Confirm with your password.</p>
-          <div><Label htmlFor="rp">Password</Label><Input id="rp" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required autoFocus /></div>
+          <ConfirmField id="rp" label="Password" value={pw} onChange={(v) => setPw(v)} autoFocus />
           <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setRegen(false)}>Cancel</Button><Button type="submit" variant="primary" loading={gen.isPending}>Generate</Button></div>
         </form>
       </Modal>
@@ -224,11 +229,45 @@ function OrgForm() {
 }
 
 /* ------------------------------------------------------------------ users */
+/** The actions for the people ticked in the list. Every one goes through the same checks as a single change (never yourself, never the last administrator). */
+function BulkBar({ ids, onDone }: { ids: number[]; onDone: () => void }) {
+  const toast = useToast();
+  const [why, setWhy] = useState<string | null>(null);
+  const run = useMutation({
+    mutationFn: (body: object) => post<{ results: { ok: boolean; error: string }[] }>("/api/users/bulk", { ids, ...body }),
+    onSuccess: (r) => {
+      const bad = r.results.filter((x) => !x.ok);
+      toast(bad.length ? `${r.results.length - bad.length} done, ${bad.length} not: ${bad[0].error}` : `${r.results.length} done`, bad.length ? "error" : "ok");
+      setWhy(null); onDone();
+    }, onError: (e) => toast((e as Error).message, "error"),
+  });
+  return (
+    <section className="px-5 py-2.5 bg-brand/8 border-b border-line flex flex-wrap items-center gap-2 text-sm" aria-label="Actions for the selected people">
+      <span className="font-medium">{ids.length} selected</span>
+      <Select aria-label="Set the role of the selected people" value="" onChange={(e) => e.target.value && run.mutate({ action: "role", role: e.target.value })} className="h-8 w-auto text-xs"><option value="">Set role…</option><option value="viewer">Viewer</option><option value="analyst">Analyst</option><option value="admin">Administrator</option></Select>
+      <Button size="sm" onClick={() => run.mutate({ action: "sign-out" })}>Sign out</Button>
+      <Button size="sm" onClick={() => run.mutate({ action: "enable" })}>Switch on</Button>
+      <Button size="sm" variant="danger" onClick={() => setWhy("")}>Switch off…</Button>
+      <Button size="sm" variant="ghost" className="ml-auto" onClick={onDone}>Clear</Button>
+      <Modal open={why !== null} onClose={() => setWhy(null)} title={`Switch off ${ids.length} account${ids.length === 1 ? "" : "s"}?`}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run.mutate({ action: "disable", reason: why }); }}>
+          <p className="text-sm text-muted">They cannot sign in and their sessions end. Nothing is deleted.</p>
+          <div><Label htmlFor="bk-r">Reason</Label><Input id="bk-r" value={why ?? ""} onChange={(e) => setWhy(e.target.value)} maxLength={200} autoFocus /></div>
+          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setWhy(null)}>Cancel</Button><Button type="submit" variant="danger" loading={run.isPending} disabled={(why ?? "").trim().length < 3}>Switch off</Button></div>
+        </form>
+      </Modal>
+    </section>
+  );
+}
+
 function Users({ me }: { me: Me }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { data: users, isLoading } = useQuery({ queryKey: ["users"], queryFn: () => get<UserRow[]>("/api/users") });
   const [open, setOpen] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [picked, setPicked] = useState<number[]>([]);
   const [f, setF] = useState({ username: "", password: "", role: "viewer" as Role });
   const [reset, setReset] = useState<UserRow | null>(null);
   const [tmp, setTmp] = useState("");
@@ -255,17 +294,18 @@ function Users({ me }: { me: Me }) {
 
   return (
     <Card>
-      <CardHeader title="Users and roles" sub="Viewer: read only. Analyst: assess, triage and simulate (two-step verification required). Administrator: everything, including users." action={<Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setOpen(true)}>Add user</Button>} />
+      <CardHeader title="Users and roles" sub="Viewer: read only. Analyst: assess, triage and simulate (two-step verification required). Administrator: everything, including users." action={<div className="flex gap-2"><Button size="sm" icon={<Upload size={14} />} onClick={() => setImporting(true)}>Add many</Button><Button size="sm" onClick={() => setOpen(true)}>Add with a password</Button><Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setInviting(true)}>Invite</Button></div>} />
       {isLoading ? <div className="p-5 pt-0"><Skeleton className="h-24" /></div> : (
         <div className="overflow-x-auto border-t border-line">
+          {picked.length > 0 && <BulkBar ids={picked} onDone={() => { setPicked([]); refresh(); }} />}
           <table className="w-full text-sm">
-            <thead><tr className="text-xs text-muted text-left border-b border-line"><th className="font-medium px-5 py-3">User</th><th className="font-medium px-3 py-3">Role</th><th className="font-medium px-3 py-3">Two-step</th><th className="font-medium px-3 py-3">Created</th><th className="px-5 py-3" /></tr></thead>
+            <thead><tr className="text-xs text-muted text-left border-b border-line"><th className="w-8 pl-5 py-3"><input type="checkbox" aria-label="Select everyone" className="size-4" checked={!!users?.length && picked.length === users.filter((x) => x.id !== me.id).length} onChange={(e) => setPicked(e.target.checked ? (users ?? []).filter((x) => x.id !== me.id).map((x) => x.id) : [])} /></th><th className="font-medium px-3 py-3">User</th><th className="font-medium px-3 py-3">Role</th><th className="font-medium px-3 py-3">Two-step</th><th className="font-medium px-3 py-3">Created</th><th className="px-5 py-3" /></tr></thead>
             <tbody className="divide-y divide-line">
               {users?.map((u) => {
                 const locked = u.locked_until > Date.now() / 1000, self = u.id === me.id;
                 return (
                   <tr key={u.id}>
-                    <td className="px-5 py-3 font-medium">{u.username}{self && <span className="text-muted font-normal"> (you)</span>}{locked && <Badge tone="crit" className="ml-2">Locked</Badge>}{u.must_change ? <Badge tone="med" className="ml-2">Must change password</Badge> : null}</td>
+                    <td className="w-8 pl-5 py-3">{!self && <input type="checkbox" className="size-4" aria-label={`Select ${u.username}`} checked={picked.includes(u.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, u.id] : picked.filter((x) => x !== u.id))} />}</td><td className="px-3 py-3 font-medium">{u.username}{self && <span className="text-muted font-normal"> (you)</span>}{locked && <Badge tone="crit" className="ml-2">Locked</Badge>}{(u.disabled && !(u.disabled_until && u.disabled_until <= Date.now() / 1000)) || (u.expires && u.expires <= Date.now() / 1000) ? <Badge tone="crit" className="ml-2">Switched off</Badge> : u.expires ? <Badge tone="med" className="ml-2">Ends {dateOnly(u.expires)}</Badge> : null}{u.must_change ? <Badge tone="med" className="ml-2">Must change password</Badge> : null}</td>
                     <td className="px-3 py-3"><Select value={u.role} disabled={self} onChange={(e) => upd.mutate({ id: u.id, body: { role: e.target.value } })} className="h-8 w-auto text-xs" aria-label={`Role of ${u.username}`}><option value="viewer">Viewer</option><option value="analyst">Analyst</option><option value="admin">Administrator</option></Select></td>
                     <td className="px-3 py-3">{u.mfa_enabled ? <Badge tone="low">On</Badge> : <Badge tone={u.role === "viewer" ? "neutral" : "med"}>Off</Badge>}</td>
                     <td className="px-3 py-3 text-muted num">{dateTime(u.created)}</td>
@@ -283,6 +323,8 @@ function Users({ me }: { me: Me }) {
           </table>
         </div>
       )}
+      <InviteModal open={inviting} onClose={() => setInviting(false)} />
+      <ImportModal open={importing} onClose={() => setImporting(false)} />
       <HistoryDrawer kind="user" id={hist?.id ?? null} title={hist?.username ?? ""} onClose={() => setHist(null)} />
       <Modal open={!!gone} onClose={() => setGone(null)} title={`Delete ${gone?.username ?? ""}?`}>
         <form onSubmit={(e) => { e.preventDefault(); gone && rm.mutate({ id: gone.id, name: gone.username }); }} className="space-y-4">
@@ -294,7 +336,7 @@ function Users({ me }: { me: Me }) {
       <Modal open={open} onClose={() => setOpen(false)} title="Add a user">
         <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="space-y-4">
           <div><Label htmlFor="nu">Username</Label><Input id="nu" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} autoComplete="off" required /></div>
-          <div><Label htmlFor="np" hint="10+ characters, mixed case, digit, symbol">Temporary password</Label><Input id="np" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" required /></div>
+          <div><Label htmlFor="np" hint="12+ characters; a few words together work well">Temporary password</Label><Input id="np" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" required /></div>
           <div><Label htmlFor="nr">Role</Label><Select id="nr" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}><option value="viewer">Viewer</option><option value="analyst">Analyst</option><option value="admin">Administrator</option></Select></div>
           <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" variant="primary" loading={add.isPending}>Create user</Button></div>
         </form>

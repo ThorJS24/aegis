@@ -49,7 +49,7 @@ function ServiceCard({ s, open, toggle }: { s: Service; open: boolean; toggle: (
         <ChevronDown size={18} className={cx("text-muted shrink-0 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
-        <div id={body} className="px-5 pb-5 pt-1 space-y-5 border-t border-line">
+        <div id={body} className="expand-in px-5 pb-5 pt-1 space-y-5 border-t border-line">
           <p className="text-sm pt-4">{s.summary}</p>
           <div className="grid md:grid-cols-3 gap-x-6 gap-y-4 text-sm">
             <div><div className="text-xs text-muted mb-1">What it gives Aegis</div><ul className="space-y-1 list-disc pl-4">{s.provides.map((p) => <li key={p}>{p}</li>)}</ul></div>

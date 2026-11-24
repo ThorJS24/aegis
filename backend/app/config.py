@@ -10,6 +10,15 @@ DIST = ROOT / "frontend" / "dist"
 # Optional shared services. Empty means the single-process defaults: SQLite file and in-memory state.
 DATABASE_URL = os.environ.get("DATABASE_URL", "")  # postgresql://user:pass@host:5432/db
 ALLOWED_HOSTS = {h.strip().lower() for h in os.environ.get("SECUREAPP_ALLOWED_HOSTS", "").split(",") if h.strip()}  # host names passkeys may be bound to (localhost is always allowed)
+
+
+def passkey_host_ok(name: str) -> bool:
+    """May a passkey be bound to this host name? localhost, any name listed in SECUREAPP_ALLOWED_HOSTS, or a name matching a listed pattern such as
+    *.ngrok-free.dev (one leading * stands for one or more whole labels, so evil-ngrok-free.dev and ngrok-free.dev itself do not match)."""
+    name = name.lower().rstrip(".")
+    if name == "localhost" or name in ALLOWED_HOSTS:
+        return True
+    return any(p.startswith("*.") and name.endswith(p[1:]) and len(name) > len(p) - 1 for p in ALLOWED_HOSTS)
 REDIS_URL = os.environ.get("REDIS_URL", "")  # redis://host:6379/0, needed to run more than one worker
 UPLOAD_DIR = Path(os.environ.get("SECUREAPP_UPLOADS", DATA_DIR / "uploads"))
 
@@ -17,6 +26,7 @@ SECURE_COOKIES = os.environ.get("SECUREAPP_TLS") == "1"
 SIM_ENABLED = os.environ.get("SECUREAPP_SIM", "1") == "1"  # background event simulator
 
 SESSION_IDLE = 30 * 60
+PWNED_CHECK = os.environ.get("SECUREAPP_PWNED_CHECK", "1") != "0"  # ask haveibeenpwned (only the first 5 characters of a hash leave this server) whether a new password is in a known breach; off = never ask
 SESSION_ABSOLUTE = int(os.environ.get("SECUREAPP_SESSION_SECONDS", 8 * 3600))  # a sign-in ends after this long however active it is
 MAX_FAILS = 5
 LOCK_SECONDS = 300
@@ -41,7 +51,7 @@ def upload_limit(path: str):
 
 
 # routes whose body is *supposed* to contain attack-looking text (imported logs): the body is parsed, never executed, so it is not signature-scanned
-CONTENT_PATHS = {"/api/siem/import"}
+CONTENT_PATHS = {"/api/siem/import", "/api/sqli/try", "/api/sqli/shell", "/api/sqli/records/edit"}  # the SQL injection lab sends attack text on purpose, to a sandbox that runs it against made-up data
 # the cryptography lab takes arbitrary text to hash, sign and encrypt (it may well look like an attack), and ciphertext that is random base64
 PKI_CONTENT = {"/api/pki/" + p for p in ("hash", "sign", "verify", "encrypt", "decrypt", "csr", "check")}
 

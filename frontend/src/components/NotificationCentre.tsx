@@ -10,7 +10,7 @@ export function NotificationBell({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="relative size-9 grid place-items-center rounded-lg hover:bg-surface2 text-muted hover:text-ink" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications">
       <Bell size={17} />
-      {unread > 0 && <span aria-hidden className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-surface border border-crit text-[10px] font-bold text-crit grid place-items-center num">{unread > 9 ? "9+" : unread}</span>}
+      {unread > 0 && <span key={unread} aria-hidden className="badge-pop absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-surface border border-crit text-[10px] font-bold text-crit grid place-items-center num">{unread > 9 ? "9+" : unread}</span>}
     </button>
   );
 }

@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { DeviceGlyph, type Led } from "../components/DeviceGlyph";
-import { Badge, Bar, Card, CardHeader, cx, PageHeader, Skeleton, Tabs, type Tone } from "../components/ui";
+import { IsoIcon, isoKindFor } from "../components/IsoDevice";
+import { Badge, Bar, Card, CardHeader, cx, PageHeader, Reveal, Skeleton, Tabs, type Tone } from "../components/ui";
 import { get } from "../lib/api";
 
 type Ctl = { id: string; title: string; level: number; type?: string };
@@ -183,7 +184,7 @@ function DesignTab() {
 
       {node && (
         <Card className="p-5 space-y-3" aria-live="polite">
-          <div className="flex flex-wrap items-center gap-2"><DeviceGlyph kind={node.icon} size={32} led={led(node)} blink={false} /><h3 className="font-semibold">{node.label}</h3>{node.level != null && <Badge tone={levelTone(Math.round(node.level))}>average level {node.level}</Badge>}</div>
+          <div className="flex flex-wrap items-center gap-2"><IsoIcon kind={isoKindFor(node.icon, node.label)} size={64} led={led(node) === "crit" || led(node) === "warn" ? "bad" : "off"} /><h3 className="font-semibold">{node.label}</h3>{node.level != null && <Badge tone={levelTone(Math.round(node.level))}>average level {node.level}</Badge>}</div>
           {node.threats && <p className="text-sm"><b>Defends against:</b> <span className="text-muted">{node.threats}.</span></p>}
           {node.controls.length > 0 ? <div className="flex flex-wrap gap-1.5">{node.controls.map((c) => <span key={c.id} title={c.title}><CtlBadge c={c} /> <span className="text-xs text-muted">{c.title}</span></span>)}</div> : <p className="text-sm text-muted">This is the outside world. The controls start at the firewall.</p>}
           {node.risks.length > 0 && <div className="text-sm"><b>Biggest risks it reduces:</b><ul className="mt-1 space-y-1">{node.risks.map((r) => <li key={r.id} className="text-muted flex gap-2"><Badge tone={r.band === "critical" ? "crit" : r.band === "high" ? "high" : r.band === "medium" ? "med" : "low"} className="shrink-0">{r.band}</Badge><span className="min-w-0 break-words">{r.title} (residual {r.residual})</span></li>)}</ul></div>}
@@ -236,7 +237,7 @@ function PrivacyTab() {
           const [tone, label] = STATUS[x.status];
           const isOpen = open === x.key;
           return (
-            <Card key={x.key}>
+            <Reveal key={x.key}><Card>
               <button type="button" onClick={() => setOpen(isOpen ? null : x.key)} aria-expanded={isOpen} className="w-full text-left px-5 py-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="font-semibold min-w-0 break-words">{x.name}</span>
                 <Badge tone={tone} className="shrink-0">{label}</Badge>
@@ -244,7 +245,7 @@ function PrivacyTab() {
                 <span className="ml-auto flex items-center gap-2 w-32 shrink-0"><div className="flex-1 min-w-0"><Bar value={x.coverage * 100} color={`var(--${tone})`} /></div><span className="num text-xs">{Math.round(x.coverage * 100)}%</span></span>
               </button>
               {isOpen && (
-                <div className="px-5 pb-5 grid md:grid-cols-2 gap-5 text-sm border-t border-line pt-4">
+                <div className="expand-in px-5 pb-5 grid md:grid-cols-2 gap-5 text-sm border-t border-line pt-4">
                   <div className="space-y-3">
                     <p>{x.statement}</p>
                     <div><div className="font-medium">What we do</div><ol className="mt-1 space-y-1 list-decimal pl-5 text-muted">{x.steps.map((t) => <li key={t}>{t}</li>)}</ol></div>
@@ -258,7 +259,7 @@ function PrivacyTab() {
                   </div>
                 </div>
               )}
-            </Card>
+            </Card></Reveal>
           );
         })}
       </div>

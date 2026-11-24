@@ -9,6 +9,7 @@ import { IncidentFiles } from "../components/IncidentFiles";
 import { Objectives } from "../components/Objectives";
 import { QueryBoundary } from "../components/states";
 import { Badge, bandTone, Bar, Button, Card, CardHeader, Empty, Modal, PageHeader, Segmented, Skeleton, Tabs, Textarea, useToast } from "../components/ui";
+import { useUnsavedGuard } from "../components/Safety";
 import { del, get, patch, post, saveAs } from "../lib/api";
 import { buildReport, type Report, toMarkdown } from "../lib/caseReport";
 import { countdown, dateTime, sevBand, utc } from "../lib/format";
@@ -112,6 +113,7 @@ function Loaded({ ws, me }: { ws: CaseWorkspace; me: Me }) {
   const inc = ws.incident;
   const [notes, setNotes] = useState(ws.notes);
   const synced = useRef(ws.notes);
+  useUnsavedGuard(canAct && notes !== synced.current);
 
   // A lab saved on the server (another browser, an earlier visit) is picked up if this tab has none of its own.
   useEffect(() => { if (ws.lab) adopt(key, ws.kind, ws.lab as unknown as World); }, [ws.lab, ws.kind, key]);

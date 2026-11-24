@@ -10,7 +10,7 @@ import threading
 import time
 import urllib.request
 
-from . import config, crypto, db, notify
+from . import config, crypto, db, notify, security
 
 log = logging.getLogger("aegis.platform")
 
@@ -20,21 +20,42 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()  # tokens are 256-bit random, so a plain fast hash is the right tool (nothing to brute-force)
 
 
-def make_token(conn, user_id: int, name: str, role: str, days: int) -> tuple:
+def parse_allow(text: str) -> str:
+    """Normalise a comma-separated list of addresses or networks (raises ValueError). Empty = any address."""
+    out = []
+    for part in (text or "").replace(";", ",").replace(" ", ",").split(","):
+        if part.strip():
+            out.append(str(ipaddress.ip_network(part.strip(), strict=False)))
+    if len(out) > 20:
+        raise ValueError("at most 20 addresses")
+    return ",".join(out)
+
+
+def ip_allowed(ip: str, allow: str) -> bool:
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(a in ipaddress.ip_network(n, strict=False) for n in allow.split(",") if n)
+
+
+def make_token(conn, user_id: int, name: str, role: str, days: int, ip_allow: str = "") -> tuple:
     token = "aeg_" + secrets.token_urlsafe(36)
-    cur = conn.execute("INSERT INTO api_tokens (user_id, name, prefix, hash, role, expires, created) VALUES (?,?,?,?,?,?,?)",
-                       (user_id, name, token[:10], _hash(token), role, time.time() + days * 86400, time.time()))
+    cur = conn.execute("INSERT INTO api_tokens (user_id, name, prefix, hash, role, expires, created, ip_allow) VALUES (?,?,?,?,?,?,?,?)",
+                       (user_id, name, token[:10], _hash(token), role, time.time() + days * 86400, time.time(), ip_allow))
     conn.commit()
     return cur.lastrowid, token
 
 
-def authenticate(conn, token: str):
+def authenticate(conn, token: str, ip: str = ""):
     """Return the owning user with the role capped to the token's scope, or None."""
     row = db.one(conn, "SELECT * FROM api_tokens WHERE hash=?", (_hash(token),))
     if not row or row["expires"] < time.time():
         return None
+    if row.get("ip_allow") and not ip_allowed(ip, row["ip_allow"]):
+        return None  # a key limited to the systems that use it is useless from anywhere else
     user = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (row["user_id"],))
-    if not user or user["locked_until"] > time.time():
+    if not user or user["locked_until"] > time.time() or security.is_disabled(user):
         return None
     rank = {"viewer": 0, "analyst": 1, "admin": 2}
     user["role"] = min(user["role"], row["role"], key=lambda r: rank[r])

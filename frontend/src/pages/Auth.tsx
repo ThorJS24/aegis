@@ -1,13 +1,13 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
-import { Building2, Check, Circle, Cloud, Copy, Cpu, Eye, EyeOff, Fingerprint, GraduationCap, HeartPulse, LogOut, ShieldCheck, Store } from "lucide-react";
+import { Building2, Check, Circle, Cloud, Copy, Cpu, Eye, EyeOff, Fingerprint, GraduationCap, HeartPulse, KeyRound, LogOut, ShieldCheck, Store } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Logo } from "../components/Brand";
 import { MfaStep, type MfaInfo } from "../components/MfaStep";
 import { Passkeys } from "../components/Passkeys";
 import { SignInMethods } from "../components/SignInMethods";
-import { Button, cx, Input, Label, Toggle, useToast, GroupLabel } from "../components/ui";
+import { Button, cx, Input, Label, Modal, Toggle, useToast, GroupLabel } from "../components/ui";
 import { ApiError, get, post, setCsrf } from "../lib/api";
 import { type GetOptions, forgetPasskey, getPasskey, passkeyMessage, passkeysSupported } from "../lib/webauthn";
 import type { Me } from "../lib/types";
@@ -82,6 +82,7 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
       setCsrf(r.user.csrf); onAuthed(r.user);
     } catch (err) { setError(passkeyMessage(err)); } finally { setBusy(false); }
   };
+  const [other, setOther] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -100,6 +101,7 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
   return (
     <Shell>
       {step === "creds" ? (
+        <>
         <form onSubmit={submit} className="space-y-5">
           <div><h1 className="text-2xl font-semibold tracking-tight">Sign in</h1><p className="text-sm text-muted mt-1.5">Use your Aegis account.</p></div>
           <div><Label htmlFor="u">Username</Label><Input id="u" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoFocus required /></div>
@@ -112,6 +114,7 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
           </div>
           {error && <p role="alert" className="text-sm text-crit">{error}</p>}
           <Button type="submit" variant="primary" className="w-full" loading={busy}>Sign in</Button>
+          <button type="button" onClick={() => setOther(true)} className="block w-full text-center text-sm text-brand hover:underline">Other ways to sign in</button>
           {(passkeysSupported() || sso?.enabled) && (
             <div className="space-y-2.5 pt-1">
               <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
@@ -120,6 +123,16 @@ export function Login({ onAuthed }: { onAuthed: (me: Me) => void }) {
             </div>
           )}
         </form>
+        <Modal open={other} onClose={() => setOther(false)} title="Other ways to sign in" width={460}>
+          <p className="text-sm text-muted leading-relaxed">You do not have to use a password. Choose what suits you.</p>
+          <ul className="mt-3 space-y-2">
+            {passkeysSupported() && <li><button type="button" onClick={() => { setOther(false); passkey(); }} className="w-full flex items-center gap-3 rounded-xl border border-line bg-surface hover:bg-surface2 px-3.5 py-3 text-left transition-colors"><span className="size-9 rounded-lg bg-surface2 grid place-items-center text-muted shrink-0"><Fingerprint size={17} /></span><span><span className="block text-sm font-medium">A passkey</span><span className="block text-xs text-muted mt-0.5">Your fingerprint, face, PIN or security key. No username, password or code to type.</span></span></button></li>}
+            {sso?.enabled && <li><a href="/api/auth/sso/start" className="w-full flex items-center gap-3 rounded-xl border border-line bg-surface hover:bg-surface2 px-3.5 py-3 text-left transition-colors"><span className="size-9 rounded-lg bg-surface2 grid place-items-center text-muted shrink-0"><Building2 size={17} /></span><span><span className="block text-sm font-medium">{sso.label}</span><span className="block text-xs text-muted mt-0.5">Sign in with your organisation's account.</span></span></a></li>}
+            <li><button type="button" onClick={() => { setOther(false); document.getElementById("u")?.focus(); }} className="w-full flex items-center gap-3 rounded-xl border border-line bg-surface hover:bg-surface2 px-3.5 py-3 text-left transition-colors"><span className="size-9 rounded-lg bg-surface2 grid place-items-center text-muted shrink-0"><KeyRound size={17} /></span><span><span className="block text-sm font-medium">Username and password</span><span className="block text-xs text-muted mt-0.5">Then a code from your authenticator app, an e-mail or your phone, or a recovery code.</span></span></button></li>
+          </ul>
+          <div className="mt-4 rounded-lg bg-surface2 p-3.5 text-xs text-muted leading-relaxed"><span className="font-medium text-ink">Cannot use any of these?</span> If you forgot your password, another administrator can set a new one for you. If you lost your codes, enter your password and choose that you cannot use them: another administrator can vouch for you. Once you are in, add a passkey under Settings, Account, so neither can lock you out again.</div>
+        </Modal>
+        </>
       ) : (
         <MfaStep info={info} onBack={() => { setStep("creds"); setError(""); }} onAuthed={onAuthed} />
       )}

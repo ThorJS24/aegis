@@ -1950,8 +1950,8 @@ class T23AccessMatrix(Base):
     and a read-only user must not be able to change anything outside their own account. New routes are covered automatically."""
 
     PUBLIC = {"/api/auth/status", "/api/auth/login", "/api/auth/setup", "/api/auth/mfa", "/api/auth/logout", "/api/auth/sso/status", "/api/auth/sso/start", "/api/auth/sso/callback",
-              "/api/auth/passkeys/login/options", "/api/auth/passkeys/login/verify",
-              "/api/public/status/{token}"}  # the optional status page: a secret link, a coarse summary, 404 for anything else
+              "/api/auth/passkeys/login/options", "/api/auth/passkeys/login/verify", "/api/auth/invite/{token}", "/api/auth/invite/accept",
+              "/api/public/status/{token}", "/api/public/briefing/{token}"}  # the optional status page: a secret link, a coarse summary, 404 for anything else
     # a viewer may act on their own account and acknowledge policies; nothing else may write
     SELF_SERVICE = ("/api/auth/", "/api/tokens", "/api/policies/")
     QUERIES = {"/api/tools/check-url", "/api/legal/ask", "/api/legal/advise", "/api/legal/ai"}  # POST because they carry a question, but they change nothing
@@ -3279,6 +3279,161 @@ class T31EndpointRules(unittest.TestCase):
     def test_a_quiet_host_does_not_trip_it(self):
         quiet = [dict(source="endpoint", kind="file.rename", severity=1, actor="WS-FRONTDESK-02", ip="10.0.0.9", msg="x", data={"host": "WS-FRONTDESK-02", "file": f"n{i}.docx"}, ts=1000.0 + i * 5) for i in range(12)]
         self.assertEqual(self._run(quiet), [])
+
+
+class T24Briefings(Base):
+    """A briefing page shows only what was chosen, at the chosen detail, and only through its own secret link."""
+
+    def _second_user(self, name, role="viewer"):
+        self.assertEqual(self.client.post("/api/users", headers=self.h, json={"username": name, "password": PW, "role": role}).status_code, 200)
+        conn = db.connect()
+        conn.execute("UPDATE users SET must_change=0 WHERE username=?", (name,))
+        conn.commit()
+        conn.close()
+        c = TestClient(app)
+        c.__enter__()
+        self.addCleanup(c.__exit__, None, None, None)
+        r = c.post("/api/auth/login", headers=H, json={"username": name, "password": PW})
+        self.assertEqual(r.status_code, 200, r.text)
+        return c, {**H, "x-csrf-token": r.json()["user"]["csrf"]}
+
+    def _page(self, preset="registrar"):
+        self.enrol_mfa()
+        page = self.client.post("/api/briefings", headers=self.h, json={"name": f"{preset} page", "audience": preset}).json()
+        on = self.client.put(f"/api/briefings/{page['id']}", headers=self.h, json={"enabled": True}).json()
+        return page["id"], on["token"]
+
+    @staticmethod
+    def _pub(token, **q):
+        return TestClient(app).get(f"/api/public/briefing/{token}", params=q, headers={"host": "localhost:8000"})
+
+    def _cfg(self, pid, **sections):
+        cur = next(p for p in self.client.get("/api/briefings").json()["pages"] if p["id"] == pid)["config"]
+        for k, v in sections.items():
+            cur["sections"][k] = v
+        return self.client.put(f"/api/briefings/{pid}", headers=self.h, json={"config": cur}).json()
+
+    def test_only_chosen_sections_reach_the_public_response(self):
+        pid, tok = self._page("registrar")
+        d = self._pub(tok).json()
+        self.assertEqual(set(d["data"]["sections"]), {"headline", "domains", "trend", "legal", "people", "resilience", "assurance"})
+        self.assertNotIn("incidents", d["data"]["sections"])
+        flat = json.dumps(d)
+        for secret in ("boss", "@", "user:", "Simulated"):
+            self.assertNotIn(secret, flat)
+        self.assertEqual(self._pub(tok).headers["x-robots-tag"], "noindex, nofollow")
+
+    def test_detail_levels_round_or_remove_the_figures(self):
+        pid, tok = self._page("auditor")
+        exact = self._pub(tok).json()["data"]["sections"]
+        self.assertIn("n", exact["incidents"]["closed"])
+        self._cfg(pid, incidents={"on": True, "detail": "rounded"}, headline={"on": True, "detail": "rounded"})
+        r = self._pub(tok).json()["data"]["sections"]
+        self.assertIsNone(r["incidents"]["closed"]["n"])
+        self.assertEqual(r["headline"]["posture"]["v"] % 5, 0)
+        self._cfg(pid, headline={"on": True, "detail": "band"}, risk={"on": True, "detail": "band"})
+        b = self._pub(tok).json()["data"]["sections"]
+        self.assertIsNone(b["headline"]["posture"]["v"])
+        self.assertIn(b["headline"]["posture"]["band"], ("strong", "moderate", "needs work"))
+        self.assertNotIn("grid", b["risk"])
+        self.assertNotIn("bands", b["risk"])
+
+    def test_link_is_secret_expires_rotates_and_dies_with_the_switch(self):
+        pid, tok = self._page("onepage")
+        self.assertEqual(self._pub(tok).status_code, 200)
+        self.assertEqual(self._pub(tok + "x").status_code, 404)
+        self.assertEqual(self._pub("aeg").status_code, 404)
+        new = self.client.post(f"/api/briefings/{pid}/rotate", headers=self.h).json()["token"]
+        self.assertEqual(self._pub(tok).status_code, 404)
+        self.assertEqual(self._pub(new).status_code, 200)
+        self.client.put(f"/api/briefings/{pid}", headers=self.h, json={"expires_in_days": 1})
+        self.assertEqual(self._pub(new).status_code, 200)
+        conn = db.connect(); conn.execute("UPDATE briefings SET expires=? WHERE id=?", (time.time() - 5, pid)); conn.commit(); conn.close()
+        self.assertEqual(self._pub(new).status_code, 404)
+        self.client.put(f"/api/briefings/{pid}", headers=self.h, json={"expires_in_days": 0, "enabled": False})
+        self.assertEqual(self._pub(new).status_code, 404)
+        pages = {p["id"]: p for p in self.client.get("/api/briefings").json()["pages"]}
+        self.assertGreaterEqual(pages[pid]["views"], 2)
+        self.assertNotIn("token", pages[pid])
+
+    def test_comparison_uses_only_points_the_page_offers(self):
+        pid, tok = self._page("registrar")
+        mine = self.client.post("/api/briefings/points", headers=self.h, json={"label": "Before"}).json()
+        other = self.client.post("/api/briefings/points", headers=self.h, json={"label": "Not offered"}).json()
+        self.assertEqual(self._pub(tok, base=str(mine["id"])).status_code, 404)  # not offered yet
+        cur = next(p for p in self.client.get("/api/briefings").json()["pages"] if p["id"] == pid)["config"]
+        cur["points"] = [mine["id"]]
+        self.client.put(f"/api/briefings/{pid}", headers=self.h, json={"config": cur})
+        ok = self._pub(tok, base=str(mine["id"])).json()
+        self.assertEqual(ok["base_label"], "Before")
+        self.assertEqual([p["label"] for p in ok["points"]], ["Before"])
+        self.assertEqual(self._pub(tok, base=str(other["id"])).status_code, 404)
+        self.assertEqual(self._pub(tok, view=str(other["id"])).status_code, 404)
+        cmp = self.client.get("/api/briefings/compare", params={"a": "live", "b": str(mine["id"])}).json()
+        self.assertEqual(cmp["base_label"], "Before")
+        self.assertIsNone(self.client.get("/api/briefings/compare").json()["base"])
+        self.client.delete(f"/api/briefings/points/{mine['id']}", headers=self.h)
+        self.assertEqual(next(p for p in self.client.get("/api/briefings").json()["pages"] if p["id"] == pid)["config"]["points"], [])
+
+    def _put(self, pid, **top):
+        cur = next(p for p in self.client.get("/api/briefings").json()["pages"] if p["id"] == pid)["config"]
+        cur.update(top)
+        return self.client.put(f"/api/briefings/{pid}", headers=self.h, json={"config": cur}).json()
+
+    def test_the_author_chooses_how_each_section_is_drawn_and_unknown_choices_fall_back(self):
+        pid, tok = self._page("board")
+        cat = self.client.get("/api/briefings/catalogue").json()
+        self.assertEqual([l["id"] for l in cat["layouts"]], ["report", "scorecard", "slides"])
+        self.assertIn("radar", [v["id"] for v in next(s for s in cat["sections"] if s["id"] == "domains")["views"]])
+        self.assertTrue({"summary", "steps", "attest", "faq", "method", "contact"} <= {c["id"] for c in cat["components"]})
+        cur = next(p for p in self.client.get("/api/briefings").json()["pages"] if p["id"] == pid)["config"]
+        cur["sections"]["domains"]["view"] = "radar"
+        cur["sections"]["legal"]["view"] = "not-a-picture"
+        cur["layout"] = "slides"
+        self.client.put(f"/api/briefings/{pid}", headers=self.h, json={"config": cur})
+        d = self._pub(tok).json()
+        self.assertEqual(d["data"]["views"]["domains"], "radar")
+        self.assertEqual(d["data"]["views"]["legal"], "tiles")  # a view that does not exist for that section becomes its default
+        self.assertEqual(d["meta"]["layout"], "slides")
+        self._put(pid, layout="nonsense")
+        self.assertEqual(self._pub(tok).json()["meta"]["layout"], "report")
+
+    def test_written_parts_appear_only_when_switched_on_and_are_cleaned(self):
+        pid, tok = self._page("onepage")
+        body = {"steps": [{"text": "Approve the recovery-test budget", "when": "By March"}, {"text": "  ", "when": "x"}],
+                "attest": [{"name": "ISO/IEC 27001:2022", "status": "in_progress", "date": "Audit in May", "note": ""}, {"name": "Odd", "status": "bogus"}],
+                "faq": [{"q": "Where is data kept?", "a": "In India."}, {"q": "No answer", "a": ""}], "contact": {"name": "Security officer", "email": "sec@college.example", "note": ""}, "next_review": "March 2027"}
+        off = self._put(pid, **body)
+        m = self._pub(tok).json()["meta"]
+        self.assertEqual((m["steps"], m["attest"], m["faq"], m["contact"], m["next_review"]), ([], [], [], None, ""))  # off means nothing of it is sent
+        self._put(pid, components={"steps": True, "attest": True, "faq": True, "contact": True, "method": True, "summary": True})
+        m = self._pub(tok).json()["meta"]
+        self.assertEqual([x["text"] for x in m["steps"]], ["Approve the recovery-test budget"])  # an empty row is dropped
+        self.assertEqual([(x["name"], x["status"]) for x in m["attest"]], [("ISO/IEC 27001:2022", "in_progress"), ("Odd", "in_progress")])  # an unknown status becomes in progress
+        self.assertEqual([x["q"] for x in m["faq"]], ["Where is data kept?"])  # a question with no answer is dropped
+        self.assertEqual((m["contact"]["email"], m["next_review"]), ("sec@college.example", "March 2027"))
+        self.assertEqual(sorted(m["components"]), ["attest", "contact", "faq", "method", "steps", "summary"])
+        self._put(pid, contact={"name": "x", "email": "not an address@@x", "note": ""})
+        self.assertEqual(self._pub(tok).json()["meta"]["contact"]["email"], "")  # an address that is not one is not published
+        self.assertEqual(off["id"], pid)
+
+    def test_the_status_thresholds_are_the_authors_and_the_bands_follow_them(self):
+        pid, tok = self._page("onepage")
+        self._put(pid, rag={"strong": 95, "moderate": 90})
+        d = self._pub(tok).json()
+        self.assertEqual(d["meta"]["rag"], {"strong": 95, "moderate": 90})
+        self.assertEqual(d["data"]["sections"]["headline"]["posture"]["band"], "needs work")  # a posture in the middle is red against a very high bar
+        self._put(pid, rag={"strong": 30, "moderate": 5})
+        self.assertEqual(self._pub(tok).json()["data"]["sections"]["headline"]["posture"]["band"], "strong")
+        self._put(pid, rag={"strong": 10, "moderate": 99})  # nonsense is pulled into a sensible range: moderate always below strong
+        r = self._pub(tok).json()["meta"]["rag"]
+        self.assertLess(r["moderate"], r["strong"])
+
+    def test_only_administrators_manage_briefings(self):
+        c2, h2 = self._second_user("brief.snoop")
+        self.assertEqual(c2.get("/api/briefings", headers=h2).status_code, 403)
+        self.assertEqual(c2.get("/api/briefings/compare", headers=h2).status_code, 403)
+        self.assertEqual(c2.post("/api/briefings/points", headers=h2, json={"label": "x"}).status_code, 403)
 
 
 if __name__ == "__main__":

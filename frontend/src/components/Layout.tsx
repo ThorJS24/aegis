@@ -1,15 +1,19 @@
+import { ask } from "./AskConfirm";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {Globe, Building2, Users, KeyRound, BookMarked, Bug, FolderOpen, CircleHelp, Compass, Layers, Inbox as InboxIcon, Mail, Crosshair, ChevronDown, Command, Cpu, FileArchive, FileDown, Fingerprint, Gavel, Network, LayoutDashboard, LogOut, Menu as MenuIcon, Moon, Radar, ScrollText, Settings, ShieldAlert, Siren, Sun, X, Palette, Scaling, Presentation,
+  Waypoints,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { NotificationBell, NotificationPanel } from "./NotificationCentre";
 import { Avatar } from "./Avatar";
 import { PushApproval } from "./PushApproval";
-import { ErrorBoundary, OfflineBar, SessionBanner } from "./Safety";
+import { ErrorBoundary, NavGuard, OfflineBar, SessionBanner } from "./Safety";
 import { QueryErrorBar } from "./states";
+import { NetworkActivity } from "./NetworkActivity";
+import { PageSkeleton } from "./ui";
 import { useLiveFeed } from "../lib/live";
 import { addNote, useNotes } from "../lib/notifications";
 import { documentTitle, pageTitle } from "../lib/titles";
@@ -55,11 +59,13 @@ export const NAV = [
     { to: "/legal", label: "Legal advisor", icon: Gavel, keywords: "law advice dpdp cert-in notify breach penalty draft" },
   ] },
   { group: "Prove", hint: "evidence and honest limits", items: [
+    { to: "/briefings", label: "Public briefings", icon: Presentation, keywords: "public page registrar officials board auditor customer share link present compare snapshot trust centre transparency redact" },
     { to: "/audit", label: "Audit and forensics", icon: ScrollText, keywords: "hash chain evidence log" },
     { to: "/scope", label: "Scope and limits", icon: Scaling, keywords: "limits capacity scale not built for what this is measured benchmark" },
   ] },
   { group: "Learn", hint: "how it works", items: [
     { to: "/learn", label: "Walkthrough", icon: Compass, keywords: "tour guide demo lesson attack cause learn teach tutorial walkthrough" },
+    { to: "/protocols", label: "How the internet works", icon: Waypoints, keywords: "protocol packet dns tcp tls http arp icmp traceroute handshake wireshark bytes osi layers internet network learn" },
     { to: "/architecture", label: "Tech stack", icon: Layers, keywords: "architecture database schema er diagram api endpoints stack shield crypto how it works" },
     { to: "/design", label: "Design system", icon: Palette, keywords: "components layout primitives truncate stack row grid empty error states documentation style" },
   ] },
@@ -258,6 +264,7 @@ export function Layout({ me }: { me: Me }) {
             </Menu.Portal>
           </Menu.Root></div>
         </header>
+        <NavGuard go={nav} />
         <OfflineBar />
         <SessionBanner endsAt={me.session_ends} onSignInAgain={logout} />
         {(showBanner || reserveBanner) && (
@@ -266,7 +273,7 @@ export function Layout({ me }: { me: Me }) {
             <span className="text-muted">Simulated traffic is running, so alerts and events you see may be simulated. Real events from this app and your devices are labelled separately.</span>
             <span className="flex items-center gap-2 ml-auto">
               {canAct && <button type="button" onClick={() => pause.mutate(true)} className="text-brand hover:underline">Pause simulator</button>}
-              {me.role === "admin" && <button type="button" onClick={() => confirm("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.") && reset.mutate()} className="text-brand hover:underline">Reset demo data</button>}
+              {me.role === "admin" && <button type="button" onClick={async () => { if (await ask("Remove all simulated events, alerts and incidents? Real data, the audit trail and your assessment are kept.", { action: "Remove demo data" })) reset.mutate(); }} className="text-brand hover:underline">Reset demo data</button>}
               <button type="button" aria-label="Dismiss" onClick={() => { setBannerOff(true); try { sessionStorage.setItem("aegis-banner", "off"); } catch { /* ignore */ } }} className="size-6 grid place-items-center rounded text-muted hover:text-ink"><X size={14} /></button>
             </span>
           </div>
@@ -276,10 +283,11 @@ export function Layout({ me }: { me: Me }) {
           <motion.div key={loc.pathname.split("/")[1] || "home"} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.16 }}>
             <PrintFrame org={org?.name ?? ""} title={announce} />
             <QueryErrorBar />
-            <ErrorBoundary resetKey={loc.pathname}><Outlet /></ErrorBoundary>
+            <ErrorBoundary resetKey={loc.pathname}><Suspense fallback={<PageSkeleton />}><Outlet /></Suspense></ErrorBoundary>
           </motion.div>
         </main>
       </div>
+      <NetworkActivity />
       <TourHost />
       <PresenterBar />
       <HelpCenter open={help} onClose={() => setHelp(false)} />

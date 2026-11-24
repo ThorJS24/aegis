@@ -4,7 +4,7 @@ import threading
 import time
 
 from .bus import bus
-from . import audit, config, db, metrics, notify
+from . import audit, config, db, metrics, notify, security
 
 log = logging.getLogger("aegis.maintenance")
 FULL_VERIFY_EVERY = 1800
@@ -34,6 +34,15 @@ def tick(conn, full_verify: bool = False) -> dict:
     now = time.time()
     done = {}
     done["sessions"] = conn.execute("DELETE FROM sessions WHERE last_seen < ? OR created < ?", (now - config.SESSION_IDLE, now - config.SESSION_ABSOLUTE)).rowcount
+    done["roles_reverted"] = security.expire_roles(conn)
+    try:
+        from . import routes_access
+
+        days = int((conn.execute("SELECT value FROM settings WHERE key='dormant_days'").fetchone() or {"value": "0"})["value"] or 0)
+        if days and _stale(conn, "job:dormant", 3600):
+            done["dormant_off"] = routes_access.switch_off_dormant(conn, days)
+    except Exception:
+        log.exception("dormant-account check failed")
     done["nonces"] = conn.execute("DELETE FROM nonces WHERE ts < ?", (now - 300,)).rowcount
     conn.execute("DELETE FROM blocked_ips WHERE until < ?", (now,))
     conn.execute("DELETE FROM challenges WHERE exp < ?", (now,))

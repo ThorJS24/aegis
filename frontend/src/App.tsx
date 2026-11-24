@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
-import { Skeleton } from "./components/ui";
+import { BootScreen } from "./components/NetworkActivity";
+import { PageSkeleton } from "./components/ui";
 import { LiveProvider, useAuth } from "./lib/state";
 import type { Me } from "./lib/types";
 import { ForceChange, Login, MfaGate, Setup, useSetupStatus } from "./pages/Auth";
@@ -38,6 +39,10 @@ const Compliance = lazy(() => import("./pages/Compliance"));
 const Legal = lazy(() => import("./pages/Legal"));
 const LegalReview = lazy(() => import("./pages/LegalReview"));
 const PublicStatus = lazy(() => import("./pages/PublicStatus"));
+const PublicBriefing = lazy(() => import("./pages/PublicBriefing"));
+const Briefings = lazy(() => import("./pages/Briefings"));
+const LabPage = lazy(() => import("./pages/LabPage"));
+const Invite = lazy(() => import("./pages/Invite"));
 const SelfChecks = lazy(() => import("./pages/SelfChecks"));
 const Roadmap = lazy(() => import("./pages/Roadmap"));
 const Procedures = lazy(() => import("./pages/Procedures"));
@@ -47,20 +52,26 @@ const Audit = lazy(() => import("./pages/Audit"));
 const PresenterNotes = lazy(() => import("./pages/PresenterNotes"));
 const LessonPrint = lazy(() => import("./pages/LessonPrint"));
 const Learn = lazy(() => import("./pages/Learn"));
+const Protocols = lazy(() => import("./pages/Protocols"));
 const Architecture = lazy(() => import("./pages/Architecture"));
 const Scope = lazy(() => import("./pages/Scope"));
 const Brief = lazy(() => import("./pages/Brief"));
 const Design = lazy(() => import("./pages/Design"));
 const SettingsPage = lazy(() => import("./pages/Settings"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
-const Loading = () => (
-  <div className="space-y-4"><Skeleton className="h-9 w-64" /><Skeleton className="h-40" /><div className="grid md:grid-cols-3 gap-4"><Skeleton className="h-56" /><Skeleton className="h-56" /><Skeleton className="h-56" /></div></div>
-);
+const Loading = () => <div className="p-6"><PageSkeleton /></div>;
 
 /** The one page that needs no sign-in is decided before any sign-in check runs. */
 export default function App() {
   if (window.location.pathname.startsWith("/status/")) {
     return <Suspense fallback={<Loading />}><Routes><Route path="/status/:token" element={<PublicStatus />} /></Routes></Suspense>;
+  }
+  if (window.location.pathname.startsWith("/b/")) {
+    return <Suspense fallback={<Loading />}><Routes><Route path="/b/:token" element={<PublicBriefing />} /></Routes></Suspense>;
+  }
+  if (window.location.pathname.startsWith("/invite/")) {
+    return <Suspense fallback={<Loading />}><Routes><Route path="/invite/:token" element={<Invite />} /></Routes></Suspense>;
   }
   return <AuthedApp />;
 }
@@ -71,7 +82,7 @@ function AuthedApp() {
   const status = useSetupStatus();
   const onAuthed = (user: Me) => { qc.setQueryData(["me"], user); };
 
-  if (me.isLoading || status.isLoading) return <div className="min-h-full grid place-items-center"><Skeleton className="h-10 w-10 rounded-full" /></div>;
+  if (me.isLoading || status.isLoading) return <BootScreen />;
   if (!me.data) {
     if (status.data?.setup_needed) return <Setup profiles={status.data.profiles} onAuthed={onAuthed} />;
     return <Login onAuthed={onAuthed} />;
@@ -84,6 +95,7 @@ function AuthedApp() {
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="presenter-notes" element={<PresenterNotes />} />
+          <Route path="lab/:kind" element={<LabPage me={me.data} />} />
           <Route element={<Layout me={me.data} />}>
             <Route index element={<Overview me={me.data} />} />
             <Route path="framework" element={<Framework />}>
@@ -128,14 +140,16 @@ function AuthedApp() {
             <Route path="assets" element={<Assets me={me.data} />} />
             <Route path="sources" element={<Navigate to="/assets" replace />} />
             <Route path="audit" element={<Audit me={me.data} />} />
+            <Route path="briefings" element={<Briefings me={me.data} />} />
             <Route path="learn" element={<Learn me={me.data} />} />
             <Route path="learn/print" element={<LessonPrint />} />
+            <Route path="protocols" element={<Protocols me={me.data} />} />
             <Route path="architecture" element={<Architecture />} />
             <Route path="organisation" element={<Brief />} />
             <Route path="scope" element={<Scope />} />
             <Route path="design" element={<Design />} />
             <Route path="settings" element={<SettingsPage me={me.data} />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
       </Suspense>

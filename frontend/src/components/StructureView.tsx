@@ -1,9 +1,11 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Network, Pencil, Plus, Trash2, UserCheck } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { del, get, post, put } from "../lib/api";
 import type { Me } from "../lib/types";
 import { Badge, Button, Card, CardHeader, cx, Input, Label, Modal, Select, Textarea, useToast } from "./ui";
+import { ConfirmField } from "./ConfirmField";
 
 export interface Unit { id: number; name: string; kind: string; parent_id: number | null; line: string; line_label: string; description: string; headcount: number; head_id: number | null; head: string; systems: string[]; members: { id: number; name: string; title: string; responsibilities: string[] }[]; nodes: { id: string; label: string; kind: string }[] }
 export interface Structure {
@@ -77,7 +79,7 @@ export function StructureView({ me }: { me: Me }) {
             <CardHeader title={unit.name} sub={`${unit.kind} · ${unit.line_label}${unit.headcount ? ` · ${unit.headcount} people` : ""}`}
               action={admin && <div className="flex gap-1.5"><Button size="sm" icon={<Plus size={13} />} onClick={() => blank(unit.id)}>Sub-unit</Button>
                 <Button size="sm" icon={<Pencil size={13} />} onClick={() => setForm({ id: unit.id, name: unit.name, kind: unit.kind, parent_id: unit.parent_id, line: unit.line, description: unit.description, headcount: unit.headcount, head_user_id: unit.head_id })}>Edit</Button>
-                {unit.parent_id !== null && <Button size="sm" variant="danger" icon={<Trash2 size={13} />} onClick={() => confirm(`Delete ${unit.name}? Its sub-units move up one level.`) && remove.mutate(unit.id)}>Delete</Button>}</div>} />
+                {unit.parent_id !== null && <Button size="sm" variant="danger" icon={<Trash2 size={13} />} onClick={async () => { if (await ask(`Delete ${unit.name}? Its sub-units move up one level.`, { action: "Delete" })) remove.mutate(unit.id); }}>Delete</Button>}</div>} />
             <div className="px-5 pb-5 space-y-5">
               <p className="text-sm leading-relaxed">{unit.description}</p>
               <dl className="grid sm:grid-cols-2 gap-4 text-sm">
@@ -126,7 +128,7 @@ export function StructureView({ me }: { me: Me }) {
       <Modal open={resetting} onClose={() => { setResetting(false); setPw(""); }} title="Reset the structure?" width={440}>
         <div className="space-y-4">
           <p className="text-sm text-muted leading-relaxed">This replaces the structure with the template for a {KIND_WORD[data.kind] ?? "organisation"}. Everyone&apos;s unit and every system&apos;s owner is cleared first and then filled in by kind. Your password confirms it.</p>
-          <div><Label htmlFor="rs-p">Your password</Label><Input id="rs-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+          <ConfirmField id="rs-p" label="Your password" value={pw} onChange={(v) => setPw(v)} />
           <div className="flex justify-end gap-2"><Button onClick={() => { setResetting(false); setPw(""); }}>Cancel</Button><Button variant="danger" loading={reset.isPending} disabled={!pw} onClick={() => reset.mutate()}>Reset</Button></div>
         </div>
       </Modal>

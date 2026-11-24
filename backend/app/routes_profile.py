@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from . import audit, db, lifecycle, mfa, security
+from . import audit, config, db, lifecycle, mfa, security
 from .routes_data import _reauth
 from .security import actor, ip_of, require
 
@@ -205,13 +205,51 @@ def people(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     out = []
     for r in rows:
         st = _state(r)
-        out.append({"unit_id": r.get("unit_id"), "unit": units.get(r.get("unit_id"), ""), "manager_id": r.get("manager_id"), "manager": everyone.get(r.get("manager_id"), ""), "id": r["id"], "username": r["username"] if (user["role"] == "admin" or r["id"] == user["id"] or not r["full_name"]) else "", "name": r["full_name"] or r["username"], "pronouns": r["pronouns"], "role": r["role"], "job_title": r["job_title"], "department": r["department"],
+        out.append({"unit_id": r.get("unit_id"), "unit": units.get(r.get("unit_id"), ""), "manager_id": r.get("manager_id"), "manager": everyone.get(r.get("manager_id"), ""), "id": r["id"], "username": r["username"] if (user["role"] in ("admin", "analyst") or r["id"] == user["id"] or not r["full_name"]) else "", "name": r["full_name"] or r["username"], "pronouns": r["pronouns"], "role": r["role"], "job_title": r["job_title"], "department": r["department"],
                     "location": r["location"], "bio": r["bio"], "timezone": r["timezone"], "avatar_color": r["avatar_color"] or "indigo", "photo": photos.get(r["id"]),
                     "responsibilities": json.loads(r["responsibilities"] or "[]"), "availability": st, "ooo_until": r["ooo_until"] if st == "ooo" else None,
                     "covered_by": everyone.get(r["delegate_id"], "") if st == "ooo" and r["delegate_id"] else "",
                     "phone": r["phone"] if r["show_phone"] or r["id"] == user["id"] else "", "email": r["email"] if r["email"] and r["email_verified"] and (r["show_email"] or r["id"] == user["id"]) else "",
                     "you": r["id"] == user["id"]})
     return {"people": out, "colleagues": [{"id": k, "name": v} for k, v in everyone.items() if k != user["id"]], "responsibilities": RESPONSIBILITIES, "availability": AVAILABILITY}
+
+
+@people_router.get("/{uid}/profile")
+def person_profile(uid: int, request: Request, user=Depends(require("analyst")), conn=Depends(db.get_conn)):
+    """Another person's full profile, for analysts and administrators: who they are, how to reach them, and how their account is protected and used.
+
+    Contact details follow what the person chose to share, except that an administrator sees them anyway (and the page says so). Every view is written to
+    the audit trail, so looking at someone's account is itself on record."""
+    u = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (uid,))
+    if not u:
+        raise HTTPException(404, "No such person.")
+    admin, me = user["role"] == "admin", uid == user["id"]
+    shared_email = bool(u["email"] and u["email_verified"] and (u["show_email"] or me))
+    shared_phone = bool(u["phone"] and (u["show_phone"] or me))
+    units = {r["id"]: r["name"] for r in db.rows(conn, "SELECT id, name FROM org_units")}
+    names = {r["id"]: (r["full_name"] or r["username"]) for r in db.rows(conn, "SELECT id, username, full_name FROM users WHERE deleted IS NULL")}
+    st = _state(u)
+    now = time.time()
+    methods = mfa.enrolled(conn, u)
+    last = conn.execute("SELECT ts, outcome, method FROM login_history WHERE user_id=? AND outcome IN ('success','trusted') ORDER BY ts DESC LIMIT 1", (uid,)).fetchone()
+    sessions_open = conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=? AND pending_mfa=0", (uid,)).fetchone()[0]
+    sign_ins = db.rows(conn, "SELECT ts, outcome, method, device, ip, net, risk FROM login_history WHERE user_id=? ORDER BY ts DESC LIMIT 8", (uid,))
+    events = db.rows(conn, "SELECT ts, event, severity, detail FROM audit WHERE actor=? ORDER BY id DESC LIMIT 10", (actor(u),))
+    photo = conn.execute("SELECT updated FROM user_avatars WHERE user_id=?", (uid,)).fetchone()
+    audit.log("people.profile_viewed", "info", f"user:{uid}", actor(user), ip_of(request), conn=conn)
+    return {
+        "id": uid, "username": u["username"], "name": u["full_name"] or u["username"], "pronouns": u["pronouns"], "role": u["role"], "bio": u["bio"], "job_title": u["job_title"], "department": u["department"],
+        "location": u["location"], "employee_id": u["employee_id"] if admin or me else "", "timezone": u["timezone"], "avatar_color": u["avatar_color"] or "indigo", "photo": photo["updated"] if photo else None,
+        "unit": units.get(u.get("unit_id"), ""), "manager": names.get(u.get("manager_id"), ""), "responsibilities": json.loads(u["responsibilities"] or "[]"), "availability": st,
+        "ooo_until": u["ooo_until"] if st == "ooo" else None, "covered_by": names.get(u["delegate_id"], "") if st == "ooo" and u["delegate_id"] else "",
+        "email": u["email"] if u["email"] and (admin or shared_email) else "", "email_verified": bool(u["email_verified"]), "email_hidden": bool(u["email"]) and not shared_email,
+        "phone": u["phone"] if u["phone"] and (admin or shared_phone) else "", "phone_hidden": bool(u["phone"]) and not shared_phone,
+        "you": me, "in_directory": bool(u["directory_visible"]), "created": u["created"],
+        "security": {"methods": methods, "second_step": bool(set(methods) - {"sso"}), "sso": bool(u["sso"]), "locked": u["locked_until"] > now, "temp_role": {"until": u["role_until"], "base": u["base_role"]} if u["role_until"] > now else None, "break_glass": bool(u["break_glass"]), "break_glass_tested": u["break_glass_tested"] or None, "invite_pending": bool(conn.execute("SELECT 1 FROM invites WHERE user_id=? AND used IS NULL AND expires > ?", (uid, now)).fetchone()), "disabled": security.is_disabled(u), "disabled_until": u["disabled_until"] or None, "disabled_reason": u["disabled_reason"], "expires": u["expires"] or None, "failed_attempts": u["failed"], "must_change_password": bool(u["must_change"]),
+                     "last_sign_in": last["ts"] if last else None, "last_method": last["method"] if last else "", "open_sessions": sessions_open},
+        "sign_ins": sign_ins, "activity": events,
+        "responsibility_names": RESPONSIBILITIES, "availability_names": AVAILABILITY,
+    }
 
 
 @router.get("/activity")
@@ -227,7 +265,8 @@ def sessions(request: Request, user=Depends(require("viewer")), conn=Depends(db.
     mine = security._hash(sid) if sid else ""
     rows = db.rows(conn, "SELECT sid_hash, created, last_seen, pending_mfa, ip, ua FROM sessions WHERE user_id=? ORDER BY last_seen DESC", (user["id"],))
     return {"sessions": [{"id": r["sid_hash"][:16], "created": r["created"], "last_seen": r["last_seen"], "ip": r["ip"], "device": mfa.device_name(r["ua"]) if r["ua"] else "Unknown device",
-                          "current": r["sid_hash"] == mine, "waiting_for_second_step": bool(r["pending_mfa"])} for r in rows]}
+                          "current": r["sid_hash"] == mine, "waiting_for_second_step": bool(r["pending_mfa"])} for r in rows],
+            "limits": {"idle_minutes": config.SESSION_IDLE // 60, "max_hours": round(config.SESSION_ABSOLUTE / 3600, 1)}}
 
 
 @router.delete("/sessions/{sid}")
@@ -271,6 +310,8 @@ def export(request: Request, user=Depends(require("viewer")), conn=Depends(db.ge
         "sessions": db.rows(conn, "SELECT created, last_seen, ip FROM sessions WHERE user_id=?", (uid,)),
         "sign_in_history": mfa.history(conn, uid, 200),
         "api_tokens": db.rows(conn, "SELECT name, prefix, role, created, expires, last_used FROM api_tokens WHERE user_id=?", (uid,)),
+        "privacy_requests": db.rows(conn, "SELECT kind, detail, created, status, response FROM privacy_requests WHERE user_id=?", (uid,)),
+        "nominee": u.get("nominee") or "",
         "audit_trail": db.rows(conn, "SELECT ts, event, severity, detail, ip FROM audit WHERE actor=? ORDER BY id DESC LIMIT 2000", (actor(user),)),
     }
     audit.log("auth.data_exported", "info", "downloaded a copy of their own data", actor(user), ip_of(request), conn=conn)

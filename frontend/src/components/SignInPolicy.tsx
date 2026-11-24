@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SmsSettings } from "./SmsSettings";
 import { Check, ShieldCheck, UserX, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { get, post, put } from "../lib/api";
 import { ago } from "../lib/format";
-import { Badge, Button, Card, CardHeader, cx, Empty, Input, Label, Modal, Select, Toggle, useToast } from "./ui";
+import { Badge, Button, Card, CardHeader, cx, Empty, Input, Label, Modal, Select, SkeletonCard, Toggle, useToast } from "./ui";
+import { ConfirmField } from "./ConfirmField";
 
 interface Policy { min_strength: Record<string, string>; allowed: Record<string, boolean>; remember_days: number; risk_based: boolean; email_ttl_min: number }
 interface PolicyResp { policy: Policy; methods: Record<string, { label: string; strength: number; note: string }>; strengths: string[]; smtp_ready: boolean }
@@ -31,7 +33,7 @@ export function SignInPolicy() {
   const approve = useMutation({ mutationFn: (id: number) => post<{ code: string; emailed: boolean; to: string }>(`/api/admin/mfa/recovery/${id}/approve`, { password: pw }), onSuccess: (r) => { const rec = ask?.kind === "approve" ? ask.rec.user : ""; setIssued({ ...r, user: rec }); done(); }, onError: fail });
   const deny = useMutation({ mutationFn: (id: number) => post(`/api/admin/mfa/recovery/${id}/deny`), onSuccess: done, onError: fail });
 
-  if (!data || !draft) return null;
+  if (!data || !draft) return <SkeletonCard rows={5} />;
   const dirty = JSON.stringify(draft) !== JSON.stringify(data.policy);
   const pending = (who?.recovery ?? []).filter((r) => r.status === "pending");
   const set = (p: Partial<Policy>) => setDraft({ ...draft, ...p });
@@ -93,10 +95,11 @@ export function SignInPolicy() {
         )}
       </Card>
 
+      <SmsSettings />
       <Modal open={!!ask} onClose={() => { setAsk(null); setPw(""); }} title={ask?.kind === "save" ? "Save the sign-in policy" : ask?.kind === "reset" ? `Reset ${ask.row.username}` : ask?.kind === "approve" ? `Approve recovery for ${ask.rec.user}` : ""} width={440}>
         <div className="space-y-4">
           <p className="text-sm text-muted leading-relaxed">{ask?.kind === "save" ? "This changes how everyone signs in. Enter your password to confirm." : ask?.kind === "reset" ? "This removes every sign-in method for this person and signs them out everywhere. Enter your password to confirm." : "Check that the person asking is who they say. Enter your password to create a one-time code."}</p>
-          <div><Label htmlFor="pp">Your password</Label><Input id="pp" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+          <ConfirmField id="pp" label="Your password" value={pw} onChange={(v) => setPw(v)} />
           <div className="flex justify-end gap-2"><Button onClick={() => { setAsk(null); setPw(""); }}>Cancel</Button>
             <Button variant={ask?.kind === "reset" ? "danger" : "primary"} loading={save.isPending || reset.isPending || approve.isPending} disabled={!pw}
               onClick={() => (ask?.kind === "save" ? save.mutate() : ask?.kind === "reset" ? reset.mutate(ask.row.id) : ask?.kind === "approve" ? approve.mutate(ask.rec.id) : null)}>{ask?.kind === "save" ? "Save" : ask?.kind === "reset" ? "Reset methods" : "Create code"}</Button></div>

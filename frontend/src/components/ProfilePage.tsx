@@ -6,7 +6,7 @@ import { ago, dateTime, formatDateTime } from "../lib/format";
 import type { Me } from "../lib/types";
 import { Avatar, AVATAR_COLORS, shrinkPhoto } from "./Avatar";
 import { useStructure } from "./StructureView";
-import { Badge, Button, Card, CardHeader, cx, Input, Label, Ring, Select, Textarea, Toggle, useToast } from "./ui";
+import { Badge, Button, Card, CardHeader, cx, Input, Label, Ring, Select, SkeletonCard, Textarea, Toggle, useToast } from "./ui";
 
 export interface Profile {
   username: string; role: string; full_name: string; pronouns: string; bio: string; job_title: string; department: string; location: string; employee_id: string; phone: string; timezone: string;
@@ -54,7 +54,7 @@ export function ProfilePage({ me, go }: { me: Me; go: (tab: string) => void }) {
   });
   const remove = useMutation({ mutationFn: () => del("/api/auth/avatar"), onSuccess: () => { toast("Picture removed.", "ok"); refresh(); }, onError: (e) => toast((e as Error).message, "error") });
   const tz = useMemo(() => { const z = zones(); return draft?.timezone && !z.includes(draft.timezone) ? [draft.timezone, ...z] : z; }, [draft?.timezone]);
-  if (!saved || !draft) return null;
+  if (!saved || !draft) return <div className="space-y-4"><SkeletonCard rows={4} /><SkeletonCard rows={3} /></div>;
   const set = (p: Partial<Profile>) => setDraft({ ...draft, ...p });
   const sec = { draft, saved, save: (k: Keys[]) => send.mutate(k), saving: send.isPending };
   const toggleResp = (k: string) => set({ responsibilities: draft.responsibilities.includes(k) ? draft.responsibilities.filter((x) => x !== k) : [...draft.responsibilities, k] });

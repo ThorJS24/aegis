@@ -13,22 +13,40 @@ from . import audit, config, crypto, db, mfa
 COOKIE = "aegis_sid"
 RANK = {"viewer": 1, "analyst": 2, "admin": 3}
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
-COMMON = {"password", "password1", "password123", "qwerty123", "letmein123", "admin12345", "welcome123"}
+COMMON = {"password", "password1", "password123", "qwerty123", "letmein123", "admin12345", "welcome123", "iloveyou123", "administrator", "changeme123", "passw0rd1234",
+          "123456789012", "qwertyuiop12", "1q2w3e4r5t6y", "letmein12345", "welcome12345", "password1234", "password12345", "admin1234567", "aegis1234567", "qwerty123456"}
+MIN_LENGTH = 12
+
+
+def _in_breach(password: str) -> bool:
+    """True when the password appears in a public breach list. Uses the k-anonymity range API: only the first 5 characters of the SHA-1 leave this server, never the password.
+    Fails open (False) when the service cannot be reached, so an outage never blocks anyone."""
+    import urllib.request
+
+    h = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
+    try:
+        req = urllib.request.Request(f"https://api.pwnedpasswords.com/range/{h[:5]}", headers={"Add-Padding": "true", "User-Agent": "aegis-password-check"})
+        with urllib.request.urlopen(req, timeout=2.5) as r:  # noqa: S310 - fixed https URL
+            body = r.read().decode("ascii", "ignore")
+    except Exception:
+        return False
+    return any(line.split(":")[0] == h[5:] and int(line.split(":")[1] or 0) > 0 for line in body.splitlines() if ":" in line)
 
 
 def password_problems(password: str, username: str = "") -> list:
+    """Length and a blocklist, not character-class rules: a long passphrase is stronger and easier to remember than 'Tr0ub4dor&3'."""
     problems = []
-    if len(password) < 10:
-        problems.append("at least 10 characters")
+    if len(password) < MIN_LENGTH:
+        problems.append(f"at least {MIN_LENGTH} characters (a few words together work well)")
     if len(password) > 128:
         problems.append("at most 128 characters")
-    for pattern, text in ((r"[a-z]", "a lowercase letter"), (r"[A-Z]", "an uppercase letter"), (r"\d", "a digit"), (r"[^A-Za-z0-9]", "a symbol")):
-        if not re.search(pattern, password):
-            problems.append(text)
     if username and username.lower() in password.lower():
         problems.append("must not contain the username")
-    if password.lower() in COMMON:
-        problems.append("must not be a common password")
+    low = password.lower()
+    if low in COMMON or len(set(password)) <= 3 or low in "abcdefghijklmnopqrstuvwxyz0123456789" * 1 or re.fullmatch(r"(.{1,4})\1{2,}", password):
+        problems.append("must not be a common or repeating password")
+    if not problems and config.PWNED_CHECK and _in_breach(password):
+        problems.append("must not be a password that has appeared in a known data breach (choose another)")
     return problems
 
 
@@ -94,7 +112,7 @@ def require(min_role: str = "viewer"):
         if auth[:11] == "Bearer aeg_":  # API token: no cookie, so no CSRF risk; the role is capped to the token's scope and never admin
             from . import services
 
-            tuser = services.authenticate(conn, auth[7:].strip())
+            tuser = services.authenticate(conn, auth[7:].strip(), ip_of(request))
             if not tuser:
                 raise HTTPException(401, "Invalid or expired API token")
             if RANK[tuser["role"]] < RANK[min_role]:
@@ -104,8 +122,13 @@ def require(min_role: str = "viewer"):
         sess = load_session(conn, request)
         if not sess or sess["pending_mfa"]:
             raise HTTPException(401, "Not authenticated")
+        expire_roles(conn)
         user = db.one(conn, "SELECT * FROM users WHERE id=? AND deleted IS NULL", (sess["user_id"],))
         if not user:
+            raise HTTPException(401, "Not authenticated")
+        if is_disabled(user):
+            conn.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
+            conn.commit()
             raise HTTPException(401, "Not authenticated")
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             token = request.headers.get("x-csrf-token", "")
@@ -127,13 +150,32 @@ def require(min_role: str = "viewer"):
 
 
 # ------------------------------------------------------------------ passwords / MFA
+def expire_roles(conn) -> int:
+    """Put back the role of anyone whose time-limited role has ended. Cheap: a single indexed-free query that normally returns nothing."""
+    due = conn.execute("SELECT id, base_role, role FROM users WHERE role_until > 0 AND role_until <= ?", (time.time(),)).fetchall()
+    for u in due:
+        conn.execute("UPDATE users SET role=?, base_role='', role_until=0 WHERE id=?", (u["base_role"] or "viewer", u["id"]))
+        audit.log("admin.temp_role_ended", "medium", f"user:{u['id']} {u['role']} -> {u['base_role'] or 'viewer'}", "system", "-", conn=conn)
+    if due:
+        conn.commit()
+    return len(due)
+
+
+def is_disabled(user) -> bool:
+    """Switched off by an administrator (and not yet due back), or past its end date."""
+    now = time.time()
+    if user.get("expires") and now >= user["expires"]:
+        return True
+    return bool(user.get("disabled")) and not (user.get("disabled_until") and now >= user["disabled_until"])
+
+
 def check_password(conn, user, password: str, ip: str = "-") -> str:
     """'ok' | 'bad' | 'locked'. Applies lockout and keeps timing uniform."""
     if user is None:
         crypto.dummy_verify(password)
         audit.log("auth.login_failed", "low", "unknown user", "anonymous", ip, conn=conn)
         return "bad"
-    if user["locked_until"] > time.time():
+    if user["locked_until"] > time.time() or is_disabled(user):
         crypto.dummy_verify(password)
         return "locked"
     if crypto.verify_password(password, user["pw_hash"]):

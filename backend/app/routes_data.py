@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import audit, backup, crypto, db, drift, legal_review, lifecycle, security, siem, uploads
+from . import audit, backup, confirmtoken, crypto, db, drift, legal_review, lifecycle, security, siem, uploads
 from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api", tags=["data"])
@@ -162,11 +162,14 @@ class BackupIn(BaseModel):
 
 
 def _reauth(conn, user, password: str) -> None:
+    """Confirm it is the account holder: their password, or a single-use token from /api/auth/confirm (passkey, authenticator code, e-mail or phone code)."""
+    if confirmtoken.consume(conn, user["id"], password):
+        return
     fresh = db.one(conn, "SELECT pw_hash, sso FROM users WHERE id=?", (user["id"],))
     if fresh and fresh["sso"]:
         return  # a single-sign-on account has no local password to confirm
     if not fresh or not password or not crypto.verify_password(password, fresh["pw_hash"]):
-        raise HTTPException(403, "Password confirmation failed.")
+        raise HTTPException(403, "Confirmation failed. Confirm it is you again.")
 
 
 def _sqlite_only():

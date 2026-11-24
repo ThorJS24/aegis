@@ -9,7 +9,7 @@ import pyotp
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import audit, config, crypto, db, kb, mailtpl, mfa, notify, security, siem
+from . import audit, config, confirmtoken, crypto, db, kb, mailtpl, mfa, notify, security, siem, sms
 from .security import actor, ip_of, require
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -22,7 +22,7 @@ class LoginIn(BaseModel):
 
 class CodeIn(BaseModel):
     code: str = Field(default="", max_length=12)
-    method: Literal["auto", "totp", "backup", "email", "recovery", "push"] = "auto"
+    method: Literal["auto", "totp", "backup", "email", "sms", "recovery", "push"] = "auto"
     remember: bool = False
 
 
@@ -145,7 +145,7 @@ def login(body: LoginIn, request: Request, response: Response, conn=Depends(db.g
     if result != "ok":  # one message for wrong user / wrong password / locked: no account enumeration
         if user:
             mfa.record(conn, user["id"], ip, ua, None, "password_failed")
-        raise HTTPException(401, "Invalid credentials, or the account is temporarily locked.")
+        raise HTTPException(401, "Invalid credentials, or the account is locked or switched off.")
     pol = mfa.policy(conn)
     risk = mfa.assess(conn, user, ip, ua, request.cookies.get(DEV_COOKIE), pol)
     trusted = mfa.is_trusted(conn, user, request.cookies.get(TRUST_COOKIE))
@@ -158,7 +158,7 @@ def login(body: LoginIn, request: Request, response: Response, conn=Depends(db.g
         offered = list(plan["methods"])
         if user["mfa_enabled"]:
             offered.append("backup")
-        return {"mfa_required": True, "methods": offered, "risk": {"level": risk["level"], "reasons": risk["reasons"]}, "remember_days": pol["remember_days"], "email_to": mfa.mask(user["email"]) if "email" in offered else ""}
+        return {"mfa_required": True, "methods": offered, "risk": {"level": risk["level"], "reasons": risk["reasons"]}, "remember_days": pol["remember_days"], "email_to": mfa.mask(user["email"]) if "email" in offered else "", "phone_to": sms.mask(user["mfa_phone"]) if "sms" in offered else ""}
     sid, csrf = security.new_session(conn, user["id"])  # fresh id on login: no session fixation
     security.set_cookie(response, sid)
     _finish(conn, user, request, response, "trusted device" if trusted and plan["why"] == "trusted device" else "password", "trusted" if plan["why"] == "trusted device" else "success", pol=pol)
@@ -179,16 +179,18 @@ def mfa_step(body: CodeIn, request: Request, response: Response, conn=Depends(db
     code, method = body.code.strip(), body.method
     if method == "auto":
         method = "backup" if "-" in code else "totp"
-    if method in ("totp", "email", "push") and not pol["allowed"].get(method, True):
+    if method in ("totp", "email", "sms", "push") and not pol["allowed"].get(method, True):
         raise HTTPException(403, "Your administrator has turned that method off.")
     ok = False
-    if not user["locked_until"] > time.time():
+    if not user["locked_until"] > time.time() and not security.is_disabled(user):
         if method == "totp":
             ok = security.verify_totp(conn, user, code)
         elif method == "backup":
             ok = security.use_backup_code(conn, user["id"], code)
         elif method == "email":
             ok = mfa.check_code(conn, user, "email", code, sess["sid_hash"])
+        elif method == "sms":
+            ok = mfa.check_code(conn, user, "sms", code, sess["sid_hash"])
         elif method == "recovery":
             ok = mfa.use_recovery_code(conn, user["id"], code)
         elif method == "push":
@@ -265,8 +267,9 @@ class PasswordIn(BaseModel):
 @router.post("/password")
 def change_password(body: PasswordIn, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
-    if security.check_password(conn, fresh, body.current, ip_of(request)) != "ok":
-        raise HTTPException(403, "Current password is incorrect.")
+    # the current password, or a token from /api/auth/confirm (passkey, authenticator or e-mail code): someone who cannot recall the old password can still prove it is them
+    if not confirmtoken.consume(conn, user["id"], body.current) and security.check_password(conn, fresh, body.current, ip_of(request)) != "ok":
+        raise HTTPException(403, "Confirmation failed. Confirm it is you again.")
     problems = security.password_problems(body.new, user["username"])
     if problems:
         raise HTTPException(422, "Password needs: " + ", ".join(problems) + ".")
@@ -290,8 +293,8 @@ def new_backup_codes(body: PasswordConfirm, request: Request, user=Depends(requi
     fresh = db.one(conn, "SELECT * FROM users WHERE id=?", (user["id"],))
     if not fresh["mfa_enabled"]:
         raise HTTPException(409, "Enable two-step verification first.")
-    if security.check_password(conn, fresh, body.password, ip_of(request)) != "ok":
-        raise HTTPException(403, "Password is incorrect.")
+    if not confirmtoken.consume(conn, user["id"], body.password) and security.check_password(conn, fresh, body.password, ip_of(request)) != "ok":
+        raise HTTPException(403, "Confirmation failed. Confirm it is you again.")
     audit.log("auth.backup_codes_regenerated", "medium", "new recovery codes issued", actor(user), ip_of(request), conn=conn)
     return {"backup_codes": security.generate_backup_codes(conn, user["id"])}
 

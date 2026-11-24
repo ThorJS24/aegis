@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -38,7 +39,7 @@ export function StatusPageSettings() {
           {data.has_link && (
             <div className="flex items-center justify-between gap-3 pt-3 border-t border-line text-sm">
               <span className="text-muted">Link made {data.created ? dateTime(data.created) : ""}. If it was shared too widely, replace it.</span>
-              <Button size="sm" icon={<RefreshCw size={13} />} loading={rotate.isPending} onClick={() => confirm("Replace the link? The current one stops working immediately.") && rotate.mutate()}>New link</Button>
+              <Button size="sm" icon={<RefreshCw size={13} />} loading={rotate.isPending} onClick={async () => { if (await ask("Replace the link? The current one stops working immediately.", { action: "Replace the link" })) rotate.mutate(); }}>New link</Button>
             </div>
           )}
         </div>

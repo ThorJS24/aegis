@@ -1,15 +1,19 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: these lists are built in place and never reordered or filtered while shown, and their items have no identity of their own, so the position is the key
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRight, ExternalLink, FileDown, Pause, Play, Radar, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, ExternalLink, FileDown, LayoutGrid, Pause, Play, Radar, RotateCcw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
+import { type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { post } from "../lib/api";
 import type { Flow, Lesson, LNode, NodeState, Phase } from "../lib/lessons";
 import { fontOf, measure, wrap } from "../lib/textfit";
+import { arrowStep, useArrangement } from "../lib/arrange";
 import { H, LABEL_FONT_PX, LABEL_LINE, layoutNodes, NH, NW, placeLabels, route, W } from "../lib/stagelayout";
 import { lessonCase } from "../lib/malwareCase";
 import { CommandConsole } from "./CommandConsole";
-import { DeviceGlyph, type Led } from "./DeviceGlyph";
+import { type Led } from "./DeviceGlyph";
+import { deviceTop, IsoDevice, isoKindFor } from "./IsoDevice";
+import { DetailsMenu, loadChoices, saveChoices } from "./DetailsMenu";
+import { ALL_ATTACK_DETAILS, type AttackDetails, layoutExtras, PACKET_LESSON } from "../lib/callouts";
 import { Provenance } from "./Provenance";
 import { AttackPathGraph } from "./AttackPathGraph";
 import { Badge, bandTone, Button, Card, cx, Segmented, useToast } from "./ui";
@@ -22,14 +26,32 @@ const STATE: Record<NodeState, { ring: string; text: string; tone: string; led: 
   seen: { ring: "var(--brand)", text: "Watching", tone: "var(--brand)", led: "ok" },
 };
 const FLOW_COLOR = { normal: "var(--muted)", attack: "var(--crit)", blocked: "var(--low)", alert: "var(--brand)" } as const;
+const ATTACK_ITEMS: { id: keyof AttackDetails; label: string; hint: string }[] = [
+  { id: "tables", label: "Logs and evidence", hint: "The attacker's terminal, the victim's log and the Aegis rule, at each step" },
+  { id: "links", label: "Protocols and ports", hint: "What runs on each link: HTTPS 443, SQL 3306, SMB 445" },
+  { id: "technique", label: "ATT&CK technique", hint: "The MITRE technique, on the attacker" },
+];
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function Stage({ nodes: sketch, phase, defended: _defended, still = false, playing = true, allFlows }: { nodes: LNode[]; phase: Phase; defended: boolean; still?: boolean; playing?: boolean; allFlows?: Flow[] }) {
+export function Stage({ nodes: sketch, phase, defended: _defended, still = false, playing = true, allFlows, lesson, details }: { nodes: LNode[]; phase: Phase; defended: boolean; still?: boolean; playing?: boolean; allFlows?: Flow[]; lesson?: Lesson; details?: AttackDetails }) {
   const svgRef = useRef<SVGSVGElement>(null);
   // Pausing the lesson pauses the moving dots and the dashed flow too, so a paused diagram is really still (and uses no CPU).
   // biome-ignore lint/correctness/useExhaustiveDependencies: phase is a trigger: the effect re-runs when it changes and does not read the value
   useEffect(() => { const s = svgRef.current; if (!s || typeof s.pauseAnimations !== "function") return; if (playing) s.unpauseAnimations(); else s.pauseAnimations(); }, [playing, phase]);
-  const nodes = useMemo(() => layoutNodes(sketch), [sketch]);
+  // The viewer can drag a device (or move it with the arrow keys); links, labels and the extras all re-lay themselves around it, and it is remembered.
+  const arr = useArrangement(!still && lesson ? `lesson:${lesson.id}` : undefined);
+  const nodes = useMemo(() => layoutNodes(sketch).map((n) => (arr.moved[n.id] ? { ...n, ...arr.moved[n.id] } : n)), [sketch, arr.moved]);
+  const place = (id: string, x: number, y: number) => arr.move(id, Math.round(Math.min(W - NW / 2, Math.max(NW / 2, x))), Math.round(Math.min(H - NH / 2, Math.max(NH / 2, y))));
+  const grab = (n: LNode) => (e: ReactPointerEvent) => {
+    const svg = svgRef.current, m = svg?.getScreenCTM();
+    if (still || !svg || !m || e.button !== 0) return;
+    const at = (ev: { clientX: number; clientY: number }) => { const q = svg.createSVGPoint(); q.x = ev.clientX; q.y = ev.clientY; return q.matrixTransform(m.inverse()); };
+    const a = at(e), dx = n.x - a.x, dy = n.y - a.y;
+    e.preventDefault(); e.stopPropagation();
+    const move = (ev: PointerEvent) => { const p = at(ev); place(n.id, p.x + dx, p.y + dy); };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  };
   const by = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
   const motionOk = !reduced() && !still;
   const flows = useMemo(() => phase.flows.filter((f) => by.has(f.from) && by.has(f.to)), [phase, by]);
@@ -37,6 +59,8 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
   const routes = useMemo(() => flows.map((f) => route(by.get(f.from)!, by.get(f.to)!, f.tone, nodes.filter((n) => n.id !== f.from && n.id !== f.to))), [flows, by, nodes]);
   const spots = useMemo(() => placeLabels(nodes, flows, routes, (t) => measure(t, fontOf(LABEL_FONT_PX, 500))), [nodes, flows, routes]);
   const names = useMemo(() => new Map(nodes.map((n) => [n.id, wrap(n.label, NW - 8, fontOf(10.5, 500), 2)])), [nodes]);
+  // The optional extras (logs, protocols and ports, the ATT&CK technique) are each given a clear spot, so turning them on never hides a device or a label.
+  const extras = useMemo(() => (lesson && details ? layoutExtras({ lesson, phase, nodes, flows, routes, labelBoxes: spots.flatMap((sp) => (sp ? [sp.box] : [])), details }) : []), [lesson, details, phase, nodes, flows, routes, spots]);
   // Ambient background traffic: every link this lesson ever uses, quietly present the whole time, so the
   // diagram reads as a live network rather than only showing a link the instant it becomes part of the story.
   // The active step's own flows (drawn below, on top) are excluded here so nothing is drawn twice.
@@ -78,20 +102,58 @@ export function Stage({ nodes: sketch, phase, defended: _defended, still = false
       {nodes.map((n) => {
         const st = STATE[phase.states?.[n.id] ?? "ok"];
         const lines = names.get(n.id) ?? [n.label];
-        const y0 = lines.length > 1 ? 46 : 53; // two-line names start higher so the status line below never touches them
+        const y0 = lines.length > 1 ? 62 : 69; // two-line names start higher so the status line below never touches them
+        const ik = isoKindFor(n.kind, n.label), top = deviceTop(ik), sc = Math.min(0.62, 50 / (top + 28));
         return (
-          <g key={n.id} transform={`translate(${n.x - NW / 2},${n.y - NH / 2})`}>
+          <g key={n.id} transform={`translate(${n.x - NW / 2},${n.y - NH / 2})`} onPointerDown={grab(n)} style={still ? undefined : { cursor: "grab", touchAction: "none" }}
+            {...(still ? {} : { tabIndex: 0, role: "button", "aria-label": `${n.label}. Use the arrow keys to move it, Shift for bigger steps.`, onKeyDown: (e: ReactKeyboardEvent) => { const d = arrowStep(e, 6, 24); if (d) place(n.id, n.x + d.dx, n.y + d.dy); } })}>
             <rect width={NW} height={NH} rx="10" fill="var(--surface)" stroke={st.ring} strokeWidth={st.text ? 2 : 1} style={{ transition: "stroke 0.3s" }} />
-            <g transform={`translate(${(NW - 34) / 2},4)`} color="var(--ink)"><DeviceGlyph kind={n.kind} size={34} led={st.led} blink={motionOk} /></g>
+            <g className="iso-stage" transform={`translate(${NW / 2},${(3 + top * sc).toFixed(1)}) scale(${sc.toFixed(3)})`}><IsoDevice kind={ik} led={st.led === "crit" || st.led === "warn" ? "bad" : "off"} /></g>
             {lines.map((ln, k) => <text key={k} x={NW / 2} y={y0 + k * 11} textAnchor="middle" fontSize="10.5" fontWeight="500" fill="var(--ink)">{ln}</text>)}
             <text x={NW / 2} y={NH - 6} textAnchor="middle" fontSize="9" fill={st.tone || "var(--muted)"} fontWeight="500">{st.text}</text>
+          </g>
+        );
+      })}
+      {extras.map((e, i) => {
+        const tone = (t?: string) => (t === "bad" ? "var(--crit)" : t === "warn" ? "var(--med)" : t === "ok" ? "var(--low)" : "var(--ink)");
+        if (e.kind === "table") return (
+          <g key={`x${i}`} className="row-in" aria-hidden>
+            {e.lead && <line x1={e.lead.x} y1={e.lead.y} x2={e.x + e.w / 2} y2={e.y + e.h / 2} stroke="var(--muted)" strokeWidth="1" strokeDasharray="2 3" opacity="0.7" />}
+            <g transform={`translate(${e.x},${e.y})`}>
+            <rect width={e.w} height={e.h} rx="6" fill="var(--surface)" stroke="var(--line)" strokeWidth="1.2" />
+            <path d={`M0,19 L0,6 Q0,0 6,0 L${e.w - 6},0 Q${e.w},0 ${e.w},6 L${e.w},19 Z`} fill="var(--surface2)" />
+            <text x="8" y="13" fontSize="10" fontWeight="700" fill="var(--ink)">{e.title}</text>
+            {e.rows?.map((r, k) => <text key={k} x="8" y={32 + k * 13} fontSize="9.5" fill={tone(r.tone)} fontWeight={r.tone ? 650 : 400} className="font-mono">{r.text}</text>)}
+            </g>
+          </g>
+        );
+        if (e.kind === "pill") return (
+          <g key={`x${i}`} transform={`translate(${e.x},${e.y})`} aria-hidden>
+            <rect width={e.w} height={e.h} rx={e.h / 2} fill="var(--surface)" stroke={e.tone === "bad" ? "var(--crit)" : e.tone === "ok" ? "var(--low)" : "var(--line)"} strokeWidth="1.1" />
+            <text x={e.w / 2} y={e.h / 2 + 3.4} textAnchor="middle" fontSize="9.5" fontWeight="600" fill="var(--ink)" className="font-mono">{e.text}</text>
+          </g>
+        );
+        return (
+          <g key={`x${i}`} transform={`translate(${e.x},${e.y})`} aria-hidden>
+            <rect width={e.w} height={e.h} rx="4" fill="color-mix(in srgb, var(--crit) 10%, var(--surface))" stroke="var(--crit)" strokeWidth="1.1" />
+            <text x={e.w / 2} y={e.h / 2 + 3.4} textAnchor="middle" fontSize="9.5" fontWeight="650" fill="var(--crit)" className="font-mono">{e.text}</text>
           </g>
         );
       })}
     </svg>
   );
   // On screen the drawing keeps a readable size and scrolls sideways on a narrow screen; on paper it simply scales to the page.
-  return still ? drawing : <section className="overflow-x-auto" tabIndex={0} aria-label="Attack diagram, scrolls sideways on narrow screens">{drawing}</section>;
+  if (still) return drawing;
+  return (
+    <div className="relative">
+      <section className="overflow-x-auto" tabIndex={0} aria-label="Attack diagram, scrolls sideways on narrow screens">{drawing}</section>
+      <div className="absolute top-1 right-1 flex items-center">
+        {arr.arranged
+          ? <Button size="sm" variant="ghost" icon={<LayoutGrid size={13} />} onClick={arr.reset} title="Put the devices back where they started">Reset layout</Button>
+          : <span className="text-[11px] text-muted px-2 hidden sm:block">Drag a device to move it</span>}
+      </div>
+    </div>
+  );
 }
 
 /** One console line. A freshly-added line (autoType) reveals character by character with a
@@ -176,6 +238,9 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
   }, [speak, idx, phase, lesson.id, defended]);
 
   const run = useMutation({ mutationFn: () => post("/api/siem/simulate", { scenario: lesson.scenario }), onSuccess: () => toast("Attack started. Alerts will appear on the SIEM page within seconds.", "ok"), onError: (e) => toast((e as Error).message, "error") });
+  const [details, setDetailsRaw] = useState<AttackDetails>(() => loadChoices("aegis:attack-details", ALL_ATTACK_DETAILS));
+  const setDetails = (d: AttackDetails) => { setDetailsRaw(d); saveChoices("aegis:attack-details", d); };
+  const packetLesson = PACKET_LESSON[lesson.id];
   const upTo = phases.slice(0, idx + 1);
   const atkRows = upTo.flatMap((p, pi) => (p.attacker ?? []).map((l) => ({ ...l, phase: pi })));
   const sysRows = upTo.flatMap((p, pi) => (p.victim ?? []).map((l) => ({ ...l, phase: pi })));
@@ -187,6 +252,7 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap"><h2 className="text-lg font-semibold tracking-tight">{lesson.title}</h2><Badge>{lesson.mitre}</Badge><Provenance kind="teaching" /></div>
             <p className="text-sm text-muted mt-1">{lesson.tagline}</p>
+            {packetLesson && <Link to={`/protocols?p=${packetLesson}&g=attacks`} className="inline-flex items-center gap-1 text-xs text-brand hover:underline mt-1.5">See this attack as packets<ArrowRight size={12} /></Link>}
           </div>
           <Segmented size="sm" value={defended ? "on" : "off"} onChange={(v) => setDefended(v === "on")} options={[{ value: "off", label: "No defences" }, { value: "on", label: "With defences", present: "defences-on" }]} />
         </div>
@@ -199,7 +265,7 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-5 items-start">
         <Card className="p-4 min-w-0">
-          <Stage nodes={lesson.nodes} phase={phase} defended={defended} playing={playing} allFlows={allFlows} />
+          <Stage nodes={lesson.nodes} phase={phase} defended={defended} playing={playing} allFlows={allFlows} lesson={lesson} details={details} />
           <div className="mt-3 h-1 rounded-full bg-surface2 overflow-hidden" aria-hidden><div className="h-full bg-brand transition-all duration-500" style={{ width: `${((idx + 1) / phases.length) * 100}%` }} /></div>
           <div className="mt-3 flex items-center gap-2 flex-wrap">
             <Button size="sm" variant="ghost" onClick={() => { setPlaying(false); setIdx((i) => Math.max(0, i - 1)); }} disabled={idx === 0} icon={<SkipBack size={14} />} aria-label="Previous step" />
@@ -207,7 +273,8 @@ export function LessonPlayer({ lesson, canRun }: { lesson: Lesson; canRun: boole
               : <Button size="sm" variant="primary" icon={playing ? <Pause size={14} /> : <Play size={14} />} onClick={() => setPlaying((p) => !p)}>{playing ? "Pause" : "Play"}</Button>}
             <Button size="sm" variant="ghost" onClick={() => { setPlaying(false); setIdx((i) => Math.min(phases.length - 1, i + 1)); }} disabled={last} icon={<SkipForward size={14} />} aria-label="Next step" />
             {typeof speechSynthesis !== "undefined" && <Button size="sm" variant={speak ? "primary" : "ghost"} aria-pressed={speak} aria-label={speak ? "Stop reading aloud" : "Read aloud"} title={speak ? "Stop reading aloud" : "Read each step aloud"} icon={speak ? <Volume2 size={14} /> : <VolumeX size={14} />} onClick={() => setSpeak((v) => !v)} />}
-            <ol className="flex gap-1 ml-auto flex-wrap" aria-label="Steps">
+            <DetailsMenu className="ml-auto" items={ATTACK_ITEMS} value={details} onChange={setDetails} />
+            <ol className="flex gap-1 flex-wrap" aria-label="Steps">
               {phases.map((p, i) => <li key={p.title}><button type="button" onClick={() => { setPlaying(false); setIdx(i); }} aria-current={i === idx ? "step" : undefined} title={p.title} className={cx("size-7 rounded-md text-xs font-medium num border", i === idx ? "bg-brand text-[var(--on-brand)] border-brand" : i < idx ? "bg-brand/10 text-brand border-brand/25" : "border-line text-muted hover:text-ink")}>{i + 1}</button></li>)}
             </ol>
           </div>

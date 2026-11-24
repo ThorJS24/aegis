@@ -52,7 +52,7 @@ export default function Compliance() {
                 <ChevronDown size={18} className={cx("text-muted transition-transform shrink-0 mt-1", expanded && "rotate-180")} />
               </button>
               {expanded && (
-                <div className="px-5 pb-5 border-t border-line pt-4 space-y-4">
+                <div className="expand-in px-5 pb-5 border-t border-line pt-4 space-y-4">
                   <div>
                     <h4 className="text-xs font-medium text-muted mb-2">Controls that satisfy this obligation</h4>
                     <ul className="grid sm:grid-cols-2 gap-x-6 gap-y-2">

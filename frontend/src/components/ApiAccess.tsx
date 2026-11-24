@@ -1,3 +1,4 @@
+import { ask } from "./AskConfirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, KeyRound, Plus, Send, Trash2, Webhook } from "lucide-react";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { del, get, post } from "../lib/api";
 import { ago } from "../lib/format";
 import type { Me } from "../lib/types";
 
-interface Tok { id: number; name: string; prefix: string; role: string; expires: number; last_used: number | null; created: number }
+interface Tok { id: number; name: string; prefix: string; role: string; expires: number; last_used: number | null; created: number; ip_allow?: string }
 interface Ep { method: string; path: string; summary: string; tag: string; auth: string }
 interface Hook { id: number; url: string; events: string[]; enabled: number; created: number; last: { ts: number; ok: number; detail: string } | null }
 interface Hooks { hooks: Hook[]; events: string[]; log: { id: number; hook_id: number; ts: number; event: string; ok: number; detail: string }[]; verify: string }
@@ -36,10 +37,11 @@ function Tokens({ me }: { me: Me }) {
   const toast = useToast();
   const { data } = useQuery({ queryKey: ["tokens"], queryFn: () => get<Tok[]>("/api/tokens") });
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ name: "", role: "viewer", days: 90 });
+  const [f, setF] = useState({ name: "", role: "viewer", days: 90, ip_allow: "" });
   const [made, setMade] = useState<string | null>(null);
   const err = (e: unknown) => toast((e as Error).message, "error");
-  const create = useMutation({ mutationFn: () => post<{ token: string }>("/api/tokens", f), onSuccess: (r) => { setMade(r.token); setOpen(false); setF({ name: "", role: "viewer", days: 90 }); qc.invalidateQueries({ queryKey: ["tokens"] }); }, onError: err });
+  const create = useMutation({ mutationFn: () => post<{ token: string }>("/api/tokens", f), onSuccess: (r) => { setMade(r.token); setOpen(false); setF({ name: "", role: "viewer", days: 90, ip_allow: "" }); qc.invalidateQueries({ queryKey: ["tokens"] }); }, onError: err });
+  const rotate = useMutation({ mutationFn: (id: number) => post<{ token: string }>(`/api/tokens/${id}/rotate`), onSuccess: (r) => { setMade(r.token); qc.invalidateQueries({ queryKey: ["tokens"] }); }, onError: err });
   const revoke = useMutation({ mutationFn: (id: number) => del(`/api/tokens/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ["tokens"] }), onError: err });
   return (
     <Card>
@@ -49,9 +51,10 @@ function Tokens({ me }: { me: Me }) {
         <ul className="divide-y divide-line border-t border-line">
           {data.map((t) => (
             <li key={t.id} className="px-5 py-3 flex flex-wrap items-center gap-3">
-              <div className="flex-1 min-w-48"><div className="text-sm font-medium">{t.name}</div><div className="text-xs text-muted num">{t.prefix}… · expires {new Date(t.expires * 1000).toLocaleDateString()} · {t.last_used ? `used ${ago(t.last_used)}` : "never used"}</div></div>
+              <div className="flex-1 min-w-48"><div className="text-sm font-medium">{t.name}</div><div className="text-xs text-muted num">{t.prefix}… · {t.ip_allow ? `only from ${t.ip_allow} · ` : ""}expires {new Date(t.expires * 1000).toLocaleDateString()} · {t.last_used ? `used ${ago(t.last_used)}` : "never used"}</div></div>
+              <Button size="sm" variant="ghost" loading={rotate.isPending && rotate.variables === t.id} onClick={async () => { if (await ask(`Make a new secret for ${t.name}? The old one stops working now, so update whatever uses it.`, { action: "Rotate" })) rotate.mutate(t.id); }}>Rotate</Button>
               <Badge tone={t.role === "analyst" ? "med" : "neutral"} className="capitalize">{t.role}{t.role === "analyst" ? " (can write)" : " (read-only)"}</Badge>
-              <button type="button" aria-label={`Revoke ${t.name}`} onClick={() => confirm(`Revoke ${t.name}? Anything using it stops working.`) && revoke.mutate(t.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Revoke ${t.name}`} onClick={async () => { if (await ask(`Revoke ${t.name}? Anything using it stops working.`, { action: "Revoke" })) revoke.mutate(t.id); }} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>
@@ -63,6 +66,7 @@ function Tokens({ me }: { me: Me }) {
             <div><Label htmlFor="tr">Access</Label><Select id="tr" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}><option value="viewer">Read-only</option>{me.role !== "viewer" && <option value="analyst">Can write (analyst)</option>}</Select></div>
             <div><Label htmlFor="td">Lasts (days)</Label><Input id="td" type="number" min={1} max={365} value={f.days} onChange={(e) => setF({ ...f, days: Number(e.target.value) })} /></div>
           </div>
+          <div><Label htmlFor="ti" hint="optional, but safer">Only allow it from these addresses</Label><Input id="ti" value={f.ip_allow} onChange={(e) => setF({ ...f, ip_allow: e.target.value })} placeholder="203.0.113.7, 10.0.0.0/24" autoComplete="off" /><p className="text-xs text-muted mt-1">A key that only works from the machine that uses it is useless to anyone who steals it.</p></div>
           <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" variant="primary" loading={create.isPending}>Create</Button></div>
         </form>
       </Modal>
@@ -118,7 +122,7 @@ export function Webhooks() {
               <div className="flex-1 min-w-56"><div className="text-sm font-mono break-all">{h.url}</div><div className="text-xs text-muted">{h.events.join(", ")}{h.last ? ` · last ${h.last.ok ? "delivered" : "failed"} ${ago(h.last.ts)}` : " · no deliveries yet"}</div></div>
               {h.last && <Badge tone={h.last.ok ? "low" : "crit"}>{h.last.ok ? "OK" : "Failing"}</Badge>}
               <Button size="sm" icon={<Send size={13} />} loading={test.isPending && test.variables === h.id} onClick={() => test.mutate(h.id)}>Send test</Button>
-              <button type="button" aria-label={`Delete webhook ${h.url}`} onClick={() => confirm("Delete this webhook?") && remove.mutate(h.id)} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
+              <button type="button" aria-label={`Delete webhook ${h.url}`} onClick={async () => { if (await ask("Delete this webhook?", { action: "Delete" })) remove.mutate(h.id); }} className="size-8 grid place-items-center rounded-lg text-muted hover:text-crit hover:bg-crit/10"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>

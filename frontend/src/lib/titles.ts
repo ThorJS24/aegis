@@ -6,7 +6,7 @@ const TITLES: [string, string][] = [
   ["/framework/continuity", "Continuity"], ["/framework/metrics", "Metrics"], ["/framework/selfchecks", "Self-checks"], ["/framework/summary", "Executive summary"],
   ["/legal/review", "Counsel review"], ["/legal", "Legal advisor"], ["/siem", "SIEM"], ["/incidents", "Incidents"], ["/detections", "Detections"], ["/malware", "Malware case"], ["/cases", "Cases"],["/inbox", "Inbox"],
   ["/assets", "Assets and sources"], ["/vulns", "Vulnerabilities"], ["/network", "Network map"], ["/people", "People"], ["/surface", "Attack surface"], ["/crypto", "Cryptography lab"], ["/email", "E-mail checker"], ["/privacy", "Privacy"],
-  ["/registers", "Registers"], ["/audit", "Audit and forensics"], ["/settings", "Settings"], ["/learn/print", "Lesson handout"], ["/learn", "Walkthrough"], ["/architecture", "Tech stack"], ["/organisation", "Organisation and design"], ["/scope", "Scope and limits"], ["/design", "Design system"],
+  ["/registers", "Registers"], ["/briefings", "Public briefings"], ["/lab", "Attack lab"], ["/audit", "Audit and forensics"], ["/settings", "Settings"], ["/learn/print", "Lesson handout"], ["/learn", "Walkthrough"], ["/protocols", "How the internet works"], ["/architecture", "Tech stack"], ["/organisation", "Organisation and design"], ["/scope", "Scope and limits"], ["/design", "Design system"],
 ];
 
 export function pageTitle(pathname: string): string {

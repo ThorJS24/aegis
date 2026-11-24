@@ -1,5 +1,7 @@
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from "react";
+import { Component, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, WifiOff } from "lucide-react";
+import { clearAll, hasUnsaved, setDirty } from "../lib/dirty";
+import { ask } from "./AskConfirm";
 import { Button } from "./ui";
 
 /** Keeps a crash on one page from taking the whole application, with the sidebar and the way out, down with it. */
@@ -56,12 +58,31 @@ export function SessionBanner({ endsAt, onSignInAgain, warnSeconds = 300 }: { en
   );
 }
 
-/** Ask the browser to confirm before the tab closes or reloads while there are unsaved edits. */
+/** Ask before the tab closes, and before a link inside the app leaves the page, while there are unsaved edits. */
 export function useUnsavedGuard(dirty: boolean) {
+  const key = useRef(Symbol("unsaved")).current;
   useEffect(() => {
+    setDirty(key, dirty);
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
     window.addEventListener("beforeunload", h);
-    return () => window.removeEventListener("beforeunload", h);
-  }, [dirty]);
+    return () => { window.removeEventListener("beforeunload", h); setDirty(key, false); };
+  }, [dirty, key]);
+}
+
+/** Mounted once in the layout: a click on a link to another page of the app asks first when something is unsaved. */
+export function NavGuard({ go }: { go: (to: string) => void }) {
+  useEffect(() => {
+    const h = (e: MouseEvent) => {
+      if (!hasUnsaved() || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank" || a.hasAttribute("download") || a.origin !== window.location.origin) return;
+      if (a.pathname === window.location.pathname && a.search === window.location.search) return;
+      e.preventDefault(); e.stopPropagation();
+      void ask("You have changes that are not saved. Leave this page and lose them?", { title: "Leave without saving?", action: "Leave" }).then((ok) => { if (ok) { clearAll(); go(a.pathname + a.search + a.hash); } });
+    };
+    document.addEventListener("click", h, true);
+    return () => document.removeEventListener("click", h, true);
+  }, [go]);
+  return null;
 }

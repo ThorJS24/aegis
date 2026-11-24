@@ -9,13 +9,13 @@ import { MapTable } from "../components/MapTable";
 import { useSetting } from "../lib/useFlag";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Led } from "../components/DeviceGlyph";
-import { edgeOf, ledOf, nodeTypes, playEdge, RISKY, ZONE_COLOR, type EData, type NData, type NNode } from "../components/NetFlow";
+import { edgeOf, ledOf, mapIcons, nodeTypes, playEdge, RISKY, useMapIcons, ZONE_COLOR, type EData, type NData, type NNode } from "../components/NetFlow";
 import { ScoreMethod } from "../components/ScoreMethod";
 import { MapCompare } from "../components/MapCompare";
 import { MapPlayback, type Frame } from "../components/MapPlayback";
 import { useTargets } from "../components/AttackPanel";
 import { DeviceLab } from "../components/DeviceLab";
-import { Badge, bandTone, Button, Card, cx, Input, Label, PageHeader, Ring, Select, Skeleton, Tabs, useToast } from "../components/ui";
+import { Badge, bandTone, Button, Card, cx, Input, Label, PageHeader, Ring, Segmented, Select, Skeleton, Tabs, useToast } from "../components/ui";
 import { del, post, put } from "../lib/api";
 import { useNetwork } from "../lib/queries";
 import { useTheme } from "../lib/state";
@@ -39,6 +39,7 @@ export default function NetworkMap({ me }: { me: Me }) {
   const [comparing, setComparing] = useState(false);
   const [view, setView] = useSetting<string>("aegis-map-view", "diagram");
   const [mini, setMini] = useSetting<boolean>("aegis-map-mini", true);
+  const icons = useMapIcons();
   const [frame, setFrame] = useState<Frame | null>(null);
   const [add, setAdd] = useState({ kind: "server", zone: "servers" });
 
@@ -108,6 +109,7 @@ export default function NetworkMap({ me }: { me: Me }) {
               <button type="button" onClick={() => setView("diagram")} aria-pressed={view === "diagram"} className={cx("h-7 px-2.5 inline-flex items-center gap-1.5", view === "diagram" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Workflow size={13} />Diagram</button>
               <button type="button" onClick={() => setView("table")} aria-pressed={view === "table"} className={cx("h-7 px-2.5 inline-flex items-center gap-1.5 border-l border-line", view === "table" ? "bg-brand/12 text-ink font-medium" : "text-muted hover:text-ink")}><Table2 size={13} />Table</button>
             </fieldset>
+            {view === "diagram" && <Segmented size="sm" value={icons} onChange={(v) => mapIcons.set(v)} options={[{ value: "flat", label: "Flat icons", title: "Simple line icons: easiest to scan when the map is big" }, { value: "iso", label: "Isometric", title: "Larger isometric devices: easier to tell kinds apart" }]} />}
             {view === "diagram" && <label className="inline-flex items-center gap-1.5 text-muted"><input type="checkbox" checked={mini} onChange={(e) => setMini(e.target.checked)} />Mini-map</label>}
             <span className="text-muted ml-auto hidden sm:inline">{view === "table" ? "The same map as plain tables: keyboard and screen-reader friendly, and easy to copy." : "Drag to pan, scroll to zoom."}</span>
           </div>

@@ -27,12 +27,13 @@ class TokenIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     role: Literal["viewer", "analyst"] = "viewer"
     days: int = Field(default=90, ge=1, le=365)
+    ip_allow: str = Field(default="", max_length=400)  # addresses or networks this key may be used from; empty = anywhere
 
 
 @router.get("/tokens")
 def tokens(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     _no_token(user)
-    return db.rows(conn, "SELECT id, name, prefix, role, expires, last_used, created FROM api_tokens WHERE user_id=? ORDER BY id DESC", (user["id"],))
+    return db.rows(conn, "SELECT id, name, prefix, role, expires, last_used, created, ip_allow FROM api_tokens WHERE user_id=? ORDER BY id DESC", (user["id"],))
 
 
 @router.post("/tokens")
@@ -42,9 +43,44 @@ def create_token(body: TokenIn, request: Request, user=Depends(require("viewer")
         raise HTTPException(403, "Your own role does not allow an analyst token.")
     if conn.execute("SELECT COUNT(*) FROM api_tokens WHERE user_id=?", (user["id"],)).fetchone()[0] >= 10:
         raise HTTPException(409, "At most 10 tokens per person. Delete one you no longer use.")
-    tid, token = services.make_token(conn, user["id"], body.name.strip(), body.role, body.days)
-    audit.log("auth.token_created", "medium", f"{body.name[:30]} ({body.role}, {body.days} days)", actor(user), ip_of(request), conn=conn)
+    try:
+        allow = services.parse_allow(body.ip_allow)
+    except ValueError:
+        raise HTTPException(422, "The allowed addresses must be IP addresses or networks such as 203.0.113.7 or 10.0.0.0/24, separated by commas.")
+    tid, token = services.make_token(conn, user["id"], body.name.strip(), body.role, body.days, allow)
+    audit.log("auth.token_created", "medium", f"{body.name[:30]} ({body.role}, {body.days} days{', limited to ' + allow if allow else ''})", actor(user), ip_of(request), conn=conn)
     return {"id": tid, "token": token, "note": "Copy it now. It is stored only as a hash and cannot be shown again."}
+
+
+@router.post("/tokens/{tid}/rotate")
+def rotate_token(tid: int, request: Request, user=Depends(require("viewer")), conn=Depends(db.get_conn)):
+    """A new secret with the same name, scope and address limits and a fresh lifetime; the old secret stops working at once."""
+    _no_token(user)
+    old = db.one(conn, "SELECT * FROM api_tokens WHERE id=? AND user_id=?", (tid, user["id"]))
+    if not old:
+        raise HTTPException(404, "No such token.")
+    days = max(1, min(365, round((old["expires"] - old["created"]) / 86400)))
+    conn.execute("DELETE FROM api_tokens WHERE id=?", (tid,))
+    new_id, token = services.make_token(conn, user["id"], old["name"], old["role"], days, old["ip_allow"])
+    audit.log("auth.token_rotated", "medium", f"{old['name'][:30]}", actor(user), ip_of(request), conn=conn)
+    return {"id": new_id, "token": token, "note": "Copy it now. The old secret no longer works."}
+
+
+@router.get("/admin/tokens")
+def all_tokens(user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    """Every API token in the organisation, so a key belonging to someone who left, or one that is never used, can be found and revoked."""
+    return db.rows(conn, "SELECT t.id, t.name, t.prefix, t.role, t.expires, t.last_used, t.created, t.ip_allow, u.username AS owner FROM api_tokens t JOIN users u ON u.id=t.user_id ORDER BY t.id DESC")
+
+
+@router.delete("/admin/tokens/{tid}")
+def admin_revoke_token(tid: int, request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    row = db.one(conn, "SELECT name, user_id FROM api_tokens WHERE id=?", (tid,))
+    if not row:
+        raise HTTPException(404, "No such token.")
+    conn.execute("DELETE FROM api_tokens WHERE id=?", (tid,))
+    conn.commit()
+    audit.log("auth.token_revoked", "high", f"token {tid} of user:{row['user_id']} by an administrator", actor(user), ip_of(request), conn=conn)
+    return {"ok": True}
 
 
 @router.delete("/tokens/{tid}")

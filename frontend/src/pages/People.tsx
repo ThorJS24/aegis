@@ -3,8 +3,9 @@ import { Mail, MapPin, Phone, Search, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Avatar } from "../components/Avatar";
+import { PersonProfile } from "../components/PersonProfile";
 import { StructureView } from "../components/StructureView";
-import { Badge, Card, Empty, Input, PageHeader, Select, Tabs } from "../components/ui";
+import { Badge, Card, Empty, Input, PageHeader, Select, SkeletonCard, Tabs } from "../components/ui";
 import type { Me } from "../lib/types";
 import { get } from "../lib/api";
 import { dateOnly } from "../lib/format";
@@ -32,6 +33,8 @@ export default function People({ me }: { me: Me }) {
   const [resp, setResp] = useState("");
   const [avail, setAvail] = useState("");
   const [now, setNow] = useState(Date.now());
+  const [open, setOpen] = useState<number | null>(null);
+  const canView = me.role === "analyst" || me.role === "admin";
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const depts = useMemo(() => [...new Set((data?.people ?? []).map((p) => p.department).filter(Boolean))].sort(), [data]);
   const rows = (data?.people ?? []).filter((p) => {
@@ -52,10 +55,10 @@ export default function People({ me }: { me: Me }) {
         </div>
         <p className="text-xs text-muted mt-3" aria-live="polite">{rows.length} of {data?.people.length ?? 0} people</p>
       </Card>
-      {rows.length === 0 ? <Card><Empty icon={<Users size={20} />} title="Nobody matches" hint="Clear a filter, or search for something shorter." /></Card> : (
+      {!data ? <ul className="grid md:grid-cols-2 xl:grid-cols-3 gap-4" aria-busy="true">{[0, 1, 2, 3, 4, 5].map((i) => <li key={i}><SkeletonCard rows={4} /></li>)}</ul> : rows.length === 0 ? <Card><Empty icon={<Users size={20} />} title="Nobody matches" hint="Clear a filter, or search for something shorter." /></Card> : (
         <ul className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {rows.map((p) => (
-            <li key={p.id}>
+          {rows.map((p, i) => (
+            <li key={p.id} className="fade-rise" style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
               <Card className="p-5 h-full flex flex-col gap-3">
                 <div className="flex items-start gap-3">
                   <Avatar name={p.name === p.username ? "" : p.name} username={p.username || p.name} color={p.avatar_color} size={52} userId={p.id} photo={p.photo} />
@@ -75,6 +78,7 @@ export default function People({ me }: { me: Me }) {
                   {p.email && <a href={`mailto:${p.email}`} className="inline-flex items-center gap-1 text-brand hover:underline"><Mail size={12} />{p.email}</a>}
                   {p.phone && <a href={`tel:${p.phone.replace(/[^+\d]/g, "")}`} className="inline-flex items-center gap-1 text-brand hover:underline"><Phone size={12} />{p.phone}</a>}
                   {p.you && <Link to="/settings" className="ml-auto text-brand hover:underline">Edit my profile</Link>}
+                  {canView && <button type="button" onClick={() => setOpen(p.id)} className={p.you ? "text-brand hover:underline" : "ml-auto text-brand hover:underline"} aria-label={`View the full profile of ${p.name}`}>View profile</button>}
                 </div>
               </Card>
             </li>
@@ -82,6 +86,7 @@ export default function People({ me }: { me: Me }) {
         </ul>
       )}
       </>)}
+      <PersonProfile id={open} me={me} onClose={() => setOpen(null)} />
     </div>
   );
 }

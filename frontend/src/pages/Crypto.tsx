@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, Ban, Check, Download, FileKey, KeyRound, Lock, PenLine, ShieldCheck, Unlock, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Badge, Button, cx, Card, CardHeader, Empty, GroupLabel, Input, Label, Modal, PageHeader, Segmented, Select, Tabs, Textarea, useToast } from "../components/ui";
+import { ConfirmField } from "../components/ConfirmField";
 import { CryptoTerminal, useCryptoTerm, type Catalogue, type Step, type Term } from "../components/CryptoTerminal";
 import { ApiError, get, post } from "../lib/api";
 import { ago } from "../lib/format";
@@ -156,7 +157,7 @@ function Certs({ me, data }: { me: Me; data?: Status }) {
             <div><Label htmlFor="ci-s" hint="comma separated">Other names</Label><Input id="ci-s" value={f.san} onChange={(e) => setF({ ...f, san: e.target.value })} placeholder="www.college.edu, 10.0.0.5" /></div>
           </div>
           <label className="flex items-start gap-2.5 text-sm"><input type="checkbox" className="mt-1" checked={f.shared} onChange={(e) => setF({ ...f, shared: e.target.checked })} /><span><span className="font-medium">Let other analysts sign and decrypt with it</span><span className="block text-xs text-muted">Off by default: only you and administrators can use the private key. Anyone can still check a signature or encrypt to it, because that needs only the public half.</span></span></label>
-          <div><Label htmlFor="ci-p">Your password</Label><Input id="ci-p" type="password" autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></div>
+          <ConfirmField id="ci-p" label="Your password" value={f.password} onChange={(v) => setF({ ...f, password: v })} />
           <div className="flex justify-end gap-2"><Button onClick={() => setIssue(false)}>Cancel</Button><Button variant="primary" loading={create.isPending} disabled={f.cn.trim().length < 2} onClick={() => create.mutate()}>Issue</Button></div>
         </div>
       </Modal>
@@ -173,7 +174,7 @@ function Certs({ me, data }: { me: Me; data?: Status }) {
         <div className="space-y-4">
           <p className="text-sm text-muted leading-relaxed">Revocation cannot be undone. Anything signed with this certificate will still match its data but will no longer be trusted, and nothing can be encrypted to it.</p>
           <div><Label htmlFor="rv-r">Reason</Label><Input id="rv-r" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="key lost, person left, …" maxLength={120} /></div>
-          <div><Label htmlFor="rv-p">Your password</Label><Input id="rv-p" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
+          <ConfirmField id="rv-p" label="Your password" value={pw} onChange={(v) => setPw(v)} />
           <div className="flex justify-end gap-2"><Button onClick={() => setRevoke(null)}>Cancel</Button><Button variant="danger" loading={rev.isPending} onClick={() => rev.mutate()}>Revoke</Button></div>
         </div>
       </Modal>
