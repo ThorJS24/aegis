@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/explain", tags=["explain"])
 # Which part of the product a table belongs to (drives colour and grouping in the diagram). Unlisted tables fall under "Other".
 DOMAINS = {
     "Identity": ["user_avatars", "pki_certs", "mfa_challenges", "trusted_devices", "login_history", "mfa_recovery", "users", "sessions", "backup_codes", "passkeys", "sso_identities", "challenges", "api_tokens"],
-    "Risk and controls": ["org", "answers", "risk_overrides", "treatments", "exceptions", "soa", "snapshots", "checks", "evidence", "tasks", "policies", "policy_acks", "continuity", "awareness"],
+    "Risk and controls": ["org", "answers", "risk_overrides", "treatments", "exceptions", "soa", "snapshots", "briefings", "briefing_points", "checks", "evidence", "tasks", "policies", "policy_acks", "continuity", "awareness"],
     "Detection": ["events", "alerts", "incidents", "incident_comments", "incident_files", "cases", "case_actions", "blocked_uploads", "hash_lookups", "integration_calls", "custom_rules", "playbooks", "playbook_runs", "intel_ips", "blocked_ips", "nonces", "model_drift", "selfchecks"],
     "Assets and network": ["recon_domains", "recon_scans", "org_units", "node_owners", "assets", "devices", "network_nodes", "network_edges", "vendors", "software", "cve_cache", "vuln_status"],
     "Privacy and legal": ["ropa", "dsr", "legal_reviews"],

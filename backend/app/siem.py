@@ -51,6 +51,12 @@ RULES = {
                           action="Verify with the data owner; restrict the account if unexplained."),
     "web_attack": dict(title="Web application attack pattern", sev=3, tactic="Initial Access", tech="T1190", risk="RSK-ECO-02", certin=False, pd=False,
                        action="Block the IP at the WAF, review application logs for successful injection."),
+    "sqli_bypass": dict(title="Signed in through a SQL injection payload", sev=4, tactic="Initial Access", tech="T1190", risk="RSK-ECO-02", certin=True, pd=False,
+                        action="End the session, treat the account as taken over, fix the query so typed text is passed as a parameter, and review what the account changed."),
+    "sqli_data_read": dict(title="Database read through an injected query (data left the application)", sev=4, tactic="Collection", tech="T1213", risk="RSK-ECO-02", certin=True, pd=True,
+                           action="Take the page offline or block the input now, treat every password in the tables it read as stolen, and start the CERT-In and DPDP breach notifications."),
+    "sqli_data_write": dict(title="Records changed through an injected query", sev=4, tactic="Impact", tech="T1565.001", risk="RSK-ECO-02", certin=True, pd=False,
+                            action="Restore the changed rows from a backup, reset every password and role the statement could reach, fix the query to take its values as parameters, and check what the elevated accounts did."),
     "ddos": dict(title="Distributed flood against web tier", sev=3, tactic="Impact", tech="T1498", risk="RSK-NET-03", certin=True, pd=False,
                  action="Enable rate limiting / upstream scrubbing; notify the ISP and CERT-In."),
     "port_scan": dict(title="Port scan / service discovery", sev=2, tactic="Discovery", tech="T1046", risk="RSK-NET-02", certin=False, pd=False,
@@ -217,6 +223,12 @@ class Detector:
             q = self._win(("web", ip), ts, 60, ev)
             if len(q) >= 3:
                 add(self._fire("web_attack", ip, ev, [i for _, i in q], f"{len(q)} attack signatures ({k.split('.')[1]}) from {ip} within 60 s."))
+        elif k == "auth.sqli_login":
+            add(self._fire("sqli_bypass", ip, ev, [ev["id"]], f"{actor} was signed in from {ip} by a username containing SQL: the password was never checked."))
+        elif k == "db.injected_read":
+            add(self._fire("sqli_data_read", ip, ev, [ev["id"]], f"A web request from {ip} made the database return {d.get('rows', '?')} rows from {', '.join(d.get('tables', ['a table']))}, which that page never reads."))
+        elif k == "db.injected_write":
+            add(self._fire("sqli_data_write", ip, ev, [ev["id"]], f"A web request from {ip} changed {d.get('changes', '?')} values in {', '.join(d.get('tables', ['a table']))} ({', '.join(d.get('columns', []))}), which that page should never change."))
         elif k == "net.scan":
             q = self.ports[ip]
             q.append((ts, d.get("port", 0), ev["id"]))

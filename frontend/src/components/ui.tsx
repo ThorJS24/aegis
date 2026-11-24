@@ -111,18 +111,18 @@ export function GroupLabel({ children, hint, id }: { children: ReactNode; hint?:
   return <div id={id} className="block text-xs font-medium text-muted mb-1.5">{children}{hint && <span className="font-normal"> · {hint}</span>}</div>;
 }
 
-export function Segmented<T extends string | number>({ value, options, onChange, size = "md", className }: {
-  value: T | null; options: { value: T; label: ReactNode; title?: string; present?: string }[]; onChange: (v: T) => void; size?: "sm" | "md"; className?: string;
+export function Segmented<T extends string | number>({ value, options, onChange, size = "md", className, fill, wrap }: {
+  value: T | null; options: { value: T; label: ReactNode; title?: string; present?: string }[]; onChange: (v: T) => void; size?: "sm" | "md"; className?: string; fill?: boolean; wrap?: boolean;
 }) {
   const id = useId();
   return (
-    <div className={cx("inline-flex max-w-full overflow-x-auto p-0.5 rounded-lg bg-surface2 border border-line", className)} role="radiogroup">
+    <div className={cx("max-w-full p-0.5 rounded-lg bg-surface2 border border-line", wrap ? "inline-flex flex-wrap" : "overflow-x-auto", !wrap && (fill ? "flex w-full sm:inline-flex sm:w-auto" : "inline-flex"), className)} role="radiogroup">
       {options.map((o) => {
         const active = o.value === value;
         return (
           // biome-ignore lint/a11y/useSemanticElements: a segmented control is a radio group built from styled buttons; arrow-key handling and aria-checked are implemented
           <button type="button" key={String(o.value)} role="radio" aria-checked={active} title={o.title} data-present={o.present} onClick={() => onChange(o.value)}
-            className={cx("relative rounded-md px-3 font-medium transition-colors", size === "sm" ? "h-7 text-xs" : "h-8 text-xs", active ? "text-ink" : "text-muted hover:text-ink")}>
+            className={cx("relative rounded-md font-medium transition-colors", fill ? "flex-1 min-w-0 px-1.5 sm:flex-none sm:px-3" : "px-3", size === "sm" ? "h-7 text-xs" : "h-8 text-xs", active ? "text-ink" : "text-muted hover:text-ink")}>
             {active && <motion.span layoutId={`seg-${id}`} className="absolute inset-0 rounded-md bg-surface border border-line" transition={{ duration: 0.18 }} />}
             <span className="relative">{o.label}</span>
           </button>

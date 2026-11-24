@@ -28,12 +28,14 @@ from .routes_ops import router as ops_router
 from .routes_pki import router as pki_router
 from .routes_malware import router as malware_router
 from .routes_phishing import router as phishing_router
+from .routes_sqli import router as sqli_router
 from .routes_org import router as org_router
 from .routes_recon import router as recon_router
 from .routes_mfa import router as mfa_router
 from .routes_profile import people_router, router as profile_router
 from .routes_access import me_router as privacy_router, public as invite_router, router as access_router
 from .routes_trust import anchor_router, capacity_router, router as trust_router
+from .routes_briefing import public as briefing_public, router as briefing_router
 from .explain import router as explain_router
 
 
@@ -88,6 +90,7 @@ app.include_router(pki_router)
 app.include_router(mfa_router)
 app.include_router(malware_router)
 app.include_router(phishing_router)
+app.include_router(sqli_router)
 app.include_router(org_router)
 app.include_router(recon_router)
 app.include_router(profile_router)
@@ -98,6 +101,8 @@ app.include_router(privacy_router)
 app.include_router(trust_router)
 app.include_router(anchor_router)
 app.include_router(capacity_router)
+app.include_router(briefing_router)
+app.include_router(briefing_public)
 app.include_router(explain_router)
 app.add_middleware(shield.Shield)
 

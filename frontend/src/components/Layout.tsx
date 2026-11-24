@@ -59,6 +59,7 @@ export const NAV = [
     { to: "/legal", label: "Legal advisor", icon: Gavel, keywords: "law advice dpdp cert-in notify breach penalty draft" },
   ] },
   { group: "Prove", hint: "evidence and honest limits", items: [
+    { to: "/briefings", label: "Public briefings", icon: Presentation, keywords: "public page registrar officials board auditor customer share link present compare snapshot trust centre transparency redact" },
     { to: "/audit", label: "Audit and forensics", icon: ScrollText, keywords: "hash chain evidence log" },
     { to: "/scope", label: "Scope and limits", icon: Scaling, keywords: "limits capacity scale not built for what this is measured benchmark" },
   ] },

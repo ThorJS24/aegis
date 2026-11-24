@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { ExternalLink, Play } from "lucide-react";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { PACKET_LESSON } from "../lib/callouts";
@@ -9,6 +9,7 @@ import type { Run } from "./AttackRun";
 import { get, post } from "../lib/api";
 import { MalwarePanel } from "./MalwarePanel";
 import { PhishingPanel } from "./PhishingPanel";
+import { SqliPanel } from "./SqliPanel";
 import { useStructure } from "./StructureView";
 import { Badge, Button, cx, GroupLabel, Segmented, useToast } from "./ui";
 
@@ -37,7 +38,7 @@ export function useAttack() {
 export function AttackPanel({ canAct }: { canAct: boolean }) {
   const { data } = useTargets();
   const attack = useAttack();
-  const [mode, setMode] = useState<"org" | "nodes" | "malware" | "phishing">("org");
+  const [mode, setMode] = useState<"org" | "nodes" | "malware" | "phishing" | "sqli">("org");
   const [pick, setPick] = useState<Set<string>>(new Set());
   const [live, setLive] = useState<Run | null>(null);
   const targets = data?.targets ?? [];
@@ -63,10 +64,11 @@ export function AttackPanel({ canAct }: { canAct: boolean }) {
     <div className="px-5 pb-5 space-y-5">
       <div>
         <GroupLabel>Aim at</GroupLabel>
-        <Segmented value={mode} onChange={setMode} options={[{ value: "org", label: "The whole organisation" }, { value: "nodes", label: "Nodes on the network map" }, { value: "malware", label: "A malware family" }, { value: "phishing", label: "A phishing campaign" }]} />
+        <Segmented wrap value={mode} onChange={setMode} options={[{ value: "org", label: "The whole organisation" }, { value: "nodes", label: "Nodes on the network map" }, { value: "malware", label: "A malware family" }, { value: "phishing", label: "A phishing campaign" }, { value: "sqli", label: "SQL injection" }]} />
       </div>
-      {mode === "malware" && <MalwarePanel canAct={canAct} />}
+      {mode === "malware" && <><div className="flex justify-end -mb-2"><a href="/lab/malware" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-line text-xs font-medium hover:bg-surface2"><ExternalLink size={13} aria-hidden />Open in a new tab</a></div><MalwarePanel canAct={canAct} /></>}
       {mode === "phishing" && <PhishingPanel canAct={canAct} />}
+      {mode === "sqli" && <SqliPanel canAct={canAct} />}
       {mode === "nodes" && (
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">

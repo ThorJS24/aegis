@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Eye, Fish, Globe, Lock, MessageSquareWarning, Play, ShieldCheck, Skull, Smartphone } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ExternalLink, Eye, Fish, Globe, Lock, MessageSquareWarning, Play, ShieldCheck, Skull, Smartphone } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { get, post } from "../lib/api";
+import { AttackerTerminal, type TLine } from "./AttackerTerminal";
 import { Badge, Bar, Button, cx, GroupLabel, Segmented, Toggle, useToast } from "./ui";
 
 interface Kit {
@@ -23,10 +24,11 @@ const OUTCOME: Record<string, { label: string; tone: "low" | "med" | "high" | "c
   blocked: { label: "Held back", tone: "low" }, ignored: { label: "Ignored", tone: "neutral" }, clicked: { label: "Clicked", tone: "med" }, reported: { label: "Reported", tone: "low" },
   entered: { label: "Typed it, stopped", tone: "med" }, stopped: { label: "Stopped", tone: "low" }, taken: { label: "Taken over", tone: "crit" },
 };
-type View = "victim" | "attacker" | "defender";
+type View = "victim" | "attacker" | "defender" | "terminal";
+type Lure = Partial<{ from: string; subject: string; link: string }>;
 
 /** Pick a kind of phishing, see what the person sees and what the attacker ends up with, try it on the people in this organisation with and without each defence, and run it through the real detections. Nothing is sent: the pages here are drawings that collect nothing. */
-export function PhishingPanel({ canAct }: { canAct: boolean }) {
+export function PhishingPanel({ canAct, standalone = false }: { canAct: boolean; standalone?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { data: lib } = useQuery({ queryKey: ["phishing-lib"], queryFn: () => get<Lib>("/api/phishing"), staleTime: Infinity });
@@ -35,12 +37,13 @@ export function PhishingPanel({ canAct }: { canAct: boolean }) {
   const [aud, setAud] = useState<Set<string> | null>(null);
   const [on, setOn] = useState<Set<string>>(new Set());
   const [run, setRun] = useState<string | null>(null);
+  const [lure, setLure] = useState<Lure>({});
   const kit = lib?.kits.find((k) => k.id === kid);
   const audience = aud ?? new Set(lib?.staff ?? []);
   const who = [...audience].sort();
   const active = kit ? [...on].filter((d) => kit.defences.includes(d)).sort() : [];
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new kind of attack starts a new campaign
-  useEffect(() => { setRun(null); }, [kid]);
+  useEffect(() => { setRun(null); setLure({}); }, [kid]);
   const { data: plan, error: planError } = useQuery({
     queryKey: ["phishing-plan", kid, who.join(","), active.join(",")], enabled: !!kit && who.length > 0 && canAct, retry: false,
     queryFn: () => post<Plan>("/api/phishing/plan", { kit: kid, audience: who, defences: active }),
@@ -56,8 +59,63 @@ export function PhishingPanel({ canAct }: { canAct: boolean }) {
   useEffect(() => { if (prog) for (const k of ["siem-targets", "siem-stats"]) qc.invalidateQueries({ queryKey: [k] }); }, [prog, qc]);
   const toggleDef = (d: string) => setOn((s) => { const n = new Set(s); n.has(d) ? n.delete(d) : n.add(d); return n; });
   const togglePerson = (p: string) => setAud((s) => { const n = new Set(s ?? lib?.staff ?? []); n.has(p) ? n.delete(p) : n.add(p); return n; });
+  // the terminal reads the newest choices through a ref, so a long-lived prompt never acts on stale ones
+  const now = useRef<{ kid: string; who: string[]; active: string[]; lib: Lib; kit: Kit; lure: Lure } | null>(null);
   if (!lib || !kit) return null;
+  now.current = { kid, who, active, lib, kit, lure };
   const running = prog?.state === "running";
+  const shownKit: Kit = { ...kit, lure: { ...kit.lure, ...lure } };
+  const terminal = {
+    id: "phish", title: "attacker@kali: ~", prompt: "attacker@kali:~$", commands: ["help", "kits", "use", "show", "set", "to", "staff", "defences", "defence", "plan", "run", "clear", "history"], disabled: !canAct, disabledNote: "Sending needs the analyst or administrator role.",
+    banner: [{ t: "Aegis phishing lab. Nothing is sent: the campaign is played against the people in this organisation, as events.", tone: "dim" }, { t: "Type `help`, or pick an example below and edit it before you press Enter.", tone: "dim" }, { t: "" }] as TLine[],
+    examples: ["kits", "use relay", "show lure", "set subject Urgent: your account will be locked", "set from Payroll <payroll@college-pay.com>", `to ${lib.staff.slice(0, 3).join(" ")}`, "defence on awareness gateway", "plan", "run"],
+    exec: async (line: string): Promise<TLine[]> => {
+      const c = now.current;
+      if (!c) return [];
+      const [cmd, ...a] = line.split(/\s+/);
+      const L = (t: string, tone?: string): TLine => ({ t, tone });
+      if (cmd === "help") return [L("kits                     list the kinds of phishing"), L("use <kit>               choose one"), L("show lure | show page     what the person receives and lands on"), L("set from|subject|link <text>   edit the message (you will see it change on the victim side)"), L("staff                    who could receive it"), L("to <name ...> | to all    choose the recipients"), L("defences | defence on|off <name ...>   what is in place"), L("plan                     what would happen to these people, with these defences"), L("run                      play it through the SIEM")];
+      if (cmd === "kits") return c.lib.kits.map((k) => L(`${k.id === c.kid ? "*" : " "} ${k.id.padEnd(9)} ${k.name}  (${k.channel})`, k.id === c.kid ? "ok" : undefined));
+      if (cmd === "use") { const k = c.lib.kits.find((x) => x.id === a[0]); if (!k) return [L(`no such kit: ${a[0] ?? ""}. Try \`kits\`.`, "warn")]; setKid(k.id); setView("terminal"); return [L(`using ${k.name}`, "ok")]; }
+      if (cmd === "staff") return [L(c.lib.staff.map((p) => (c.who.includes(p) ? `[${p}]` : p)).join("  ")), L("(brackets: chosen)", "dim")];
+      if (cmd === "to") {
+        const names = a[0] === "all" ? c.lib.staff : a.filter((p) => c.lib.staff.includes(p));
+        const bad = a.filter((p) => p !== "all" && !c.lib.staff.includes(p));
+        if (!names.length) return [L("choose at least one person. Try `staff`.", "warn")];
+        setAud(new Set(names));
+        return [L(`recipients: ${names.join(", ")}`, "ok"), ...(bad.length ? [L(`ignored: ${bad.join(", ")}`, "warn")] : [])];
+      }
+      if (cmd === "set") {
+        const f = a[0]; const v = a.slice(1).join(" ");
+        if (!["from", "subject", "link"].includes(f) || !v) return [L("usage: set from|subject|link <text>", "warn")];
+        setLure((x) => ({ ...x, [f]: v }));
+        return [L(`${f} changed. Open the victim view to see it.`, "ok")];
+      }
+      if (cmd === "show") {
+        const k = { ...c.kit.lure, ...c.lure };
+        if (a[0] === "page") return [L(c.kit.page.url || "(no page: this attack has none)"), ...c.kit.page.flags.map((x) => L(`  - ${x}`, "dim"))];
+        return [L(`From:    ${k.from}`), L(`Subject: ${k.subject}`), L(`Link:    ${k.link}`), L(""), ...k.body.map((x) => L(x))];
+      }
+      if (cmd === "defences" || cmd === "defence") {
+        if (cmd === "defence") {
+          const names = a.slice(1).filter((n) => c.kit.defences.includes(n));
+          if (!["on", "off", "none"].includes(a[0] ?? "")) return [L("usage: defence on|off <name ...>   or   defence none", "warn")];
+          if (a[0] !== "none" && !names.length) return [L(`names for this kit: ${c.kit.defences.join(", ")}`, "warn")];
+          setOn((st) => { const n = new Set(st); if (a[0] === "none") n.clear(); else for (const x of names) { if (a[0] === "on") n.add(x); else n.delete(x); } return n; });
+          return [L(a[0] === "none" ? "all defences off" : `${a[0]}: ${names.join(", ")}`, "ok")];
+        }
+        return c.kit.defences.map((d) => L(`${c.active.includes(d) ? "[x]" : "[ ]"} ${d.padEnd(10)} ${c.lib.defences[d]?.label ?? ""}`, c.active.includes(d) ? "ok" : "dim"));
+      }
+      if (cmd === "plan" || cmd === "run") {
+        const p = await post<Plan>("/api/phishing/plan", { kit: c.kid, audience: c.who, defences: c.active });
+        const f = p.funnel;
+        const out = [L(`${p.name}: sent ${f.sent}, reached ${f.delivered}, clicked ${f.clicked}, gave in ${f.submitted}, taken over ${f.taken}${f.blocked ? `, held back ${f.blocked}` : ""}${f.reported ? `, reported ${f.reported}` : ""}`, f.taken ? "crit" : "ok"), ...p.people.slice(0, 12).map((x) => L(`  ${x.who.padEnd(12)} ${(OUTCOME[x.outcome]?.label ?? x.outcome).padEnd(18)} ${x.detail}`, x.outcome === "taken" ? "crit" : "dim"))];
+        if (cmd === "run") { const r = await post<{ id: string }>("/api/phishing/run", { kit: c.kid, audience: c.who, defences: c.active }); setRun(r.id); out.push(L(`started: ${p.events} events over about ${Math.ceil(p.seconds + 4)} s. See the SIEM.`, "ok")); }
+        return out;
+      }
+      return [L(`${cmd}: command not found. Type \`help\`.`, "warn")];
+    },
+  };
   const f = plan?.funnel;
 
   return (
@@ -80,13 +138,15 @@ export function PhishingPanel({ canAct }: { canAct: boolean }) {
       <div className="space-y-6 min-w-0">
         <section aria-labelledby="ph-h">
           <div className="flex items-start gap-3"><span className="size-10 rounded-lg bg-surface2 grid place-items-center shrink-0"><Fish size={18} /></span>
-            <div className="min-w-0"><h3 id="ph-h" className="font-semibold">{kit.name}</h3><div className="text-xs text-muted">{kit.channel} · {kit.year}</div></div></div>
+            <div className="min-w-0 flex-1"><h3 id="ph-h" className="font-semibold">{kit.name}</h3><div className="text-xs text-muted">{kit.channel} · {kit.year}</div></div>
+            {!standalone && <a href="/lab/phishing" target="_blank" rel="noopener noreferrer" className="no-print inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-line text-xs font-medium hover:bg-surface2 shrink-0"><ExternalLink size={13} aria-hidden />Open in a new tab</a>}</div>
           <p className="text-sm leading-relaxed mt-3">{kit.summary}</p>
           <div className="flex flex-wrap gap-1.5 mt-3">{kit.techniques.map((t) => <span key={t.id} className="px-2 h-6 inline-flex items-center gap-1.5 rounded border border-line bg-surface2 text-xs"><span className="font-mono">{t.id}</span>{t.name}</span>)}</div>
-          <div className="mt-4"><Segmented value={view} onChange={setView} options={[{ value: "victim", label: "What the person sees" }, { value: "attacker", label: "What the attacker gets" }, { value: "defender", label: "How it is caught and stopped" }]} /></div>
+          <div className="mt-4"><Segmented wrap value={view} onChange={setView} options={[{ value: "victim", label: "What the person sees" }, { value: "attacker", label: "What the attacker gets" }, { value: "defender", label: "How it is caught and stopped" }, { value: "terminal", label: "Terminal" }]} /></div>
         </section>
 
-        {view === "victim" && <VictimView kit={kit} lib={lib} />}
+        {view === "victim" && <VictimView kit={shownKit} lib={lib} />}
+        {view === "terminal" && <AttackerTerminal id="phish" api={terminal} height={standalone ? 400 : 300} />}
         {view === "attacker" && (
           <section className="grid md:grid-cols-2 gap-6" aria-label="The attacker's side">
             <div><GroupLabel>How it works</GroupLabel><ol className="list-decimal pl-5 space-y-1.5 text-sm">{kit.how.map((h) => <li key={h}>{h}</li>)}</ol></div>

@@ -51,7 +51,7 @@ def upload_limit(path: str):
 
 
 # routes whose body is *supposed* to contain attack-looking text (imported logs): the body is parsed, never executed, so it is not signature-scanned
-CONTENT_PATHS = {"/api/siem/import"}
+CONTENT_PATHS = {"/api/siem/import", "/api/sqli/try", "/api/sqli/shell", "/api/sqli/records/edit"}  # the SQL injection lab sends attack text on purpose, to a sandbox that runs it against made-up data
 # the cryptography lab takes arbitrary text to hash, sign and encrypt (it may well look like an attack), and ciphertext that is random base64
 PKI_CONTENT = {"/api/pki/" + p for p in ("hash", "sign", "verify", "encrypt", "decrypt", "csr", "check")}
 
