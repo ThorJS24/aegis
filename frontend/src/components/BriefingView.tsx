@@ -4,16 +4,17 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { type BriefingData, deltas, DETAIL_NOTE, type Delta, type Detail, type Meta, type Sections } from "../lib/briefing";
 import { dateOnly, dateTime } from "../lib/format";
 import { BandStack, DataTable2, DeltaChip, Meter, Radar, RiskGrid, TierChip, TrendChart, valueText } from "./BriefingCharts";
-import { Bullet, Chip, Donut, Gauge, type Item, type ItemView, Items, SparkCard } from "./BriefingVisuals";
+import { MembersPie, StatusMix, VulnChart } from "./BriefingInteractive";
+import { Bullet, Chip, Donut, Gauge, type Item, type ItemView, Items as PlainItems, SparkCard } from "./BriefingVisuals";
 import { cx, Ring, Segmented, Select, Skeleton } from "./ui";
 
 const LEVEL_NAMES = ["Informal", "Tracked", "Defined", "Measured", "Improving"];
 const NAME: Record<string, string> = {
   headline: "Overall position", domains: "Strength by area", trend: "Progress over time", risk: "Risk reduction", legal: "Legal obligations", frameworks: "Standards coverage", incidents: "Incident response",
-  people: "People and awareness", resilience: "Recovery readiness", vendors: "Suppliers", delivery: "Improvement plan", assurance: "Assurance",
+  people: "People and awareness", vulnerabilities: "Known vulnerabilities", resilience: "Recovery readiness", vendors: "Suppliers", delivery: "Improvement plan", assurance: "Assurance",
 };
-const SHORT: Record<string, string> = { headline: "Overview", domains: "Areas", trend: "Progress", risk: "Risk", legal: "Law", frameworks: "Standards", incidents: "Incidents", people: "People", resilience: "Recovery", vendors: "Suppliers", delivery: "Plan", assurance: "Assurance" };
-const ORDER = ["headline", "domains", "trend", "risk", "legal", "frameworks", "incidents", "people", "resilience", "vendors", "delivery", "assurance"] as const;
+const SHORT: Record<string, string> = { headline: "Overview", domains: "Areas", trend: "Progress", risk: "Risk", legal: "Law", frameworks: "Standards", incidents: "Incidents", people: "People", vulnerabilities: "Vulnerabilities", resilience: "Recovery", vendors: "Suppliers", delivery: "Plan", assurance: "Assurance" };
+const ORDER = ["headline", "domains", "trend", "risk", "legal", "frameworks", "incidents", "people", "vulnerabilities", "resilience", "vendors", "delivery", "assurance"] as const;
 
 interface Block { id: string; title: string; short: string; takeaway?: ReactNode; detail?: Detail; wide?: boolean; tools?: ReactNode; node: ReactNode }
 
@@ -30,6 +31,13 @@ function Sec({ b, big }: { b: Block; big?: boolean }) {
       <div className="mt-4 @container">{b.node}</div>
     </section>
   );
+}
+
+type AnyView = ItemView | "mix";
+/** The measures as bars, bullets, cards, a heat grid or a table, or as a pie of how many fall in each band. */
+function Items(props: { items: Item[]; view: AnyView; rag: Meta["rag"]; target?: number | null; baseLabel?: string | null; wide?: boolean }) {
+  if (props.view === "mix") return <StatusMix items={props.items.map((i) => ({ label: i.label, band: i.pv?.band ?? null }))} noun="measures" />;
+  return <PlainItems {...props} view={props.view} />;
 }
 
 /** A handful of plain sentences, drawn from the figures that are actually on the page, so the page can be read in ten seconds. */
@@ -102,7 +110,7 @@ export function BriefingView({ d, mode = "public" }: { d: BriefingData; mode?: "
       const num = items.filter((i) => i.pv?.v != null);
       const canRadar = items.length >= 3 && num.length === items.length;
       add({ id, title: NAME[id], detail: dt, takeaway: num.length ? `Strongest: ${num[0].label} (${num[0].pv?.v}%). Most room to grow: ${num[num.length - 1].label} (${num[num.length - 1].pv?.v}%).` : `${items.filter((i) => i.pv?.band === "strong").length} of ${items.length} areas are strong.`, tools: tableTool(id, vw[id] !== "table"),
-        node: v === "radar" && canRadar ? <Radar items={s.domains.items} base={b?.domains?.items} baseLabel={bl} /> : <Items items={items} view={(v === "radar" ? "meters" : v) as ItemView} rag={rag} target={m.target} baseLabel={bl} wide /> });
+        node: v === "radar" && canRadar ? <Radar items={s.domains.items} base={b?.domains?.items} baseLabel={bl} /> : <Items items={items} view={(v === "radar" ? "meters" : v) as AnyView} rag={rag} target={m.target} baseLabel={bl} wide /> });
     } else if (id === "trend" && s.trend) {
       const t = s.trend;
       add({ id, title: NAME[id], detail: dt, wide: true, takeaway: trendLine(t), tools: tableTool(id, t.points.length > 1),
@@ -113,6 +121,8 @@ export function BriefingView({ d, mode = "public" }: { d: BriefingData; mode?: "
       const r = s.risk;
       add({ id, title: NAME[id], detail: dt, takeaway: r.reduction.v !== null ? `Controls remove about ${r.reduction.v}% of the risk the organisation would otherwise carry.` : `Risk reduction is rated ${r.reduction.band}.`,
         node: v === "compact" || (!r.bands && !r.grid) ? <Meter label="Share of risk removed by controls" pv={r.reduction} base={b?.risk?.reduction} baseLabel={bl} />
+          : v === "pie" && r.bands ? <MembersPie donut={false} unit={r.bands.some((x) => x.n !== undefined) ? "" : "%"} label="Risks remaining by level" note="Click a slice to focus on one level."
+            slices={r.bands.filter((x) => (x.n ?? x.share ?? 0) > 0).map((x) => ({ key: x.band, label: x.band[0].toUpperCase() + x.band.slice(1), value: x.n ?? x.share ?? 0, color: ({ critical: "var(--crit)", high: "var(--high)", medium: "var(--med)", low: "var(--low)" } as const)[x.band] }))} />
           : v === "donut" && r.bands ? <Donut bands={r.bands} centre={r.reduction.v !== null ? `${r.reduction.v}%` : "–"} sub="of the risk is removed by controls" />
             : (
               <div className="grid @3xl:grid-cols-[minmax(0,1fr)_auto] gap-8 items-start">
@@ -126,7 +136,9 @@ export function BriefingView({ d, mode = "public" }: { d: BriefingData; mode?: "
         node: (
           <>
             <Meter label="Laws fully met" pv={l.met} base={b?.legal?.met} baseLabel={bl} />
-            {l.laws && v !== "summary" && (v === "list" ? <DataTable2 head={["Law", "Status", ...(b ? [bl ?? "Before"] : [])]} rows={l.laws.map((x) => [x.name, x.status === "met" ? "Met" : x.status === "partial" ? "Partly met" : "Gap", ...(b ? [b.legal?.laws?.find((y) => y.name === x.name)?.status ?? "–"] : [])])} /> : (
+            {l.laws && v === "pie" && <div className="mt-4"><MembersPie unit="" label="Applicable laws by status" note="Click a slice to list the laws."
+              slices={(["met", "partial", "gap"] as const).map((k) => ({ key: k, label: k === "met" ? "Met" : k === "partial" ? "Partly met" : "Gap", color: k === "met" ? "var(--low)" : k === "partial" ? "var(--med)" : "var(--high)", value: l.laws?.filter((x) => x.status === k).length ?? 0, members: l.laws?.filter((x) => x.status === k).map((x) => x.name) ?? [] }))} /></div>}
+            {l.laws && v !== "summary" && v !== "pie" && (v === "list" ? <DataTable2 head={["Law", "Status", ...(b ? [bl ?? "Before"] : [])]} rows={l.laws.map((x) => [x.name, x.status === "met" ? "Met" : x.status === "partial" ? "Partly met" : "Gap", ...(b ? [b.legal?.laws?.find((y) => y.name === x.name)?.status ?? "–"] : [])])} /> : (
               <ul className="mt-3 grid grid-cols-1 @xl:grid-cols-2 gap-2">{l.laws.map((x) => {
                 const was = b?.legal?.laws?.find((y) => y.name === x.name)?.status;
                 return (
@@ -143,7 +155,7 @@ export function BriefingView({ d, mode = "public" }: { d: BriefingData; mode?: "
     } else if (id === "frameworks" && s.frameworks) {
       const f = s.frameworks, bf = b?.frameworks;
       const mk = (rows: { name: string; v: number | null; band: PVBand }[], was?: { name: string; v: number | null; band: PVBand }[]): Item[] => rows.map((i) => ({ label: i.name, pv: i, base: was?.find((x) => x.name === i.name) }));
-      const iv = (v === "radar" ? "meters" : v) as ItemView;
+      const iv = (v === "radar" ? "meters" : v) as AnyView;
       add({ id, title: NAME[id], detail: dt, takeaway: "Maturity of the controls mapped to each part of three widely used standards. The mapping is indicative, not a certification.", tools: tableTool(id, vw[id] !== "table"),
         node: v === "radar" && f.csf.every((i) => i.v !== null) ? <div className="grid @3xl:grid-cols-2 gap-6 items-center"><Radar items={f.csf} base={bf?.csf} baseLabel={bl} /><div><div className="text-xs font-semibold text-muted uppercase tracking-wide mb-1">ISO/IEC 27001:2022 Annex A themes</div><Items items={mk(f.iso, bf?.iso)} view="meters" rag={rag} baseLabel={bl} /><div className="text-xs font-semibold text-muted uppercase tracking-wide mt-4 mb-1">CIS Controls v8</div><Items items={[{ label: "Average across the 18 controls", pv: f.cis, base: bf?.cis }]} view="meters" rag={rag} baseLabel={bl} /></div></div> : (
           <div className="grid @3xl:grid-cols-2 gap-x-10 gap-y-4">
@@ -163,24 +175,30 @@ export function BriefingView({ d, mode = "public" }: { d: BriefingData; mode?: "
     } else if (id === "people" && s.people) {
       const p = s.people, bp = b?.people;
       add({ id, title: NAME[id], detail: dt, takeaway: "Most breaches begin with a person. These show how many are protected and how they handled a practice phishing test.", tools: tableTool(id, vw[id] !== "table"),
-        node: <Items view={v as ItemView} rag={rag} baseLabel={bl} items={[{ label: "Two-step sign-in in use", hint: "Share of active accounts", pv: p.mfa, base: bp?.mfa }, { label: "Clicked the practice phishing link", hint: "Lower is better", pv: p.click, base: bp?.click, lower: true },
+        node: <Items view={v as AnyView} rag={rag} baseLabel={bl} items={[{ label: "Two-step sign-in in use", hint: "Share of active accounts", pv: p.mfa, base: bp?.mfa }, { label: "Clicked the practice phishing link", hint: "Lower is better", pv: p.click, base: bp?.click, lower: true },
           { label: "Reported the practice phishing mail", pv: p.report, base: bp?.report }, { label: "Completed security training", pv: p.training, base: bp?.training }]} /> });
+    } else if (id === "vulnerabilities" && s.vulnerabilities) {
+      const x = s.vulnerabilities;
+      const hi = x.levels?.find((l) => l.level === "high")?.v;
+      add({ id, title: NAME[id], detail: dt, wide: true, tools: tableTool(id, !!x.nodes && vw[id] !== "table"),
+        takeaway: !x.inventory ? "No software has been recorded yet." : x.levels ? `${x.total.label} open known vulnerabilities${x.unit === "count" && hi !== undefined ? `, ${hi} of them high` : ""}. Choose a level to see which systems carry it.` : "Shown as a single status on this page.",
+        node: <VulnChart v={x} view={v} /> });
     } else if (id === "resilience" && s.resilience) {
       const r = s.resilience, br = b?.resilience;
       add({ id, title: NAME[id], detail: dt, takeaway: "If a system fails or is attacked, can it be brought back, and has that been tried?", tools: tableTool(id, vw[id] !== "table"),
-        node: <Items view={v as ItemView} rag={rag} baseLabel={bl} items={[{ label: "Systems with a tested recovery plan", hint: "Tested in the last 12 months", pv: r.tested, base: br?.tested }, { label: "Systems with a recent backup", hint: "Within the agreed data-loss limit", pv: r.backup, base: br?.backup }]} /> });
+        node: <Items view={v as AnyView} rag={rag} baseLabel={bl} items={[{ label: "Systems with a tested recovery plan", hint: "Tested in the last 12 months", pv: r.tested, base: br?.tested }, { label: "Systems with a recent backup", hint: "Within the agreed data-loss limit", pv: r.backup, base: br?.backup }]} /> });
     } else if (id === "vendors" && s.vendors) {
       const x = s.vendors, bx = b?.vendors;
       add({ id, title: NAME[id], detail: dt, takeaway: "Outside services that handle our data are checked and bound to tell us about a breach.", tools: tableTool(id, vw[id] !== "table"),
-        node: <Items view={v as ItemView} rag={rag} baseLabel={bl} items={[{ label: "Suppliers reviewed in the last year", pv: x.reviewed, base: bx?.reviewed }, { label: "Data handlers bound by a breach-notice clause", pv: x.clause, base: bx?.clause }]} /> });
+        node: <Items view={v as AnyView} rag={rag} baseLabel={bl} items={[{ label: "Suppliers reviewed in the last year", pv: x.reviewed, base: bx?.reviewed }, { label: "Data handlers bound by a breach-notice clause", pv: x.clause, base: bx?.clause }]} /> });
     } else if (id === "delivery" && s.delivery) {
       const x = s.delivery, bx = b?.delivery;
       add({ id, title: NAME[id], detail: dt, takeaway: "Findings are turned into tasks with owners and dates. This is how much has been delivered.", tools: tableTool(id, vw[id] !== "table"),
-        node: <Items view={v as ItemView} rag={rag} baseLabel={bl} items={[{ label: "Plan completed", pv: x.done, base: bx?.done }, { label: "Plan overdue", hint: "Lower is better", pv: x.late, base: bx?.late, lower: true }]} /> });
+        node: <Items view={v as AnyView} rag={rag} baseLabel={bl} items={[{ label: "Plan completed", pv: x.done, base: bx?.done }, { label: "Plan overdue", hint: "Lower is better", pv: x.late, base: bx?.late, lower: true }]} /> });
     } else if (id === "assurance" && s.assurance) {
       const x = s.assurance, bx = b?.assurance;
       add({ id, title: NAME[id], detail: dt, takeaway: "Checks that run on their own, a record of activity that cannot be quietly edited, and policies people have accepted.", tools: tableTool(id, vw[id] !== "table"),
-        node: <><State state={x.state} audit={x.audit_intact} /><div className="mt-2"><Items view={v as ItemView} rag={rag} baseLabel={bl} items={[{ label: "Automatic self-checks passing", pv: x.checks, base: bx?.checks }, { label: "Policies approved", pv: x.policies, base: bx?.policies }, { label: "Policies acknowledged by staff", pv: x.acknowledged, base: bx?.acknowledged }]} /></div></> });
+        node: <><State state={x.state} audit={x.audit_intact} /><div className="mt-2"><Items view={v as AnyView} rag={rag} baseLabel={bl} items={[{ label: "Automatic self-checks passing", pv: x.checks, base: bx?.checks }, { label: "Policies approved", pv: x.policies, base: bx?.policies }, { label: "Policies acknowledged by staff", pv: x.acknowledged, base: bx?.acknowledged }]} /></div></> });
     }
   }
 
@@ -190,7 +208,7 @@ export function BriefingView({ d, mode = "public" }: { d: BriefingData; mode?: "
       <div className="flex items-center gap-2 justify-end">{x.date && <span className="text-xs text-muted num whitespace-nowrap">{x.date}</span>}<Chip tone={x.status === "in_place" ? "low" : x.status === "in_progress" ? "med" : "neutral"}>{x.status === "in_place" ? "In place" : x.status === "in_progress" ? "In progress" : "Planned"}</Chip></div></li>)}</ul>) });
   if (m.faq.length) add({ id: "c-faq", title: "Questions and answers", short: "Questions", wide: true, node: <div className="divide-y divide-line">{m.faq.map((x) => <details key={x.q} className="group py-3"><summary className="cursor-pointer text-sm font-medium list-none flex items-center justify-between gap-3">{x.q}<span className="text-muted text-xs group-open:hidden">Show</span><span className="text-muted text-xs hidden group-open:inline">Hide</span></summary><p className="text-sm text-muted leading-relaxed mt-2 whitespace-pre-line">{x.a}</p></details>)}</div> });
   if (m.components.includes("method")) add({ id: "c-method", title: "How to read this page", short: "How to read", wide: true, node: <Method m={m} d={d} /> });
-  if (m.contact) add({ id: "c-contact", title: "Contact and review", short: "Contact", wide: true, node: (
+  if (m.contact && (m.contact.name || m.contact.email || m.next_review)) add({ id: "c-contact", title: "Contact and review", short: "Contact", wide: true, node: (
     <div className="flex flex-wrap items-start gap-x-10 gap-y-3 text-sm">
       {(m.contact.name || m.contact.email) && <div><div className="text-xs text-muted">Questions about this page</div><div className="font-medium mt-0.5">{m.contact.name}</div>{m.contact.email && <a className="text-brand hover:underline inline-flex items-center gap-1.5 mt-0.5" href={`mailto:${m.contact.email}?subject=${encodeURIComponent(m.title || "Security briefing")}`}><Mail size={13} aria-hidden />{m.contact.email}</a>}{m.contact.note && <div className="text-xs text-muted mt-1 max-w-sm">{m.contact.note}</div>}</div>}
       {m.next_review && <div><div className="text-xs text-muted">Next review</div><div className="font-medium mt-0.5">{m.next_review}</div></div>}

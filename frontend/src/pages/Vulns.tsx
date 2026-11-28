@@ -24,7 +24,12 @@ export default function Vulns({ me }: { me: Me }) {
   const [form, setForm] = useState({ vendor: "", product: "", version: "", asset_id: "" });
   const [scanning, setScanning] = useState<{ done: number; total: number; name: string } | null>(null);
   const [detail, setDetail] = useState<Finding | null>(null);
-  const refresh = () => { for (const k of ["software", "findings"]) qc.invalidateQueries({ queryKey: [k] }); };
+  const refresh = () => { for (const k of ["software", "findings", "assets"]) qc.invalidateQueries({ queryKey: [k] }); };
+  const hasSample = (assets?.assets ?? []).some((a) => a.name.endsWith("(sample)"));
+  const sample = useMutation({
+    mutationFn: () => (hasSample ? del("/api/vulns/sample") : post("/api/vulns/sample")),
+    onSuccess: () => { refresh(); toast(hasSample ? "Sample data removed." : "Sample systems and findings loaded. They are labelled sample.", "ok"); }, onError: (e) => toast((e as Error).message, "error"),
+  });
 
   const add = useMutation({
     mutationFn: () => post("/api/vulns/software", { ...form, asset_id: form.asset_id ? Number(form.asset_id) : null }),
@@ -78,7 +83,7 @@ export default function Vulns({ me }: { me: Me }) {
   return (
     <div className="space-y-6">
       <PageHeader title="Vulnerability management" sub="List the software you run and match it against the NIST National Vulnerability Database (NVD). Findings are ranked by severity and by how much the affected asset matters, then turned into work on the remediation board."
-        actions={canAct && <><Button variant="outline" icon={<RefreshCw size={14} />} disabled={!sw?.length || !!scanning} onClick={() => scan(sw!)}>Scan all</Button><Button variant="primary" icon={<Plus size={15} />} onClick={() => setOpen(true)}>Add software</Button></>} />
+        actions={canAct && <>{me.role === "admin" && <Button variant="ghost" loading={sample.isPending} onClick={() => sample.mutate()}>{hasSample ? "Remove sample data" : "Load sample data"}</Button>}<Button variant="outline" icon={<RefreshCw size={14} />} disabled={!sw?.length || !!scanning} onClick={() => scan(sw!)}>Scan all</Button><Button variant="primary" icon={<Plus size={15} />} onClick={() => setOpen(true)}>Add software</Button></>} />
       {scanning && <Card className="p-4"><div className="flex justify-between text-sm mb-2"><span>Looking up {scanning.name} in NVD…</span><span className="text-muted num">{scanning.done} of {scanning.total}</span></div><Bar value={(scanning.done / scanning.total) * 100} /><p className="text-xs text-muted mt-2">NVD allows 5 requests per 30 seconds without an API key, so each lookup takes a few seconds. Results are cached for 24 hours.</p></Card>}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         {([["Open findings", s?.open, ""], ["Critical", s?.critical, "text-crit"], ["High", s?.high, "text-high"], ["Medium", s?.medium, "text-med"], ["Low", s?.low, "text-low"]] as const).map(([k, v, c]) => (

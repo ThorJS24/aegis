@@ -7,10 +7,11 @@ What is not chosen is not in the response at all (it is left out here, not hidde
 "as a band" has already been rounded or replaced here. A saved point in time (a snapshot) stores `raw`, so two moments can be compared later
 and each can be shown to different people at a different level of detail.
 """
+import json
 import re
 import time
 
-from . import audit, db, engine, frameworks, kb, metrics, selfcheck
+from . import audit, db, engine, frameworks, kb, metrics, selfcheck, vulns
 
 DAY = 86400
 DETAILS = ("exact", "rounded", "band")
@@ -25,6 +26,7 @@ SECTIONS = [
     {"id": "frameworks", "title": "Standards coverage", "about": "Maturity against NIST CSF 2.0, ISO/IEC 27001 Annex A themes and CIS Controls v8.", "icon": "layers"},
     {"id": "incidents", "title": "Incident response", "about": "Time to close incidents and reporting to CERT-In on time. No incident titles.", "icon": "siren"},
     {"id": "people", "title": "People and awareness", "about": "Two-step sign-in adoption, phishing test results and training completion.", "icon": "users"},
+    {"id": "vulnerabilities", "title": "Known vulnerabilities", "about": "Open known weaknesses in the software the organisation runs, as high, medium and low, with a breakdown by system.", "icon": "bug"},
     {"id": "resilience", "title": "Recovery readiness", "about": "Share of systems with a tested recovery plan and a recent backup.", "icon": "life"},
     {"id": "vendors", "title": "Suppliers", "about": "Share of suppliers reviewed in the last year and bound by a breach-notice clause.", "icon": "truck"},
     {"id": "delivery", "title": "Improvement plan", "about": "How much of the remediation plan is finished and how much is late.", "icon": "check"},
@@ -36,13 +38,15 @@ SECTION_IDS = [s["id"] for s in SECTIONS]
 VIEWS = {
     "headline": [("ring", "Ring", "A ring filling to the score"), ("gauge", "Gauge", "A half-circle dial with the bands marked"), ("bullet", "Bullet", "A bar against the target and the bands")],
     "domains": [("meters", "Bars", "A bar for each area"), ("bullets", "Bullets", "Each bar on top of the red, amber and green bands, with the target"), ("heat", "Heat grid", "A coloured tile per area, readable at a glance"),
-                ("tiles", "Cards", "A card per area with the figure and its change"), ("radar", "Radar", "The shape of strengths and gaps. Harder to read exactly than bars"), ("table", "Table", "Plain rows")],
+                ("tiles", "Cards", "A card per area with the figure and its change"), ("mix", "Status pie", "How many areas are strong, moderate or need work. Click a slice to list them"), ("radar", "Radar", "The shape of strengths and gaps. Harder to read exactly than bars"), ("table", "Table", "Plain rows")],
     "trend": [("line", "Line", "The posture over time"), ("area", "Area", "The same, filled underneath"), ("spark", "Headline and sparkline", "The latest figure, its change and a small line"), ("table", "Table", "Plain rows")],
-    "risk": [("overview", "Overview", "Risk removed, what remains by level, and where it sits"), ("donut", "Donut", "What remains by level as a ring"), ("compact", "Compact", "Only how much risk the controls remove")],
-    "legal": [("tiles", "Law by law", "A tile for each law with its status"), ("list", "List", "A plain list with status"), ("summary", "Summary", "One bar: how many laws are met")],
-    "frameworks": [("meters", "Bars", "A bar for each part of each standard"), ("heat", "Heat grid", "A coloured tile per part"), ("radar", "Radar", "The NIST functions as a shape"), ("table", "Table", "Plain rows")],
+    "risk": [("overview", "Overview", "Risk removed, what remains by level, and where it sits"), ("donut", "Donut", "What remains by level as a ring"), ("pie", "Pie", "What remains by level as an interactive pie"), ("compact", "Compact", "Only how much risk the controls remove")],
+    "legal": [("tiles", "Law by law", "A tile for each law with its status"), ("list", "List", "A plain list with status"), ("pie", "Pie", "Met, partly met and gaps as an interactive pie. Click a slice to list the laws"), ("summary", "Summary", "One bar: how many laws are met")],
+    "frameworks": [("meters", "Bars", "A bar for each part of each standard"), ("heat", "Heat grid", "A coloured tile per part"), ("mix", "Status pie", "How many parts are strong, moderate or need work"), ("radar", "Radar", "The NIST functions as a shape"), ("table", "Table", "Plain rows")],
     "incidents": [("tiles", "Figures", "Four figures side by side")],
-    "people": [("meters", "Bars", "A bar for each measure"), ("tiles", "Cards", "A card per measure"), ("bullets", "Bullets", "Bars on the red, amber and green bands"), ("heat", "Heat grid", "A coloured tile per measure")],
+    "vulnerabilities": [("pie", "Pie", "An interactive pie of high, medium and low. Click a slice to filter the systems"), ("donut", "Donut", "The same as a ring, with the total in the middle"),
+                        ("bars", "Bars by system", "A stacked bar for each system, with hover detail and a level filter"), ("heat", "System by level", "A grid of systems against high, medium and low"), ("table", "Table", "Plain rows")],
+    "people": [("meters", "Bars", "A bar for each measure"), ("tiles", "Cards", "A card per measure"), ("bullets", "Bullets", "Bars on the red, amber and green bands"), ("heat", "Heat grid", "A coloured tile per measure"), ("mix", "Status pie", "How many measures are strong, moderate or need work")],
 }
 for _k in ("resilience", "vendors", "delivery", "assurance"):
     VIEWS[_k] = VIEWS["people"]
@@ -75,12 +79,12 @@ PRESETS = {
     "board": {
         "label": "Board or leadership", "about": "Trend-first with risk reduction and response performance, figures as they are.",
         "title": "Security and risk review", "prepared_for": "Board of Management", "target": 75, "layout": "scorecard", "components": ["summary", "steps", "method"],
-        "sections": {**_on("headline", "domains", "trend", "risk", "legal", "incidents", "delivery", "assurance", d="exact", view={"headline": "bullet", "domains": "bullets", "trend": "spark"}), **_on("frameworks", "people", "resilience")},
+        "sections": {**_on("headline", "domains", "trend", "risk", "legal", "incidents", "delivery", "assurance", d="exact", view={"headline": "bullet", "domains": "bullets", "trend": "spark"}), **_on("frameworks", "people", "resilience", "vulnerabilities")},
     },
     "customer": {
         "label": "Customer or partner", "about": "Reassurance without operational detail: standards, legal position and readiness as bands.",
         "title": "How we protect your data", "prepared_for": "", "target": None, "layout": "report", "components": ["attest", "faq", "method", "contact"],
-        "sections": {**_on("headline", "legal", "frameworks", view={"frameworks": "heat"}), **_on("people", "resilience", "assurance", d="band", view={"people": "tiles", "resilience": "tiles", "assurance": "tiles"})},
+        "sections": {**_on("headline", "legal", "frameworks", view={"frameworks": "heat"}), **_on("people", "resilience", "assurance", "vulnerabilities", d="band", view={"people": "tiles", "resilience": "tiles", "assurance": "tiles"})},
     },
     "auditor": {
         "label": "Auditor or inspector", "about": "Everything the app can show, exact. Pair it with the signed evidence package for detail.",
@@ -169,6 +173,43 @@ def _weekly(rows: list) -> list:
     return [by[k] for k in sorted(by)][-26:]
 
 
+def _level(cve: dict) -> str | None:
+    """High, medium or low from the CVE's own rating (critical counts as high); an unrated one is left out rather than guessed."""
+    sev, sc = str(cve.get("severity") or "").upper(), cve.get("score") or 0
+    if sev in ("CRITICAL", "HIGH") or sc >= 7:
+        return "high"
+    if sev == "MEDIUM" or sc >= 4:
+        return "medium"
+    if sev == "LOW" or sc > 0:
+        return "low"
+    return None
+
+
+def _vulns(conn) -> dict:
+    """Open known vulnerabilities by level and by system (the asset the software runs on), from the same findings the Vulnerabilities page shows."""
+    status = {(r["software_id"], r["cve_id"]): r["status"] for r in db.rows(conn, "SELECT software_id, cve_id, status FROM vuln_status")}
+    sw = db.rows(conn, "SELECT s.id, s.vendor, s.product, s.version, s.label, a.name asset_name FROM software s LEFT JOIN assets a ON a.id = s.asset_id AND a.deleted IS NULL")
+    by = {"high": 0, "medium": 0, "low": 0}
+    nodes, top, fixed = {}, [], 0
+    for s in sw:
+        c = conn.execute("SELECT payload FROM cve_cache WHERE key=?", (vulns.cpe(s["vendor"], s["product"], s["version"]),)).fetchone()
+        for cve in (json.loads(c["payload"])["cves"] if c else []):
+            if status.get((s["id"], cve["id"]), "open") != "open":
+                fixed += 1 if status.get((s["id"], cve["id"])) == "fixed" else 0
+                continue
+            lvl = _level(cve)
+            if not lvl:
+                continue
+            by[lvl] += 1
+            n = nodes.setdefault(s["asset_name"] or "Unassigned", {"name": s["asset_name"] or "Unassigned", "high": 0, "medium": 0, "low": 0})
+            n[lvl] += 1
+            top.append({"id": cve["id"], "level": lvl, "score": cve.get("score"), "node": n["name"], "product": s["label"]})
+    order = {"high": 0, "medium": 1, "low": 2}
+    top.sort(key=lambda x: (order[x["level"]], -(x["score"] or 0)))
+    return {"software": len(sw), "total": sum(by.values()), "by": by, "fixed": fixed,
+            "nodes": sorted(nodes.values(), key=lambda n: (-n["high"], -n["medium"], -n["low"], n["name"])), "top": top[:8]}
+
+
 def raw(conn, upto: float | None = None) -> dict:
     """Everything, unshaped. Never returned to a person outside the organisation."""
     o = engine.overview(conn)
@@ -224,8 +265,9 @@ def raw(conn, upto: float | None = None) -> dict:
     open_inc = one("SELECT COUNT(*) FROM incidents WHERE deleted IS NULL AND status != 'closed'")
     chain = audit.verify_chain(conn, full=False)["ok"]
 
+    vul = _vulns(conn)
     return {
-        "ts": now, "org": o["org"]["name"],
+        "ts": now, "org": o["org"]["name"], "vulnerabilities": vul,
         "headline": {"posture": o["posture"], "maturity": o["maturity"], "assessed_pct": _pct(o["assessed"], o["controls_total"]), "maturity_scale": 5},
         "domains": [{"name": d["name"], "score": d["score"]} for d in o["domains"]],
         "trend": trend,
@@ -328,6 +370,18 @@ def shape(r: dict, cfg: dict) -> dict:
                         "mean_hours": {"v": None if hrs is None or d == "band" else (round(hrs, 1) if d == "exact" else round(hrs)), "band": None if hrs is None else "strong" if hrs <= 24 else "moderate" if hrs <= 72 else "needs work"}}
         elif sid == "people":
             out[sid] = {"mfa": p(x["mfa_pct"], d), "click": p(x["click_rate"], d, True), "report": p(x["report_rate"], d), "training": p(x["training_pct"], d)}
+        elif sid == "vulnerabilities":
+            tot = x["total"]
+            band_ = None if not x["software"] else "needs work" if x["by"]["high"] else "moderate" if x["by"]["medium"] or x["by"]["low"] else "strong"
+            sec = {"inventory": bool(x["software"]), "band": band_, "total": N(tot, d), "fixed": N(x["fixed"], d) if d == "exact" else None}
+            if d != "band" and tot:
+                share = lambda n: int(round(100 * n / tot / (5.0 if d == "rounded" else 1.0)) * (5 if d == "rounded" else 1))  # noqa: E731
+                sec["unit"] = "count" if d == "exact" else "percent"
+                sec["levels"] = [{"level": k, "v": x["by"][k] if d == "exact" else share(x["by"][k]), "share": share(x["by"][k])} for k in ("high", "medium", "low")]
+                sec["nodes"] = [{"name": n["name"] if d == "exact" else f"System {i + 1}", **{k: (n[k] if d == "exact" else share(n[k])) for k in ("high", "medium", "low")}} for i, n in enumerate(x["nodes"])]
+            if d == "exact":
+                sec["top"] = x["top"]
+            out[sid] = sec
         elif sid == "resilience":
             out[sid] = {"tested": p(x["tested_pct"], d), "backup": p(x["backup_pct"], d)}
         elif sid == "vendors":

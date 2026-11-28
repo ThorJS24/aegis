@@ -249,6 +249,47 @@ def findings(user=Depends(require("viewer")), conn=Depends(db.get_conn)):
     return {"findings": out, "summary": {"total": len(out), "open": len(openf), **{k: sum(1 for f in openf if f["severity"] == k.upper()) for k in ("critical", "high", "medium", "low")}}}
 
 
+SAMPLE_TAG = "(sample)"
+_SAMPLE = [
+    ("Web server (sample)", 5, [("apache", "http_server", "2.4.49", "Apache web server 2.4.49 (sample)", [("CVE-2099-0001", 9.8, "CRITICAL"), ("CVE-2099-0002", 7.5, "HIGH"), ("CVE-2099-0003", 5.3, "MEDIUM"), ("CVE-2099-0004", 3.7, "LOW")]),
+                                ("openssl", "openssl", "1.1.1k", "OpenSSL 1.1.1k (sample)", [("CVE-2099-0005", 7.4, "HIGH"), ("CVE-2099-0006", 5.9, "MEDIUM")])]),
+    ("Student portal database (sample)", 5, [("mysql", "mysql", "5.7.30", "MySQL 5.7.30 (sample)", [("CVE-2099-0007", 8.1, "HIGH"), ("CVE-2099-0008", 6.5, "MEDIUM"), ("CVE-2099-0009", 4.3, "MEDIUM"), ("CVE-2099-0010", 2.7, "LOW")])]),
+    ("Learning site (sample)", 3, [("wordpress", "wordpress", "5.8", "WordPress 5.8 (sample)", [("CVE-2099-0011", 6.1, "MEDIUM"), ("CVE-2099-0012", 4.8, "MEDIUM"), ("CVE-2099-0013", 3.1, "LOW")])]),
+    ("Campus IoT gateway (sample)", 4, [("nginx", "nginx", "1.18.0", "nginx 1.18.0 (sample)", [("CVE-2099-0014", 3.7, "LOW"), ("CVE-2099-0015", 2.2, "LOW")])]),
+]
+
+
+@router.post("/vulns/sample")
+def load_sample(request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    """Four made-up systems with software and clearly fake findings (ids from the year 2099), so charts have something to show. They are labelled sample and can be removed."""
+    if conn.execute("SELECT COUNT(*) FROM assets WHERE name LIKE ?", (f"%{SAMPLE_TAG}",)).fetchone()[0]:
+        raise HTTPException(409, "The sample data is already loaded.")
+    now = time.time()
+    for name, crit, products in _SAMPLE:
+        aid = conn.execute("INSERT INTO assets (name, kind, criticality, data_class, owner, note, created) VALUES (?,?,?,?,?,?,?)", (name, "server", crit, 1, "", "Sample data for demonstration", now)).lastrowid
+        for vendor, product, version, label, cves in products:
+            conn.execute("INSERT INTO software (asset_id, vendor, product, version, label, added) VALUES (?,?,?,?,?,?)", (aid, vendor, product, version, label, now))
+            data = {"cves": [{"id": cid, "score": sc, "severity": sev, "vector": "", "published": "2099-01-01", "summary": "Sample finding for the demonstration. Not a real vulnerability.", "cwe": [], "refs": []} for cid, sc, sev in cves], "total": len(cves)}
+            conn.execute("INSERT OR REPLACE INTO cve_cache (key, ts, payload) VALUES (?,?,?)", (vulns.cpe(vendor, product, version), now, json.dumps(data)))
+    conn.commit()
+    _log(request, user, conn, "framework.vuln_sample_loaded", "sample systems and findings")
+    return {"ok": True}
+
+
+@router.delete("/vulns/sample")
+def remove_sample(request: Request, user=Depends(require("admin")), conn=Depends(db.get_conn)):
+    ids = [r["id"] for r in conn.execute("SELECT id FROM assets WHERE name LIKE ?", (f"%{SAMPLE_TAG}",)).fetchall()]
+    for aid in ids:
+        for r in conn.execute("SELECT id, vendor, product, version FROM software WHERE asset_id=?", (aid,)).fetchall():
+            conn.execute("DELETE FROM vuln_status WHERE software_id=?", (r["id"],))
+            conn.execute("DELETE FROM cve_cache WHERE key=?", (vulns.cpe(r["vendor"], r["product"], r["version"]),))
+        conn.execute("DELETE FROM software WHERE asset_id=?", (aid,))
+        conn.execute("DELETE FROM assets WHERE id=?", (aid,))
+    conn.commit()
+    _log(request, user, conn, "framework.vuln_sample_removed", f"{len(ids)} sample systems")
+    return {"ok": True, "removed": len(ids)}
+
+
 class VulnStatus(BaseModel):
     software_id: int
     cve_id: str = Field(pattern=r"^CVE-\d{4}-\d{4,9}$")
