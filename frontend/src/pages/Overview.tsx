@@ -8,12 +8,14 @@ import { NumbersMethod } from "../components/NumbersMethod";
 import { GettingStarted } from "../components/GettingStarted";
 import { GuidedDemo } from "../components/GuidedDemo";
 import { OverviewExtras } from "../components/OverviewExtras";
+import { ActionCenter } from "../components/ActionCenter";
 import { AnimatedNumber, Badge, bandTone, Bar, Button, Card, CardHeader, cx, Empty, Info, PageHeader, Ring, Skeleton } from "../components/ui";
 import { ago, countdown, sevBand } from "../lib/format";
 import { useLive, useNow } from "../lib/state";
-import { useAlerts, useDashboard, useIncidents, useMeta, useOverview, useStats } from "../lib/queries";
+import { useAlerts, useDashboard, useInbox, useIncidents, useMeta, useOverview, useStats } from "../lib/queries";
 import type { Me, WidgetId } from "../lib/types";
 import { useLiveEvent, type PostureEvent } from "../lib/live";
+import { actionRecommendations } from "../lib/actionCenter";
 
 const SHORT: Record<string, string> = {
   governance: "Governance", access: "Access", network: "Network", intrusion: "Detection", cloud: "Cloud", iot: "IoT", email: "E-mail", ecommerce: "E-commerce", privacy: "Privacy",
@@ -41,6 +43,7 @@ export default function Overview({ me }: { me?: Me }) {
   const { data: stats } = useStats();
   const { data: incidents } = useIncidents();
   const { data: alerts } = useAlerts();
+  const { data: inbox } = useInbox();
   const live = useLive();
   const { data: dash } = useDashboard();
   const [customise, setCustomise] = useState(false);
@@ -63,15 +66,7 @@ export default function Overview({ me }: { me?: Me }) {
   const series = (stats?.series ?? []).map((v, i) => ({ i, v }));
   const comp = o.compliance, compTotal = Math.max(1, o.compliance_total);
   const kind = meta?.profiles[o.org.kind]?.label;
-  const next: { text: string; why: string; to: string }[] = [];
-  if (urgent) next.push({ text: `Report incident #${urgent.i.id} before its deadline`, why: urgent.i.title, to: `/incidents/${urgent.i.id}` });
-  const crit = o.top_risks.find((r) => r.band === "critical" || r.band === "high");
-  if (crit) next.push({ text: `Reduce the risk: ${crit.title}`, why: `${crit.band} (score ${crit.live}); strengthen ${crit.controls.length} linked controls`, to: "/framework/risks" });
-  if (o.assessed < o.controls_total) next.push({ text: `Finish the assessment: ${o.controls_total - o.assessed} controls not rated`, why: "Unrated controls count as not in place", to: "/framework/controls" });
-  if (o.capped > 0) next.push({ text: `Add evidence for ${o.capped} claims of Managed or better`, why: "Without evidence or a second person's sign-off they count as Defined", to: "/framework/controls" });
-  const qw = o.roadmap_preview.find((r) => r.quick_win);
-  if (qw) next.push({ text: `Quick win: ${qw.title}`, why: `${qw.risks.length} risks and ${qw.laws.length} legal obligations, effort ${qw.effort} of 5`, to: "/framework/roadmap" });
-  next.splice(4);
+  const next = actionRecommendations({ overview: o, role: me?.role ?? "viewer", stats, openIncidents: open.length });
 
   const ALL: WidgetId[] = ["urgent", "next", "kpis", "domains", "detections", "extras"];
   const layout = dash?.layout ?? { order: ALL, hidden: [] };
@@ -85,18 +80,7 @@ export default function Overview({ me }: { me?: Me }) {
           <ArrowRight size={15} className="ml-auto text-muted" />
         </Link>
     ) : null,
-    next: next.length > 0 ? (
-        <Card>
-          <CardHeader title="Do this next" sub="The most useful things to do right now, in order" />
-          <ol className="border-t border-line divide-y divide-line">
-            {next.map((n, i) => (
-              <li key={n.text}><Link to={n.to} className="flex items-center gap-4 px-5 py-3 hover:bg-surface2 transition-colors">
-                <span className="size-6 rounded-full bg-surface2 text-xs font-semibold grid place-items-center num shrink-0">{i + 1}</span>
-                <span className="flex-1 text-sm">{n.text}<span className="block text-xs text-muted mt-0.5">{n.why}</span></span><ArrowRight size={15} className="text-muted" /></Link></li>
-            ))}
-          </ol>
-        </Card>
-    ) : null,
+    next: <ActionCenter recommended={next} inbox={inbox?.items} role={me?.role ?? "viewer"} />,
     kpis: (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-5 flex items-center gap-5">
